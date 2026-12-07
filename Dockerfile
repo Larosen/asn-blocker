@@ -5,8 +5,8 @@ FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONNOUSERSITE=1 HOME=/tmp \
     PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 # Debian security fixes that the base image does not carry yet (a no-op once it does)
-RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade zlib1g libzstd1 \
-    libssl3t64 openssl openssl-provider-legacy \
+RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade libzstd1 \
+    libssl3t64 openssl openssl-provider-legacy login.defs passwd \
  && rm -rf /var/lib/apt/lists/*
 
 FROM base AS deps
