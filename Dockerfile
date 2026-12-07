@@ -6,6 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONNOUSERSITE=1 HOME=/tmp \
     PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 # Debian security fixes that the base image does not carry yet (a no-op once it does)
 RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade zlib1g libzstd1 \
+    libssl3t64 openssl openssl-provider-legacy \
  && rm -rf /var/lib/apt/lists/*
 
 FROM base AS deps
