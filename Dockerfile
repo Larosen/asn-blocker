@@ -4,9 +4,9 @@ FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e
 # No user site-packages: nothing written to the data volume can ever be imported as code
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONNOUSERSITE=1 HOME=/tmp \
     PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
-# Debian security fixes that the base image does not carry yet (a no-op once it does)
-RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade zlib1g libzstd1 \
-    libssl3t64 openssl openssl-provider-legacy \
+# Debian security fixes that the base image does not carry yet (a no-op once it does). All installed
+# packages, so no list has to be kept by hand; the weekly CI rebuild picks up new fixes by itself.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/*
 
 FROM base AS deps
