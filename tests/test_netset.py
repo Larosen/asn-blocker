@@ -40,3 +40,7 @@ def test_contains():
 def test_contains_treats_ipv4_mapped_as_ipv4():
     assert netset.contains(["1.2.3.0/24"], "::ffff:1.2.3.4") == ["1.2.3.0/24"]
     assert netset.contains(["1.2.3.0/24"], "::ffff:1.2.4.4") == []
+
+
+def test_contains_still_matches_ipv6_ranges_of_mapped_addresses():
+    assert netset.contains(["::ffff:0:0/96"], "::ffff:1.2.3.4") == ["::ffff:0:0/96"]

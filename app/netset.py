@@ -64,5 +64,5 @@ def unmap(ip):
 
 
 def contains(cidrs, ip):
-    a = unmap(ip)
-    return [c for c in cidrs if a in ipaddress.ip_network(c)]
+    a, u = ipaddress.ip_address(ip), unmap(ip)  # the address as written, or the IPv4 address it stands for
+    return [c for c in cidrs if a in (n := ipaddress.ip_network(c)) or u in n]
