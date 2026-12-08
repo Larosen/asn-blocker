@@ -57,6 +57,12 @@ def subtract(source, exempt):
     return collapse(result)
 
 
-def contains(cidrs, ip):
+def unmap(ip):
+    """An IPv4-mapped IPv6 address (::ffff:a.b.c.d) is the IPv4 address it stands for."""
     a = ipaddress.ip_address(ip)
-    return [c for c in cidrs if a in ipaddress.ip_network(c)]
+    return a.ipv4_mapped if a.version == 6 and a.ipv4_mapped else a
+
+
+def contains(cidrs, ip):
+    a, u = ipaddress.ip_address(ip), unmap(ip)  # the address as written, or the IPv4 address it stands for
+    return [c for c in cidrs if a in (n := ipaddress.ip_network(c)) or u in n]

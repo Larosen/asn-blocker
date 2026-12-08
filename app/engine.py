@@ -305,7 +305,7 @@ def is_running():
 # --- IP check --------------------------------------------------------------------------------------
 
 def check_ip(ip):
-    ip = str(ipaddress.ip_address(ip))
+    ip = str(netset.unmap(ip))
     applied = runs.applied()
     hits = {t: netset.contains(v, ip) for t, v in applied.items()}
     a = ipaddress.ip_address(ip)

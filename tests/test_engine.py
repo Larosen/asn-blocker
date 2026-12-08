@@ -396,3 +396,11 @@ def test_preview_follows_a_run_without_a_rule_change(env):
     assert engine.preview()["ban"]["add"] > 0
     engine.run("apply", "test")
     assert engine.preview()["ban"]["add"] == 0
+
+
+def test_watch_ip_written_ipv4_mapped_is_reported(env):
+    with db.tx() as c:
+        c.execute("INSERT INTO watch_ips(ip) VALUES('::ffff:11.0.9.9')")
+    engine.run("apply", "test")
+    assert last_run()["summary"] and json.loads(last_run()["summary"])["watch_hits"] == ["::ffff:11.0.9.9"]
+    assert db.q1("SELECT last_status FROM watch_ips")["last_status"] == "ban"

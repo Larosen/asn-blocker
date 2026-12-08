@@ -23,10 +23,15 @@ def export():
             "exemptions": exemption_store.export(), "watch": watch_store.export()}
 
 
+class VpnEntry(BaseModel):
+    provider: str = Field(max_length=64)
+    country: str = Field(max_length=8)
+
+
 class ImportData(BaseModel):
     version: Literal[1]
     asns: list[AsnRule] = Field([], max_length=5000)
-    vpn: list[dict] = Field([], max_length=5000)
+    vpn: list[VpnEntry] = Field([], max_length=5000)
     vpn_modes: dict[str, Literal["exact", "net"]] | None = None
     exemptions: list[Exemption] = Field([], max_length=5000)
     watch: list[Watch] = Field([], max_length=1000)
@@ -39,8 +44,7 @@ def import_cfg(data: ImportData, request: Request, confirm_own: bool = Query(Fal
     guard_own_asn([r.asn for r in data.asns], request, confirm_own)
     exemptions = [(e.kind, exemption_value(e), e.note) for e in data.exemptions]
     watch = [(watch_value(w), w.note) for w in data.watch]
-    vpn = [(v["provider"], v["country"]) for v in data.vpn
-           if v.get("provider") in sources.PROVIDERS and re.fullmatch(r"[A-Z]{2}", str(v.get("country", "")))]
+    vpn = [(v.provider, v.country) for v in data.vpn if v.provider in sources.PROVIDERS and re.fullmatch(r"[A-Z]{2}", v.country)]
     modes = {k: v for k, v in data.vpn_modes.items() if k in sources.PROVIDERS} if data.vpn_modes else None
     with db.tx() as c:
         rule_store.upsert(rows(data.asns), c=c)

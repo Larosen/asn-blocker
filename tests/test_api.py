@@ -685,3 +685,107 @@ def test_live_updates_end_after_sign_out(client, monkeypatch):
         started = time.monotonic()
         "".join(r.iter_text())  # the stream ends by itself, long before MAX_AGE
     assert calls and time.monotonic() - started < 10
+
+
+def _wait(cond, timeout=5):
+    end = time.monotonic() + timeout
+    while not cond():
+        assert time.monotonic() < end, "condition not reached"
+        time.sleep(0.01)
+
+
+def _slow_dns(monkeypatch, fast=None):
+    """PTR lookups block until released, except for addresses in fast (ip -> name), which also resolve back."""
+    import socket
+    import threading
+    auth._names.clear()
+    auth._reverse.clear()
+    state = {"release": threading.Event(), "blocked": 0, "lock": threading.Lock()}
+    fast = fast or {}
+
+    def ptr(ip):
+        if ip in fast:
+            return fast[ip], [], [ip]
+        with state["lock"]:
+            state["blocked"] += 1
+        state["release"].wait(10)
+        raise socket.herror("timeout")
+
+    def forward(host, *a, **k):
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 0)) for ip, name in fast.items() if name == host]
+    monkeypatch.setattr(socket, "gethostbyaddr", ptr)
+    monkeypatch.setattr(socket, "getaddrinfo", forward)
+    return state
+
+
+def test_reverse_lookups_are_bounded(monkeypatch):
+    """The 'No access' and setup pages look up the requesting address. Unauthenticated requests from many addresses
+    with a slow PTR answer must not pile up threads (the container has a pids limit) or fill the name cache."""
+    dns = _slow_dns(monkeypatch)
+    try:
+        for i in range(50):
+            assert auth.reverse_name(f"2001:db8:{i:x}::1", timeout=0.01) is None
+        _wait(lambda: dns["blocked"] == auth.MAX_LOOKUPS)
+        assert auth._lookups._value == 0
+        assert "2001:db8:31::1" not in auth._reverse  # a busy answer is not cached: the next request tries again
+    finally:
+        dns["release"].set()
+    _wait(lambda: auth._lookups._value == auth.MAX_LOOKUPS)  # every slot comes back
+    assert dns["blocked"] == auth.MAX_LOOKUPS
+
+    # fast PTR answers with a different, confirmed name per address: they are returned, but not kept as proxy names
+    fast = {f"10.1.0.{i}": f"host{i}.example" for i in range(50)}
+    _slow_dns(monkeypatch, fast)
+    for ip, name in fast.items():
+        assert auth.reverse_name(ip, timeout=2) == name
+    assert len(auth._names) == 0
+
+
+def test_one_address_holds_one_lookup_slot(monkeypatch):
+    dns = _slow_dns(monkeypatch)
+    try:
+        for _ in range(20):
+            auth._reverse.clear()  # every request misses the cache while the first lookup is still running
+            assert auth.reverse_name("2001:db8::1", timeout=0.01) is None
+        _wait(lambda: dns["blocked"] >= 1)
+        time.sleep(0.05)
+        assert dns["blocked"] == 1 and auth._lookups._value == auth.MAX_LOOKUPS - 1
+    finally:
+        dns["release"].set()
+    _wait(lambda: auth._lookups._value == auth.MAX_LOOKUPS)
+
+
+def test_proxy_name_is_learned_while_lookups_are_saturated(monkeypatch):
+    db.put("trusted_proxies", ["172.18.0.7/32"])
+    dns = _slow_dns(monkeypatch, {"172.18.0.7": "gerbil.pangolin"})
+    try:
+        for i in range(auth.MAX_LOOKUPS):
+            auth.reverse_name(f"2001:db8:{i:x}::1", timeout=0.01)
+        _wait(lambda: auth._lookups._value == 0)
+        auth._learning.add("172.18.0.7")
+        assert auth.learn_proxy_name("172.18.0.7") == "gerbil.pangolin"
+        assert db.get("trusted_proxies") == ["gerbil.pangolin"]
+    finally:
+        dns["release"].set()
+    _wait(lambda: auth._lookups._value == auth.MAX_LOOKUPS)
+
+
+def test_import_rejects_malformed_vpn_entries(client):
+    from app.store import vpn
+    setup_local(client)
+    bad = {"version": 1, "asns": [{"asn": 14061, "action": "ban"}], "vpn": [{"provider": ["nordvpn"], "country": "DE"}]}
+    r = client.post("/api/import", headers=H, json=bad)
+    assert r.status_code == 422
+    assert rule_store.count() == 0 and vpn.count() == 0
+    # unknown providers (e.g. from a newer version's export) are still skipped, the rest is imported
+    ok = {"version": 1, "vpn": [{"provider": "gone", "country": "DE"}, {"provider": "mullvad", "country": "SE"}]}
+    assert client.post("/api/import", headers=H, json=ok).status_code == 200
+    assert vpn.selections() == {"mullvad": ["SE"]}
+
+
+def test_check_ip_treats_ipv4_mapped_as_ipv4(client):
+    from app.store import runs
+    setup_local(client)
+    runs.commit_apply({"ban": ["10.20.30.0/24"], "captcha": []}, [], {}, 0)
+    r = client.get("/api/check/::ffff:10.20.30.4").json()
+    assert r["ip"] == "10.20.30.4" and r["status"] == "ban" and r["ranges"] == {"ban": ["10.20.30.0/24"]}
