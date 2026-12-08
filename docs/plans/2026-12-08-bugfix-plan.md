@@ -56,43 +56,61 @@ LAPI URL is SSRF-checked only at save time (admin-only).
 
 **Interfaces:** `reverse_name(ip: str, timeout: float = 2.0) -> str | None` keeps its signature.
 
-- [ ] **Step 1: Failing test** `test_reverse_lookups_are_bounded`: patch `socket.gethostbyaddr` to block on an
-  `Event`; call `auth.reverse_name` for 50 distinct IPs with `timeout=0.01`; assert the number of live lookup
-  threads ≤ `auth.MAX_LOOKUPS` (8). Second assertion: with a fast PTR to unique names, `auth._names` does not grow.
-- [ ] **Step 2: Run** `pytest tests/test_api.py::test_reverse_lookups_are_bounded -q` → FAIL (50 threads).
-- [ ] **Step 3: Fix:** a `threading.BoundedSemaphore(MAX_LOOKUPS)` taken non-blocking before starting the thread
+- [x] **Step 1: Failing tests** in `tests/test_api.py`:
+  `test_reverse_lookups_are_bounded` (50 distinct IPs with a blocking PTR start exactly `auth.MAX_LOOKUPS` = 8
+  lookups; a busy answer is not cached; all slots come back after release; fast, confirmed PTR names are returned
+  but `auth._names` stays empty), `test_one_address_holds_one_lookup_slot` (20 cache misses for one address hold
+  one slot), `test_proxy_name_is_learned_while_lookups_are_saturated` (shared pool full → `learn_proxy_name`
+  still learns `gerbil.pangolin`).
+- [x] **Step 2: Run** `pytest tests/test_api.py::test_reverse_lookups_are_bounded -q` → FAIL (50 threads).
+- [x] **Step 3: Fix:** a `threading.BoundedSemaphore(MAX_LOOKUPS)` taken non-blocking before starting the thread
   (no slot → `None`, not cached), released in the thread's `finally`; the forward confirmation (`getaddrinfo` of
   the PTR name) runs inside the same thread, so the join timeout covers it, and it no longer writes `_names`.
-- [ ] **Step 4: Run** the new test and the existing proxy/denied tests → PASS.
-- [ ] **Step 5: Commit** "Bound reverse DNS lookups of unauthenticated requests".
+  Review follow-up: `_inflight` shares a running lookup per address; `learn_proxy_name` passes
+  `slots=_learn_lookups` (2 slots of its own).
+- [x] **Step 4: Run** the new test and the existing proxy/denied tests → PASS.
+- [x] **Step 5: Commit** "Bound reverse DNS lookups of unauthenticated requests".
 
 ### Task 2: Import rejects malformed VPN entries with 422 (bug 2)
 
 **Files:** Modify `app/api/transfer.py`; Test `tests/test_api.py`.
 
-- [ ] **Step 1: Failing test** `test_import_rejects_malformed_vpn_entries`: import with
+- [x] **Step 1: Failing test** `test_import_rejects_malformed_vpn_entries`: import with
   `vpn=[{"provider": ["x"], "country": "DE"}]` → 422 and nothing written; import with an unknown provider
   `{"provider": "gone", "country": "DE"}` plus a valid one → 200, only the valid one stored.
-- [ ] **Step 2: Run** → FAIL (500).
-- [ ] **Step 3: Fix:** `class VpnEntry(BaseModel): provider: str = Field(max_length=64); country: str = Field(max_length=8)`,
+- [x] **Step 2: Run** → FAIL (500).
+- [x] **Step 3: Fix:** `class VpnEntry(BaseModel): provider: str = Field(max_length=64); country: str = Field(max_length=8)`,
   `ImportData.vpn: list[VpnEntry]`; filter as before on attributes.
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** "Import: reject malformed VPN entries instead of failing with 500".
+- [x] **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** "Import: reject malformed VPN entries instead of failing with 500".
 
 ### Task 3: IPv4-mapped addresses match IPv4 ranges (bug 3)
 
 **Files:** Modify `app/netset.py` (`contains`), `app/engine.py` (`check_ip`); Test `tests/test_netset.py`, `tests/test_api.py`.
 
-- [ ] **Step 1: Failing tests** `test_contains_unmaps_ipv4_mapped` (`netset.contains(["1.2.3.0/24"], "::ffff:1.2.3.4") == ["1.2.3.0/24"]`)
-  and `test_check_ip_ipv4_mapped` (after `runs.commit_apply({"ban": ["1.2.3.0/24"], "captcha": []}, ...)`,
-  `GET /api/check/::ffff:1.2.3.4` → `status == "ban"`, `ip == "1.2.3.4"`).
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Fix:** unmap in `netset.contains`; `check_ip` normalises its input the same way before all lookups.
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** "Check IP and watched IPs: treat IPv4-mapped addresses as IPv4".
+- [x] **Step 1: Failing tests** `tests/test_netset.py::test_contains_treats_ipv4_mapped_as_ipv4`,
+  `tests/test_api.py::test_check_ip_treats_ipv4_mapped_as_ipv4` (applied ban `10.20.30.0/24` →
+  `GET /api/check/::ffff:10.20.30.4` gives `status == "ban"`, `ip == "10.20.30.4"`). Review follow-up:
+  `test_contains_still_matches_ipv6_ranges_of_mapped_addresses` (`::ffff:0:0/96` still covers `::ffff:1.2.3.4`)
+  and `tests/test_engine.py::test_watch_ip_written_ipv4_mapped_is_reported`.
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Fix:** `netset.unmap()`; `netset.contains` matches the address as written or unmapped; `check_ip`
+  normalises its input to the unmapped form before all lookups.
+- [x] **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** "Check IP and watched IPs: treat IPv4-mapped addresses as IPv4".
 
 ### Task 4: Verification
 
-- [ ] `ruff check app tests` → "All checks passed!"
-- [ ] `pytest -q` → all pass, 2 skipped (LAPI integration).
-- [ ] `cd tests/ui && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm test` → 24 pass.
+- [x] `ruff check app tests` → "All checks passed!"
+- [x] `pytest -q` → all pass, 2 skipped (LAPI integration).
+- [x] `cd tests/ui && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npm test` → 24 pass.
+
+## Outcome
+
+Commits: `cfd47ca`, `73c8c3d` (bug 1), `3823bad` (bug 2), `4e68d0c`, `479ccdc` (bug 3).
+
+Behaviour change to note in the next release's changelog (CHANGELOG.md has no "Unreleased" section, so it is
+recorded here): an import is now stricter about VPN entries. An entry whose `provider` or `country` is missing,
+`null` or not a string is rejected with 422 and nothing is imported, where it used to be skipped silently.
+Entries with an unknown provider or a country that is not two capital letters are still skipped, as before.
+Exports written by asn-blocker always carry both fields as strings.

@@ -29,10 +29,18 @@ sweep of all router paths without a session returned 401 for every one of them.
   PTR delay left **200** lookup threads alive at once; after the fix the peak is bounded (8 lookup slots).
 - **Preconditions:** the port is reachable without the proxy (docs advise against it) or setup is not yet done;
   attacker controls reverse DNS of its address range. Hence medium, not high.
-- **Fix (commit "Bound reverse DNS lookups of unauthenticated requests"):** `auth.MAX_LOOKUPS = 8` concurrent
+- **Fix:** commit "Bound reverse DNS lookups of unauthenticated requests": `auth.MAX_LOOKUPS = 8` concurrent
   lookups via a non-blocking `BoundedSemaphore` (no slot → no name, nothing cached); PTR and forward check run
-  in the same timed thread; PTR names no longer enter `_names`.
-  Test: `tests/test_api.py::test_reverse_lookups_are_bounded`.
+  in the same timed thread; PTR names no longer enter `_names`. Follow-up after review, commit "Reverse lookups:
+  one slot per address, own slots for proxy-name learning": requests for the same address share the running
+  lookup (one address holds at most one slot), and proxy-name learning (`learn_proxy_name`, only after a valid
+  proxy sign-in) uses two slots of its own.
+  Tests: `tests/test_api.py::test_reverse_lookups_are_bounded`, `test_one_address_holds_one_lookup_slot`,
+  `test_proxy_name_is_learned_while_lookups_are_saturated`.
+- **Residual risk (accepted):** a client with at least 8 addresses (e.g. one IPv6 /64) and slow reverse DNS can
+  still keep the 8 shared slots busy. The only effect is cosmetic: the setup and "No access" pages show no
+  `peer_name` for new addresses while the slots are busy. Threads, memory, sign-in and proxy-name learning are no
+  longer affected. Finding closed.
 
 ## Checked and found sound
 
