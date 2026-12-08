@@ -730,3 +730,11 @@ def test_import_rejects_malformed_vpn_entries(client):
     ok = {"version": 1, "vpn": [{"provider": "gone", "country": "DE"}, {"provider": "mullvad", "country": "SE"}]}
     assert client.post("/api/import", headers=H, json=ok).status_code == 200
     assert vpn.selections() == {"mullvad": ["SE"]}
+
+
+def test_check_ip_treats_ipv4_mapped_as_ipv4(client):
+    from app.store import runs
+    setup_local(client)
+    runs.commit_apply({"ban": ["10.20.30.0/24"], "captcha": []}, [], {}, 0)
+    r = client.get("/api/check/::ffff:10.20.30.4").json()
+    assert r["ip"] == "10.20.30.4" and r["status"] == "ban" and r["ranges"] == {"ban": ["10.20.30.0/24"]}

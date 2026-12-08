@@ -35,3 +35,8 @@ def test_subtract_exemption_starting_before_source():
 
 def test_contains():
     assert netset.contains(["10.0.0.0/8", "192.168.0.0/16"], "10.1.2.3") == ["10.0.0.0/8"]
+
+
+def test_contains_treats_ipv4_mapped_as_ipv4():
+    assert netset.contains(["1.2.3.0/24"], "::ffff:1.2.3.4") == ["1.2.3.0/24"]
+    assert netset.contains(["1.2.3.0/24"], "::ffff:1.2.4.4") == []
