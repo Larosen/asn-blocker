@@ -131,27 +131,40 @@ def ip_in(ip: str, entries) -> bool:
     return False
 
 
+MAX_LOOKUPS = 8  # reverse lookups in flight: unauthenticated pages trigger them, a slow PTR must not pile up threads
+_lookups = threading.BoundedSemaphore(MAX_LOOKUPS)
+
+
 def reverse_name(ip: str, timeout: float = 2.0) -> str | None:
     """Host name of an IP if it resolves back to that IP – in Docker the container name (e.g. 'gerbil.pangolin')."""
     with _names_lock:
         hit = _reverse.get(ip)
     if hit and time.time() - hit[1] < NAME_TTL:
         return hit[0]
+    if not _lookups.acquire(blocking=False):
+        return None  # all slots busy (a flood of new addresses): no name, and nothing cached
     out = []
 
     def lookup():
+        """PTR and the forward check in one bounded thread: the caller waits at most `timeout`, and the PTR name (chosen
+        by whoever owns the address) never enters the cache of trusted proxy names."""
         try:
-            out.append(socket.gethostbyaddr(ip)[0].lower().rstrip("."))
+            name = socket.gethostbyaddr(ip)[0].lower().rstrip(".")
+            if _NAME.fullmatch(name) and ip in {str(ipaddress.ip_address(i[4][0].split("%")[0]))
+                                                for i in socket.getaddrinfo(name, None)}:
+                out.append(name)
         except (OSError, UnicodeError, ValueError):
             pass
+        finally:
+            _lookups.release()
     t = threading.Thread(target=lookup, daemon=True)
-    t.start()
+    try:
+        t.start()
+    except RuntimeError:  # no thread available
+        _lookups.release()
+        return None
     t.join(timeout)
-    name = None
-    if out and _NAME.fullmatch(out[0]):
-        with _names_lock:
-            _names.pop(out[0], None)
-        name = out[0] if ip in resolve_name(out[0]) else None
+    name = out[0] if out else None
     with _names_lock:
         if len(_reverse) > 256:
             _reverse.clear()

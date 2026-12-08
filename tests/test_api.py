@@ -685,3 +685,35 @@ def test_live_updates_end_after_sign_out(client, monkeypatch):
         started = time.monotonic()
         "".join(r.iter_text())  # the stream ends by itself, long before MAX_AGE
     assert calls and time.monotonic() - started < 10
+
+
+def test_reverse_lookups_are_bounded(monkeypatch):
+    """The 'No access' and setup pages look up the requesting address. Unauthenticated requests from many addresses
+    with a slow PTR answer must not pile up threads (the container has a pids limit) or fill the name cache."""
+    import socket
+    import threading
+    auth._names.clear()
+    auth._reverse.clear()
+    release, blocked, lock = threading.Event(), [0], threading.Lock()
+
+    def slow_ptr(ip):
+        with lock:
+            blocked[0] += 1
+        release.wait(10)
+        raise socket.herror("timeout")
+    monkeypatch.setattr(socket, "gethostbyaddr", slow_ptr)
+    try:
+        for i in range(50):
+            assert auth.reverse_name(f"2001:db8:{i:x}::1", timeout=0.01) is None
+        time.sleep(0.2)
+        assert blocked[0] <= 8
+    finally:
+        release.set()
+    time.sleep(0.2)
+
+    # fast PTR answers with a different name per address: attacker-chosen names are not kept
+    monkeypatch.setattr(socket, "gethostbyaddr", lambda ip: (f"h{ip.replace(':', '-')}.example", [], [ip]))
+    monkeypatch.setattr(socket, "getaddrinfo", lambda host, *a, **k: [(socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::99", 0, 0, 0))])
+    for i in range(50):
+        auth.reverse_name(f"2001:db8:1:{i:x}::1", timeout=1)
+    assert len(auth._names) == 0
