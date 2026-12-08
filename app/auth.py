@@ -133,36 +133,33 @@ def ip_in(ip: str, entries) -> bool:
 
 MAX_LOOKUPS = 8  # reverse lookups in flight: unauthenticated pages trigger them, a slow PTR must not pile up threads
 _lookups = threading.BoundedSemaphore(MAX_LOOKUPS)
+# Learning a proxy's name (only after a valid proxy sign-in, at most once per IP in 10 minutes) has its own slots, so
+# a flood of unauthenticated lookups cannot keep it from working
+_learn_lookups = threading.BoundedSemaphore(2)
+_inflight: dict[str, tuple[threading.Thread, list]] = {}  # ip -> running lookup: one address holds one slot
 
 
-def reverse_name(ip: str, timeout: float = 2.0) -> str | None:
+def reverse_name(ip: str, timeout: float = 2.0, slots: threading.BoundedSemaphore | None = None) -> str | None:
     """Host name of an IP if it resolves back to that IP – in Docker the container name (e.g. 'gerbil.pangolin')."""
+    slots = slots or _lookups
     with _names_lock:
         hit = _reverse.get(ip)
-    if hit and time.time() - hit[1] < NAME_TTL:
-        return hit[0]
-    if not _lookups.acquire(blocking=False):
-        return None  # all slots busy (a flood of new addresses): no name, and nothing cached
-    out = []
-
-    def lookup():
-        """PTR and the forward check in one bounded thread: the caller waits at most `timeout`, and the PTR name (chosen
-        by whoever owns the address) never enters the cache of trusted proxy names."""
-        try:
-            name = socket.gethostbyaddr(ip)[0].lower().rstrip(".")
-            if _NAME.fullmatch(name) and ip in {str(ipaddress.ip_address(i[4][0].split("%")[0]))
-                                                for i in socket.getaddrinfo(name, None)}:
-                out.append(name)
-        except (OSError, UnicodeError, ValueError):
-            pass
-        finally:
-            _lookups.release()
-    t = threading.Thread(target=lookup, daemon=True)
-    try:
-        t.start()
-    except RuntimeError:  # no thread available
-        _lookups.release()
-        return None
+        if hit and time.time() - hit[1] < NAME_TTL:
+            return hit[0]
+        running = _inflight.get(ip)
+        if running is None:
+            if not slots.acquire(blocking=False):
+                return None  # all slots busy (a flood of new addresses): no name, and nothing cached
+            out = []
+            t = threading.Thread(target=lambda: _lookup(ip, out, slots), daemon=True)
+            _inflight[ip] = running = (t, out)
+            try:
+                t.start()
+            except RuntimeError:  # no thread available
+                del _inflight[ip]
+                slots.release()
+                return None
+    t, out = running
     t.join(timeout)
     name = out[0] if out else None
     with _names_lock:
@@ -170,6 +167,22 @@ def reverse_name(ip: str, timeout: float = 2.0) -> str | None:
             _reverse.clear()
         _reverse[ip] = (name, time.time())
     return name
+
+
+def _lookup(ip, out, slots):
+    """PTR and the forward check in one bounded thread: the caller waits at most its timeout, and the PTR name (chosen
+    by whoever owns the address) never enters the cache of trusted proxy names."""
+    try:
+        name = socket.gethostbyaddr(ip)[0].lower().rstrip(".")
+        if _NAME.fullmatch(name) and ip in {str(ipaddress.ip_address(i[4][0].split("%")[0]))
+                                            for i in socket.getaddrinfo(name, None)}:
+            out.append(name)
+    except (OSError, UnicodeError, ValueError):
+        pass
+    finally:
+        with _names_lock:
+            _inflight.pop(ip, None)
+        slots.release()
 
 
 _learning: set[str] = set()
@@ -184,7 +197,7 @@ def learn_proxy_name(ip: str):
         a = ipaddress.ip_address(ip)
         if a.is_global:
             return None
-        name = reverse_name(str(a))
+        name = reverse_name(str(a), slots=_learn_lookups)
         if not name:
             return None
         with db.tx() as c:
