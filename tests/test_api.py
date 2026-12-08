@@ -717,3 +717,16 @@ def test_reverse_lookups_are_bounded(monkeypatch):
     for i in range(50):
         auth.reverse_name(f"2001:db8:1:{i:x}::1", timeout=1)
     assert len(auth._names) == 0
+
+
+def test_import_rejects_malformed_vpn_entries(client):
+    from app.store import vpn
+    setup_local(client)
+    bad = {"version": 1, "asns": [{"asn": 14061, "action": "ban"}], "vpn": [{"provider": ["nordvpn"], "country": "DE"}]}
+    r = client.post("/api/import", headers=H, json=bad)
+    assert r.status_code == 422
+    assert rule_store.count() == 0 and vpn.count() == 0
+    # unknown providers (e.g. from a newer version's export) are still skipped, the rest is imported
+    ok = {"version": 1, "vpn": [{"provider": "gone", "country": "DE"}, {"provider": "mullvad", "country": "SE"}]}
+    assert client.post("/api/import", headers=H, json=ok).status_code == 200
+    assert vpn.selections() == {"mullvad": ["SE"]}
