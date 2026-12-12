@@ -1,6 +1,6 @@
 # asn-blocker 1.0: rewrite in Rust – design
 
-Status: draft for approval · 2026-12-12 · branch `claude/rust-rewrite-179707868224691`
+Status: approved by the owner · 2026-12-12 · branch `claude/rust-rewrite-179707868224691`
 
 The behaviour of the current Python version (0.7.15, `main` @ 351af30) is written down in four inventories. They
 are the reference for everything this document does not change:
@@ -233,7 +233,7 @@ Settings stay JSON-encoded key/value rows, with the same "stored null is null" r
 ### 7.2 Step 6 (first Rust migration)
 
 - CrowdSec mode `docker` → mode unset; delete `docker_container`. The UI then asks for the LAPI connection
-  (§7.4).
+  (§7.5).
 - Add settings for OIDC (§8.3) and a random `server_secret` (CSRF tokens, OIDC state cookies).
 - Add a table for the desired state of the latest plan run, so "Apply this preview" applies exactly what was
   previewed (fixes U-6.9; §9).
@@ -243,13 +243,22 @@ Settings stay JSON-encoded key/value rows, with the same "stored null is null" r
 
 Anything else the build needs goes into steps 7+, each with a fixture test.
 
-### 7.3 Rollback
+### 7.3 Main stays frozen until the switch
 
-0.7.15 does not check the schema version (S-8.29), so it would start on a v6 database and misbehave. The release
-notes say: to roll back, stop the container, restore `asn-blocker.db.schema-v5.bak` over `asn-blocker.db`, start
-0.7.15. Changes made under 1.0 are lost by a rollback.
+Until the Rust version replaces it, `main` gets no new features and no schema changes: only Renovate updates and
+security fixes (owner's decision). Schema versions 6 and up belong to the Rust version. If a change to 0.7.x becomes
+necessary anyway, it is made in both versions.
 
-### 7.4 Removed: Docker-socket mode
+0.7.16 (released from `main` right away) refuses to start on a database whose `user_version` is newer than it knows,
+with a message that names the backup to restore. This makes a rollback from 1.0 safe.
+
+### 7.4 Rollback
+
+0.7.15 and older do not check the schema version (S-8.29) and would start on a v6 database; 0.7.16 refuses (§7.3).
+The release notes say: to roll back, stop the container, restore `asn-blocker.db.schema-v5.bak` over
+`asn-blocker.db`, start 0.7.16. Changes made under 1.0 are lost by a rollback.
+
+### 7.5 Removed: Docker-socket mode
 
 Installations that used it see "Connect CrowdSec" after the upgrade, with the steps for a LAPI machine account. The
 release notes tell them to remove the `docker.sock` mount.
@@ -260,14 +269,14 @@ pushes the full desired state first and then deletes the decisions with origin `
 is exactly asn-blocker's own reason (the same filter as the cleanup endpoint, D-4.6, but allowed for this one
 adoption). The flag is cleared afterwards; the run log and audit log record how many were adopted.
 
-### 7.5 Hard caps after the fix
+### 7.6 Hard caps after the fix
 
 D-11.3 removes the way confirmed runs could pass the hard caps (150,000 ranges, 2^29 IPv4 / 2^36 IPv6 addresses).
 So that no installation loses its blocking through the fix, the caps become settings (Settings → Schedule &
 safety, defaults as today), and step 6 raises them to the size of the last applied state plus 10 % where that state
 is already above them. `migrate --dry-run` and the first-start log say when this happened.
 
-### 7.6 What the user has to change in their Docker setup
+### 7.7 What the user has to change in their Docker setup
 
 Nothing is required: same image, volume, port, UID 10001, environment variables, hardening options. The release
 notes list these optional or conditional changes at the top:
@@ -438,7 +447,7 @@ Every crate. Property tests (proptest) for prefix math and the Hilbert grid. The
 5. **Docs**: README rewritten for 1.0 (prerequisites, installation, sign-in modes incl. OIDC, how it works, upgrade
    from 0.7.x), `docs/*.md` updated, new screenshots. Style: short sentences, concrete numbers, every statement
    checked against the code.
-6. **Release notes**: `CHANGELOG.md` entry 1.0.0, starting with "Before you update" (§7.6), then what changed.
+6. **Release notes**: `CHANGELOG.md` entry 1.0.0, starting with "Before you update" (§7.7), then what changed.
 7. **Pull request** as a draft to `main`. It is **not** merged automatically: the owner merges it when they decide to
    switch (their words: "when we merge it to main later").
 
