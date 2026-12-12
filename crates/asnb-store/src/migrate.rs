@@ -7,6 +7,7 @@
 //! exclusive lock on `<db>.migrate-lock`, so two migrators of this release never race on the backup file.
 
 mod legacy;
+mod v6;
 
 use std::fs::{self, File, OpenOptions, Permissions};
 use std::io;
@@ -20,7 +21,7 @@ use crate::StoreError;
 pub use legacy::import_prototype;
 
 /// The highest schema version this release knows.
-pub const LATEST: u32 = 5;
+pub const LATEST: u32 = 6;
 
 /// What [`run`] did.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,18 +32,20 @@ pub struct MigrationReport {
     pub to: u32,
     /// The copy made before the first step, if a step was pending and the file had tables.
     pub backup: Option<PathBuf>,
-    /// What the operator should know: rows not carried over, file modes not set, prototype entries skipped.
+    /// What the operator should know: rows not carried over, file modes not set, prototype entries skipped, settings
+    /// that step 6 changed (CrowdSec mode, decision duration, limits).
     pub notes: Vec<String>,
 }
 
 type Step = fn(&Transaction<'_>, &mut Vec<String>) -> Result<(), StoreError>;
 
-const STEPS: [(u32, &str, Step); 5] = [
+const STEPS: [(u32, &str, Step); 6] = [
     (1, "base schema", legacy::base_schema),
     (2, "self-protection mode per ASN", legacy::protection_mode),
     (3, "lifetime of ASN rules", legacy::rule_lifetime),
     (4, "all rules in one policy table", legacy::policies),
     (5, "append-only run log, run phase and progress", legacy::run_log),
+    (6, "first Rust release (secret, clean-ups, limits)", v6::rust_release),
 ];
 
 /// Brings the database open on `conn` (the file `db_file`) to schema `target`. A database newer than [`LATEST`] is

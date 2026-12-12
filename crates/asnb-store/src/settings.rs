@@ -35,12 +35,11 @@ pub enum AuthMode {
     Local,
 }
 
-/// CrowdSec backend. `Docker` only exists in databases of releases before 1.0 (migration 6 turns it into `null`).
+/// CrowdSec backend. `null` (not connected) is `None` of `Option<CrowdsecMode>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CrowdsecMode {
     Lapi,
-    Docker,
 }
 
 /// How a VPN provider's servers are blocked; a missing provider means `Exact`.

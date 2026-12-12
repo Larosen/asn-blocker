@@ -7,6 +7,7 @@ use std::path::Path;
 
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params, params_from_iter};
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use crate::StoreError;
@@ -666,15 +667,6 @@ fn upsert(tx: &Transaction<'_>, p: &Policy, now: f64) -> Result<(), StoreError> 
     Ok(())
 }
 
-/// `db.put`: the value is JSON text.
-fn put(tx: &Transaction<'_>, key: &str, json: &str) -> Result<(), StoreError> {
-    tx.execute(
-        "INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-        [key, json],
-    )?;
-    Ok(())
-}
-
 /// `db.bump_rev`: `config_rev = (config_rev or 0) + 1`.
 fn bump_rev(tx: &Transaction<'_>) -> Result<(), StoreError> {
     let raw = tx
@@ -706,4 +698,41 @@ fn bump_rev(tx: &Transaction<'_>) -> Result<(), StoreError> {
         )));
     }
     put(tx, "config_rev", &next.to_string())
+}
+
+// --- Settings rows, for every step -------------------------------------------------------------------------------
+// Frozen with the migrations (they must not change when the runtime settings API in crate::settings does).
+
+/// `db.put`: the value is JSON text.
+pub(super) fn put(tx: &Transaction<'_>, key: &str, json: &str) -> Result<(), StoreError> {
+    tx.execute(
+        "INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        [key, json],
+    )?;
+    Ok(())
+}
+
+/// Stores `json` only if `key` has no row.
+pub(super) fn put_if_absent(tx: &Transaction<'_>, key: &str, json: &str) -> Result<(), StoreError> {
+    tx.execute(
+        "INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO NOTHING",
+        [key, json],
+    )?;
+    Ok(())
+}
+
+pub(super) fn delete(tx: &Transaction<'_>, key: &str) -> Result<(), StoreError> {
+    tx.execute("DELETE FROM settings WHERE key=?1", [key])?;
+    Ok(())
+}
+
+/// The stored value decoded as `T`, as the runtime reads it in 1.0; `None` when there is no row or it does not decode
+/// (the runtime then uses the default).
+pub(super) fn decoded<T: DeserializeOwned>(conn: &Connection, key: &str) -> Result<Option<T>, StoreError> {
+    let raw = conn
+        .query_row("SELECT value FROM settings WHERE key=?1", [key], |r| {
+            r.get_ref(0).map(Raw::read)
+        })
+        .optional()?;
+    Ok(raw.and_then(|raw| serde_json::from_slice(&raw.text()).ok()))
 }

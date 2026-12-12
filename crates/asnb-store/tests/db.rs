@@ -5,7 +5,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use asnb_store::{Db, StoreError};
+use asnb_store::{Db, StoreError, migrate};
 use rusqlite::{Connection, OptionalExtension};
 
 const DB_NAME: &str = "asn-blocker.db";
@@ -59,7 +59,10 @@ fn open_creates_private_files() {
 async fn read_and_write_round_trip() {
     let dir = tempfile::tempdir().unwrap();
     let db = Db::open(dir.path()).unwrap();
-    assert_eq!((db.migration_report().from, db.migration_report().to), (0, 5));
+    assert_eq!(
+        (db.migration_report().from, db.migration_report().to),
+        (0, migrate::LATEST)
+    );
 
     let changed = db
         .write(|tx| Ok(tx.execute("INSERT INTO settings(key, value) VALUES('sanity_percent', '40')", [])?))
@@ -122,6 +125,6 @@ async fn read_and_write_round_trip() {
         })
         .collect();
     for r in reads {
-        assert_eq!(r.await.unwrap().unwrap(), 1);
+        assert_eq!(r.await.unwrap().unwrap(), 2); // sanity_percent and the server_secret of migration 6
     }
 }

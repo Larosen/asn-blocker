@@ -113,7 +113,13 @@ fn reads_python_encoded_values() {
 fn defaults_of_step_6_keys() {
     let (_d, db) = db();
     db.blocking_write(|tx| {
-        assert_eq!(get(tx, &keys::SERVER_SECRET)?, None);
+        // migration 6 fills the secret of a new database: 32 random bytes, lower-case hex
+        let secret = get(tx, &keys::SERVER_SECRET)?.unwrap();
+        assert_eq!(secret.len(), 64);
+        assert!(
+            secret.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
+            "{secret}"
+        );
         assert_eq!(get(tx, &keys::MAX_RANGES)?, 150_000);
         assert_eq!(get(tx, &keys::MAX_V4_ADDRESSES)?, 1 << 29);
         assert_eq!(get(tx, &keys::MAX_V6_UNITS)?, 1 << 36);

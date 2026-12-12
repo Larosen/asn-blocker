@@ -83,6 +83,8 @@ version = "1.0.0-dev"
 name = "asnb-store"
 version = "1.0.0-dev"
 dependencies = [
+ "asnb-net",
+ "getrandom",
  "rusqlite",
  "serde",
  "serde_json",

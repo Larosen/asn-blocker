@@ -10,12 +10,14 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+asnb-net = { path = "crates/asnb-net" }
 clap = { version = "4", features = ["derive"] }
+getrandom = "0.4"
 ipnet = "2"
 proptest = "1"
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["float_roundtrip"] }
+serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["rt"] }
