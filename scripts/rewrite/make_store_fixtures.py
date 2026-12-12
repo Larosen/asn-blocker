@@ -312,12 +312,12 @@ def attack_rows_live():
 
 def canonical(con, data_dir):
     tables = {}
-    for (name,) in con.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").fetchall():
+    for name, sql in con.execute("SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name").fetchall():
         cols = [r[1] for r in con.execute(f'PRAGMA table_info("{name}")')]
         order = ", ".join(str(i + 1) for i in range(len(cols)))
         rows = [list(r) for r in con.execute(f'SELECT * FROM "{name}" ORDER BY {order}')]  # noqa: S608
         check(not any(isinstance(v, bytes) for r in rows for v in r), 'blob value')
-        tables[name] = {"columns": cols, "rows": rows}
+        tables[name] = {"columns": cols, "rows": rows, "sql": re.sub(r"\s+", " ", sql)}
     indexes = {n: re.sub(r"\s+", " ", s) for n, s in con.execute("SELECT name, sql FROM sqlite_master WHERE type='index' AND sql IS NOT NULL")}
     return {"user_version": con.execute("PRAGMA user_version").fetchone()[0], "tables": tables, "indexes": indexes,
             "backups": sorted(p.name for p in Path(data_dir).iterdir() if p.name.endswith(".bak"))}

@@ -16,6 +16,9 @@ use serde_json::{Value, json};
 
 const DOCKER_NOTE: &str = "CrowdSec was connected through the Docker socket, which 1.0 no longer supports. Set up the \
                            LAPI connection in Settings → CrowdSec.";
+/// The table step 6 adds, as the plan gives it (the canonical dump collapses whitespace; this text has no runs of it).
+const PLAN_SNAPSHOT_SQL: &str = "CREATE TABLE plan_snapshot (run_id INTEGER NOT NULL, type TEXT NOT NULL, value TEXT NOT \
+                                 NULL, PRIMARY KEY (run_id, type, value)) WITHOUT ROWID";
 const V5_FULL_DECISION_NOTE: &str = "Decision duration raised from 96 to 144 hours, three times the run interval of 48 \
                                      hours: with a shorter one every run renewed every decision.";
 
@@ -118,7 +121,8 @@ fn v5_full_to_v6() {
         r[3] = json!("proxy.name_learned");
     });
 
-    want["tables"]["plan_snapshot"] = json!({"columns": ["run_id", "type", "value"], "rows": []});
+    want["tables"]["plan_snapshot"] =
+        json!({"columns": ["run_id", "type", "value"], "rows": [], "sql": PLAN_SNAPSHOT_SQL});
     want["user_version"] = json!(6);
     assert_same_dump("v5_full → 6", &actual, &want);
 
@@ -450,7 +454,7 @@ fn failed_step_6_is_rolled_back() {
     let mut want = expected("v5_full");
     assert_eq!(take_backups(&mut actual), json!([format!("{DB_NAME}.schema-v5.bak")]));
     take_backups(&mut want);
-    want["tables"]["plan_snapshot"] = json!({"columns": ["x"], "rows": []});
+    want["tables"]["plan_snapshot"] = json!({"columns": ["x"], "rows": [], "sql": "CREATE TABLE plan_snapshot (x)"});
     assert_same_dump("v5_full after a failed step 6", &actual, &want);
 
     // once the obstacle is gone, the next start finishes the job
@@ -482,17 +486,7 @@ fn fresh_database_ends_at_latest() {
     assert_secret(&settings["server_secret"]);
     assert_eq!(
         actual["tables"]["plan_snapshot"],
-        json!({"columns": ["run_id", "type", "value"], "rows": []})
-    );
-    let sql: String = c
-        .query_row("SELECT sql FROM sqlite_master WHERE name='plan_snapshot'", [], |r| {
-            r.get(0)
-        })
-        .unwrap();
-    assert_eq!(
-        sql,
-        "CREATE TABLE plan_snapshot (run_id INTEGER NOT NULL, type TEXT NOT NULL, value TEXT NOT NULL, \
-         PRIMARY KEY (run_id, type, value)) WITHOUT ROWID"
+        json!({"columns": ["run_id", "type", "value"], "rows": [], "sql": PLAN_SNAPSHOT_SQL})
     );
 
     // two fresh databases get different secrets

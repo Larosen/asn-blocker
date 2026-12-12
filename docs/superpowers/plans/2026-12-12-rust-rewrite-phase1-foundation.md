@@ -278,14 +278,17 @@ module `map`.
 
 ```json
 {"user_version": 5,
- "tables": {"<table>": {"columns": ["<name>", "..."], "rows": [["<values in column order>"]]}},
+ "tables": {"<table>": {"columns": ["<name>", "..."], "rows": [["<values in column order>"]],
+                        "sql": "<CREATE TABLE sql with runs of whitespace collapsed to one space>"}},
  "indexes": {"<index name>": "<sql with runs of whitespace collapsed to one space>"},
  "backups": ["<file names in DATA_DIR ending in .bak, sorted>"]}
 ```
 
 Tables: every row of `sqlite_master` with `type='table'` (including `sqlite_sequence`), sorted by name; rows from
 `SELECT * FROM t ORDER BY 1, 2, …, n` (all columns); values as JSON (INTEGER → int, REAL → float, TEXT → string,
-NULL → null). Indexes: `type='index' AND sql IS NOT NULL`. JSON written with `sort_keys=True`, `indent=1`.
+NULL → null); `sql` is the table's `sqlite_master.sql` (added in the final review, M1: column names alone do not show
+a changed type, constraint or `WITHOUT ROWID`). Indexes: `type='index' AND sql IS NOT NULL`. JSON written with
+`sort_keys=True`, `indent=1`.
 
 - [ ] **Step 1: Write the generator.** It runs with `DATA_DIR` set to a temporary directory per fixture, builds the
 input with raw `sqlite3` (shapes from S-3.2; DDL for old shapes taken from `app.db.BASE_SCHEMA` minus the tables that

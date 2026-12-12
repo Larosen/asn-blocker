@@ -21,7 +21,8 @@
      "captcha",
      "198.51.100.0/24"
     ]
-   ]
+   ],
+   "sql": "CREATE TABLE applied (type TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (type, value))"
   },
   "asn_names": {
    "columns": [
@@ -43,7 +44,8 @@
      "isp",
      "DE"
     ]
-   ]
+   ],
+   "sql": "CREATE TABLE asn_names (asn INTEGER PRIMARY KEY, name TEXT NOT NULL, class TEXT, cc TEXT)"
   },
   "attack_ips": {
    "columns": [
@@ -55,7 +57,8 @@
     "scenarios",
     "last_seen"
    ],
-   "rows": []
+   "rows": [],
+   "sql": "CREATE TABLE attack_ips (day TEXT NOT NULL, ip TEXT NOT NULL, asn INTEGER, as_name TEXT NOT NULL DEFAULT '', alerts INTEGER NOT NULL, scenarios TEXT NOT NULL DEFAULT '[]', last_seen REAL NOT NULL, PRIMARY KEY (day, ip))"
   },
   "audit_log": {
    "columns": [
@@ -101,7 +104,8 @@
      "proxy.names_learned",
      "{\"names\": [\"gerbil\"]}"
     ]
-   ]
+   ],
+   "sql": "CREATE TABLE audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, user TEXT NOT NULL, action TEXT NOT NULL, detail TEXT)"
   },
   "cache": {
    "columns": [
@@ -115,7 +119,8 @@
      "{\"asn\": 24940}",
      1765539900.0
     ]
-   ]
+   ],
+   "sql": "CREATE TABLE cache (key TEXT PRIMARY KEY, value TEXT NOT NULL, fetched_at REAL NOT NULL)"
   },
   "exempt_index": {
    "columns": [
@@ -131,7 +136,8 @@
      "203.0.113.0/24",
      "Manual: partner"
     ]
-   ]
+   ],
+   "sql": "CREATE TABLE exempt_index (cidr TEXT NOT NULL, label TEXT NOT NULL)"
   },
   "policies": {
    "columns": [
@@ -291,7 +297,8 @@
      0.0,
      null
     ]
-   ]
+   ],
+   "sql": "CREATE TABLE policies ( id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL CHECK (source IN ('asn','cidr','ip','vpn','list')), value TEXT NOT NULL, effect TEXT NOT NULL CHECK (effect IN ('ban','captcha','cap','allow')), locked INTEGER NOT NULL DEFAULT 0 CHECK (locked IN (0,1)), name TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', origin TEXT NOT NULL DEFAULT 'manual', created REAL NOT NULL DEFAULT 0, updated REAL NOT NULL DEFAULT 0, expires_at REAL)"
   },
   "run_changes": {
    "columns": [
@@ -319,7 +326,8 @@
      "ban",
      "203.0.113.0/25"
     ]
-   ]
+   ],
+   "sql": "CREATE TABLE run_changes (run_id INTEGER NOT NULL, op TEXT NOT NULL, type TEXT NOT NULL, value TEXT NOT NULL)"
   },
   "run_log": {
    "columns": [
@@ -358,7 +366,8 @@
      0,
      "14:00:00 start"
     ]
-   ]
+   ],
+   "sql": "CREATE TABLE run_log (run_id INTEGER NOT NULL, seq INTEGER NOT NULL, line TEXT NOT NULL, PRIMARY KEY (run_id, seq)) WITHOUT ROWID"
   },
   "runs": {
    "columns": [
@@ -417,7 +426,8 @@
      null,
      null
     ]
-   ]
+   ],
+   "sql": "CREATE TABLE runs ( id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, status TEXT NOT NULL, triggered_by TEXT NOT NULL, started_at REAL NOT NULL, finished_at REAL, summary TEXT, phase TEXT, progress REAL)"
   },
   "sessions": {
    "columns": [
@@ -431,7 +441,8 @@
      "admin",
      1765626400.0
     ]
-   ]
+   ],
+   "sql": "CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user TEXT NOT NULL, expires REAL NOT NULL)"
   },
   "settings": {
    "columns": [
@@ -499,7 +510,8 @@
      "vpn_modes",
      "{\"nordvpn\": \"net\"}"
     ]
-   ]
+   ],
+   "sql": "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
   },
   "sqlite_sequence": {
    "columns": [
@@ -519,7 +531,8 @@
      "runs",
      5
     ]
-   ]
+   ],
+   "sql": "CREATE TABLE sqlite_sequence(name,seq)"
   },
   "watch_ips": {
    "columns": [
@@ -543,7 +556,8 @@
      "mapped",
      "clear"
     ]
-   ]
+   ],
+   "sql": "CREATE TABLE watch_ips (ip TEXT PRIMARY KEY, note TEXT NOT NULL DEFAULT '', last_status TEXT)"
   }
  },
  "user_version": 5
