@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.17 (2026-12-12)
+- **Complete instructions for going back**: the message shown when the database was upgraded by a newer release now
+  also says to delete `asn-blocker.db-wal` and `asn-blocker.db-shm` after restoring the backup. If the newer release
+  was not shut down cleanly, these files still hold its changes and would undo the restore.
+
 ## 0.7.16 (2026-12-12)
 - **Safe way back from a newer release**: if the database was already upgraded by a newer release (such as the
   coming 1.0), asn-blocker no longer starts on it but stops with a message naming the backup to restore
