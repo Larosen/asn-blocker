@@ -6,19 +6,72 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 /// Inclusive address interval, widened to `u128` for both families.
 type Interval = (u128, u128);
 
-/// Parse CIDRs or bare IPs; trims, zeroes host bits, drops invalid entries.
+/// Parse CIDRs or bare IPs; trims, zeroes host bits, drops invalid entries. Accepts exactly what Python's
+/// `ipaddress.ip_network(str(v).strip(), strict=False)` accepts: a decimal prefix with any number of leading zeros, an
+/// IPv4 netmask (`/255.255.0.0`) or hostmask (`/0.0.255.255`), an IPv6 zone (`fe80::1%eth0`, not kept: an `IpNet` has
+/// none).
 pub fn parse_lenient<'a>(values: impl IntoIterator<Item = &'a str>) -> Vec<IpNet> {
-    values
-        .into_iter()
-        .filter_map(|v| {
-            let v = v.trim();
-            let net = v
-                .parse::<IpNet>()
-                .or_else(|_| v.parse::<IpAddr>().map(IpNet::from))
-                .ok()?;
-            Some(net.trunc())
-        })
-        .collect()
+    values.into_iter().filter_map(parse_network).collect()
+}
+
+fn parse_network(v: &str) -> Option<IpNet> {
+    // Python's str.strip() also removes U+001C..U+001F, which are not Unicode White_Space
+    let v = v.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c));
+    let (addr, mask) = match v.split_once('/') {
+        Some((addr, mask)) => (addr, Some(mask)),
+        None => (v, None),
+    };
+    let addr = parse_address(addr)?;
+    let prefix = match mask {
+        None => max_prefix(addr),
+        Some(mask) => parse_prefix(mask, addr)?,
+    };
+    IpNet::new(addr, prefix).ok().map(|n| n.trunc())
+}
+
+fn max_prefix(addr: IpAddr) -> u8 {
+    match addr {
+        IpAddr::V4(_) => 32,
+        IpAddr::V6(_) => 128,
+    }
+}
+
+/// IPv4 (no leading zeros, as in Python), or IPv6 with an optional zone that is dropped.
+fn parse_address(s: &str) -> Option<IpAddr> {
+    if let Ok(v4) = s.parse::<Ipv4Addr>() {
+        return Some(IpAddr::V4(v4));
+    }
+    let addr = match s.split_once('%') {
+        Some((_, zone)) if zone.is_empty() || zone.contains('%') => return None,
+        Some((addr, _)) => addr,
+        None => s,
+    };
+    addr.parse::<Ipv6Addr>().ok().map(IpAddr::V6)
+}
+
+/// Python's `_make_netmask`: ASCII digits (leading zeros allowed) up to the family's length; for IPv4 also a dotted
+/// netmask, else a dotted hostmask (so `0.0.0.0` is /0 and `255.255.255.255` is /32).
+fn parse_prefix(mask: &str, addr: IpAddr) -> Option<u8> {
+    if !mask.is_empty() && mask.bytes().all(|b| b.is_ascii_digit()) {
+        let digits = mask.trim_start_matches('0');
+        let len = if digits.is_empty() {
+            0
+        } else {
+            digits.parse::<u8>().ok()?
+        };
+        return (len <= max_prefix(addr)).then_some(len);
+    }
+    let IpAddr::V4(_) = addr else {
+        return None;
+    };
+    let bits = u32::from(mask.parse::<Ipv4Addr>().ok()?);
+    netmask_len(bits).or_else(|| netmask_len(!bits))
+}
+
+/// The prefix length of a contiguous netmask (ones, then zeros), `None` for any other pattern.
+fn netmask_len(bits: u32) -> Option<u8> {
+    let ones = bits.leading_ones();
+    (ones == 32 || bits << ones == 0).then_some(ones as u8)
 }
 
 fn net_interval(net: &IpNet) -> Interval {
