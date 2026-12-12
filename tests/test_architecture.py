@@ -3,6 +3,8 @@ import re
 import sqlite3
 from pathlib import Path
 
+import pytest
+
 from app import db
 from app.store import protection, rules
 
@@ -48,6 +50,22 @@ def test_database_from_before_numbered_migrations(tmp_path, monkeypatch):
                                                       "updated_at": 0, "expires_at": None, "class": None, "cc": None}
     assert protection.asns("exempt") == {64501}   # protection from before the modes: never blocked
     assert not list(f.parent.glob("old.db.schema-*"))  # version 0: nothing to keep a copy of
+
+
+def test_database_from_a_newer_version_is_refused(tmp_path, monkeypatch):
+    """A database a newer release has upgraded (e.g. 1.0) must not be used: the schema means something else."""
+    f = tmp_path / "asn-blocker.db"
+    con = sqlite3.connect(f)
+    con.executescript(db.BASE_SCHEMA)
+    con.execute(f"PRAGMA user_version = {db.MIGRATIONS[-1][0] + 1}")
+    con.commit()
+    con.close()
+    monkeypatch.setattr(db, "DB_FILE", f)
+    db._local.__dict__.clear()
+    with pytest.raises(db.NewerSchema, match=r"asn-blocker\.db\.schema-v5\.bak"):
+        db.init()
+    assert db.schema_version() == db.MIGRATIONS[-1][0] + 1  # untouched
+    assert not list(tmp_path.glob("*.bak"))
 
 
 def test_migration_to_policies_keeps_every_rule_and_a_backup(tmp_path, monkeypatch):
