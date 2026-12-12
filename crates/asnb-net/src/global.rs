@@ -108,3 +108,16 @@ pub fn is_global_net(net: &IpNet) -> bool {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn table_sizes_are_pinned() {
+        assert_eq!(P4.len(), 14);
+        assert_eq!(X4.len(), 2);
+        assert_eq!(P6.len(), 11);
+        assert_eq!(X6.len(), 6);
+    }
+}

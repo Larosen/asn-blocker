@@ -1,6 +1,7 @@
 //! IP prefix arithmetic and the IPv4 map.
 
 mod global;
+pub mod map;
 mod set;
 
 pub use global::{is_global_addr, is_global_net};

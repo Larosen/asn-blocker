@@ -160,7 +160,7 @@ pub fn v4_addresses(nets: &[IpNet]) -> u64 {
             IpNet::V4(n) => 1u64 << (32 - u32::from(n.prefix_len())),
             IpNet::V6(_) => 0,
         })
-        .sum()
+        .fold(0u64, u64::saturating_add)
 }
 
 /// Total IPv6 space in /48 units, each net counting at least one.
@@ -170,5 +170,5 @@ pub fn v6_units(nets: &[IpNet]) -> u128 {
             IpNet::V6(n) => 1u128 << 48u32.saturating_sub(u32::from(n.prefix_len())),
             IpNet::V4(_) => 0,
         })
-        .sum()
+        .fold(0u128, u128::saturating_add)
 }

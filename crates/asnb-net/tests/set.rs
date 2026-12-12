@@ -126,6 +126,20 @@ fn arb_v4_24() -> impl Strategy<Value = IpNet> {
     (0u32..256).prop_map(|i| n(&format!("10.0.{i}.0/24")))
 }
 
+/// /48-granular v6 nets inside 2001:db8::/40.
+fn arb_v6_48() -> impl Strategy<Value = IpNet> {
+    (0u32..256).prop_map(|i| n(&format!("2001:db8:{i:x}::/48")))
+}
+
+fn want_len(s: &[IpNet], e: &[IpNet]) -> u128 {
+    (0..256u32)
+        .filter(|&i| {
+            let x = n(&format!("2001:db8:{i:x}::/48"));
+            s.iter().any(|c| c.contains(&x)) && !e.iter().any(|c| c.contains(&x))
+        })
+        .count() as u128
+}
+
 proptest! {
     #[test]
     fn no_panic_and_disjoint(s in prop::collection::vec(arb_net(), 0..12), e in prop::collection::vec(arb_net(), 0..12)) {
@@ -136,18 +150,36 @@ proptest! {
             }
         }
         let _ = (v4_addresses(&r), v6_units(&r));
+        let cs = collapse(s.clone());
+        for x in &r {
+            prop_assert!(cs.iter().any(|c| c.contains(x)), "{x} outside collapse(s)");
+        }
     }
 
     #[test]
     fn subtract_accounts_for_intersection(s in prop::collection::vec(arb_v4_24(), 0..20), e in prop::collection::vec(arb_v4_24(), 0..20)) {
         let r = subtract(&s, &e);
-        let inter = (0..256u32)
-            .filter(|i| {
-                let x = n(&format!("10.0.{i}.0/24"));
-                s.contains(&x) && e.contains(&x)
-            })
-            .count() as u64 * 256;
-        prop_assert_eq!(v4_addresses(&r) + inter, v4_addresses(&collapse(s.clone())));
+        let covered = |set: &[IpNet], i: u32| {
+            let x = n(&format!("10.0.{i}.0/24"));
+            set.iter().any(|c| c.contains(&x))
+        };
+        let got: Vec<u32> = (0..256u32).filter(|&i| covered(&r, i)).collect();
+        let want: Vec<u32> = (0..256u32).filter(|&i| covered(&s, i) && !covered(&e, i)).collect();
+        prop_assert_eq!(got, want);
+        prop_assert_eq!(v4_addresses(&r), (0..256u32).filter(|&i| covered(&s, i) && !covered(&e, i)).count() as u64 * 256);
+    }
+
+    #[test]
+    fn subtract_v6_exact_membership(s in prop::collection::vec(arb_v6_48(), 0..20), e in prop::collection::vec(arb_v6_48(), 0..20)) {
+        let r = subtract(&s, &e);
+        let covered = |set: &[IpNet], i: u32| {
+            let x = n(&format!("2001:db8:{i:x}::/48"));
+            set.iter().any(|c| c.contains(&x))
+        };
+        let got: Vec<u32> = (0..256u32).filter(|&i| covered(&r, i)).collect();
+        let want: Vec<u32> = (0..256u32).filter(|&i| covered(&s, i) && !covered(&e, i)).collect();
+        prop_assert_eq!(got, want);
+        prop_assert_eq!(v6_units(&r), want_len(&s, &e));
     }
 
     #[test]
