@@ -14,10 +14,12 @@ clap = { version = "4", features = ["derive"] }
 ipnet = "2"
 proptest = "1"
 rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["rt"] }
+tracing = "0.1"
 
 [workspace.lints.clippy]
 unwrap_used = "deny"
