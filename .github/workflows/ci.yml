@@ -11,7 +11,7 @@ on:
 # Trivy from GHCR (the same image as on Docker Hub, same digest): Docker Hub's token service times out
 # now and then, and a scan that cannot start says nothing about vulnerabilities
 env:
-  TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.73.0@sha256:7cced7cae583819fc7806d4cbc0dbbc7cad18b99f7d3e235192e6da8c091045c
+  TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
 permissions:
   contents: read
 # Runs of the same ref never overlap, so latest cannot end up on an older build

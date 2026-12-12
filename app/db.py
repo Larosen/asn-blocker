@@ -121,8 +121,19 @@ def schema_version(c=None):
     return (c or conn()).execute("PRAGMA user_version").fetchone()[0]
 
 
+class NewerSchema(RuntimeError):
+    """The database was upgraded by a newer release; this one must not use it."""
+
+
 def migrate():
     c = conn()
+    latest = MIGRATIONS[-1][0]
+    if schema_version(c) > latest:
+        backup = DB_FILE.with_name(f"{DB_FILE.name}.schema-v{latest}.bak")
+        raise NewerSchema(
+            f"{DB_FILE} has schema version {schema_version(c)}, but this release only knows up to {latest}: a newer "
+            f"release has upgraded it. Run the newer release again, or, to go back to this one, stop the container and "
+            f"restore {backup.name} (the copy the newer release made before upgrading) over {DB_FILE.name}.")
     pending = [m for m in MIGRATIONS if m[0] > schema_version(c)]
     if pending and schema_version(c) > 0:  # a copy of the database as it was, in case the update has to be undone
         backup = DB_FILE.with_name(f"{DB_FILE.name}.schema-v{schema_version(c)}.bak")
