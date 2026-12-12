@@ -1,1 +1,8 @@
 //! IP prefix arithmetic and the IPv4 map.
+
+mod global;
+mod set;
+
+pub use global::{is_global_addr, is_global_net};
+pub use ipnet::IpNet;
+pub use set::{collapse, containing, parse_lenient, subtract, unmap, v4_addresses, v6_units};

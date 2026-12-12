@@ -1,0 +1,158 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+use asnb_net::*;
+use proptest::prelude::*;
+
+fn n(s: &str) -> IpNet {
+    s.parse().unwrap()
+}
+fn size4(v: &[IpNet]) -> u64 {
+    v4_addresses(v)
+}
+
+#[test]
+fn subtract_carves_hole() {
+    let r = subtract(&[n("10.0.0.0/16")], &[n("10.0.5.0/24")]);
+    assert_eq!(size4(&r), 65536 - 256);
+    assert!(
+        r.iter()
+            .all(|x| !x.contains(&n("10.0.5.0/24")) && !n("10.0.5.0/24").contains(x))
+    );
+}
+#[test]
+fn subtract_full_cover_and_disjoint() {
+    assert!(subtract(&[n("10.0.0.0/24")], &[n("10.0.0.0/16")]).is_empty());
+    assert_eq!(
+        subtract(&[n("10.0.0.0/24")], &[n("192.168.0.0/16")]),
+        vec![n("10.0.0.0/24")]
+    );
+}
+#[test]
+fn subtract_mixed_versions_and_many_exemptions() {
+    let mut ex: Vec<IpNet> = (0..256).step_by(2).map(|i| n(&format!("10.{i}.0.0/16"))).collect();
+    ex.push(n("2001:db8:1::/48"));
+    let r = subtract(&[n("10.0.0.0/8"), n("2001:db8::/32")], &ex);
+    assert_eq!(size4(&r), (1u64 << 24) / 2);
+    assert!(
+        r.iter()
+            .all(|x| !x.contains(&n("2001:db8:1::/48")) && !n("2001:db8:1::/48").contains(x))
+    );
+}
+#[test]
+fn subtract_exemption_starting_before_source() {
+    assert!(subtract(&[n("10.0.1.0/24")], &[n("10.0.0.0/23")]).is_empty());
+}
+#[test]
+fn subtract_edges_of_address_space() {
+    let r = subtract(&[n("0.0.0.0/0")], &[n("0.0.0.0/1")]);
+    assert_eq!(r, vec![n("128.0.0.0/1")]);
+    let r = subtract(&[n("::/0")], &[n("::/1")]);
+    assert_eq!(r, vec![n("8000::/1")]);
+    assert!(subtract(&[n("::/0")], &[n("::/0")]).is_empty());
+    let r = subtract(
+        &[n("255.255.255.255/32"), n("255.255.255.254/32")],
+        &[n("255.255.255.255/32")],
+    );
+    assert_eq!(r, vec![n("255.255.255.254/32")]);
+    assert_eq!(subtract(&[n("10.0.0.0/8")], &[]), vec![n("10.0.0.0/8")]);
+}
+#[test]
+fn parse_lenient_zeroes_host_bits_and_drops_garbage() {
+    assert_eq!(
+        parse_lenient([" 5.9.1.1/16", "1.2.3.4", "2001:db8::1", "nope", "1.2.3.4/33"]),
+        vec![n("5.9.0.0/16"), n("1.2.3.4/32"), n("2001:db8::1/128")]
+    );
+}
+#[test]
+fn collapse_orders_v4_before_v6_and_merges() {
+    assert_eq!(
+        collapse([
+            n("2001:db8::/33"),
+            n("10.0.1.0/24"),
+            n("10.0.0.0/24"),
+            n("2001:db8:8000::/33")
+        ]),
+        vec![n("10.0.0.0/23"), n("2001:db8::/32")]
+    );
+    assert_eq!(
+        collapse([n("10.0.0.0/8"), n("10.1.0.0/16"), n("10.0.0.0/8")]),
+        vec![n("10.0.0.0/8")]
+    );
+    assert_eq!(collapse([n("0.0.0.0/1"), n("128.0.0.0/1")]), vec![n("0.0.0.0/0")]);
+    assert_eq!(collapse([n("::/1"), n("8000::/1")]), vec![n("::/0")]);
+}
+#[test]
+fn containing_treats_ipv4_mapped_as_ipv4() {
+    let c = [n("10.0.0.0/8"), n("192.168.0.0/16")];
+    assert_eq!(containing(&c, "10.1.2.3".parse().unwrap()), vec![&c[0]]);
+    let d = [n("1.2.3.0/24")];
+    assert_eq!(containing(&d, "::ffff:1.2.3.4".parse().unwrap()), vec![&d[0]]);
+    assert!(containing(&d, "::ffff:1.2.4.4".parse().unwrap()).is_empty());
+    let m = [n("::ffff:0:0/96")];
+    assert_eq!(containing(&m, "::ffff:1.2.3.4".parse().unwrap()), vec![&m[0]]);
+    assert!(containing(&m, "1.2.3.4".parse().unwrap()).is_empty());
+}
+#[test]
+fn unmap_only_mapped() {
+    assert_eq!(
+        unmap("::ffff:1.2.3.4".parse().unwrap()),
+        "1.2.3.4".parse::<std::net::IpAddr>().unwrap()
+    );
+    assert_eq!(
+        unmap("2001:db8::1".parse().unwrap()),
+        "2001:db8::1".parse::<std::net::IpAddr>().unwrap()
+    );
+}
+#[test]
+fn space_units() {
+    assert_eq!(
+        v6_units(&[n("2001:db8::/32"), n("2001:db8:1:2::/64")]),
+        (1u128 << 16) + 1
+    );
+    assert_eq!(v6_units(&[n("::/0")]), 1u128 << 48);
+    assert_eq!(v4_addresses(&[n("0.0.0.0/0"), n("::/0")]), 1u64 << 32);
+}
+
+fn arb_net() -> impl Strategy<Value = IpNet> {
+    prop_oneof![
+        (any::<u32>(), 0u8..=32)
+            .prop_map(|(a, p)| { IpNet::new(std::net::Ipv4Addr::from(a).into(), p).unwrap().trunc() }),
+        (any::<u128>(), 0u8..=128)
+            .prop_map(|(a, p)| { IpNet::new(std::net::Ipv6Addr::from(a).into(), p).unwrap().trunc() }),
+    ]
+}
+
+/// /24-granular v4 nets inside 10.0.0.0/16 for brute-force comparison.
+fn arb_v4_24() -> impl Strategy<Value = IpNet> {
+    (0u32..256).prop_map(|i| n(&format!("10.0.{i}.0/24")))
+}
+
+proptest! {
+    #[test]
+    fn no_panic_and_disjoint(s in prop::collection::vec(arb_net(), 0..12), e in prop::collection::vec(arb_net(), 0..12)) {
+        let r = subtract(&s, &e);
+        for x in &r {
+            for y in &e {
+                prop_assert!(!x.contains(y) && !y.contains(x));
+            }
+        }
+        let _ = (v4_addresses(&r), v6_units(&r));
+    }
+
+    #[test]
+    fn subtract_accounts_for_intersection(s in prop::collection::vec(arb_v4_24(), 0..20), e in prop::collection::vec(arb_v4_24(), 0..20)) {
+        let r = subtract(&s, &e);
+        let inter = (0..256u32)
+            .filter(|i| {
+                let x = n(&format!("10.0.{i}.0/24"));
+                s.contains(&x) && e.contains(&x)
+            })
+            .count() as u64 * 256;
+        prop_assert_eq!(v4_addresses(&r) + inter, v4_addresses(&collapse(s.clone())));
+    }
+
+    #[test]
+    fn collapse_idempotent(s in prop::collection::vec(arb_net(), 0..16)) {
+        let once = collapse(s);
+        prop_assert_eq!(collapse(once.clone()), once);
+    }
+}
