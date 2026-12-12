@@ -1,0 +1,142 @@
+{
+ "backups": [],
+ "indexes": {
+  "attack_ips_asn": "CREATE INDEX attack_ips_asn ON attack_ips(asn, day)",
+  "policies_effect": "CREATE INDEX policies_effect ON policies(effect, source)",
+  "policies_one_per_kind": "CREATE UNIQUE INDEX policies_one_per_kind ON policies(source, value, locked, CASE WHEN effect IN ('ban','captcha') THEN 'block' ELSE effect END)",
+  "run_changes_run": "CREATE INDEX run_changes_run ON run_changes(run_id)"
+ },
+ "tables": {
+  "applied": {
+   "columns": [
+    "type",
+    "value"
+   ],
+   "rows": []
+  },
+  "asn_names": {
+   "columns": [
+    "asn",
+    "name",
+    "class",
+    "cc"
+   ],
+   "rows": []
+  },
+  "attack_ips": {
+   "columns": [
+    "day",
+    "ip",
+    "asn",
+    "as_name",
+    "alerts",
+    "scenarios",
+    "last_seen"
+   ],
+   "rows": []
+  },
+  "audit_log": {
+   "columns": [
+    "id",
+    "ts",
+    "user",
+    "action",
+    "detail"
+   ],
+   "rows": []
+  },
+  "cache": {
+   "columns": [
+    "key",
+    "value",
+    "fetched_at"
+   ],
+   "rows": []
+  },
+  "exempt_index": {
+   "columns": [
+    "cidr",
+    "label"
+   ],
+   "rows": []
+  },
+  "policies": {
+   "columns": [
+    "id",
+    "source",
+    "value",
+    "effect",
+    "locked",
+    "name",
+    "note",
+    "origin",
+    "created",
+    "updated",
+    "expires_at"
+   ],
+   "rows": []
+  },
+  "run_changes": {
+   "columns": [
+    "run_id",
+    "op",
+    "type",
+    "value"
+   ],
+   "rows": []
+  },
+  "run_log": {
+   "columns": [
+    "run_id",
+    "seq",
+    "line"
+   ],
+   "rows": []
+  },
+  "runs": {
+   "columns": [
+    "id",
+    "kind",
+    "status",
+    "triggered_by",
+    "started_at",
+    "finished_at",
+    "summary",
+    "phase",
+    "progress"
+   ],
+   "rows": []
+  },
+  "sessions": {
+   "columns": [
+    "token_hash",
+    "user",
+    "expires"
+   ],
+   "rows": []
+  },
+  "settings": {
+   "columns": [
+    "key",
+    "value"
+   ],
+   "rows": []
+  },
+  "sqlite_sequence": {
+   "columns": [
+    "name",
+    "seq"
+   ],
+   "rows": []
+  },
+  "watch_ips": {
+   "columns": [
+    "ip",
+    "note",
+    "last_status"
+   ],
+   "rows": []
+  }
+ },
+ "user_version": 5
+}

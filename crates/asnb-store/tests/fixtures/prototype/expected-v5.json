@@ -1,0 +1,217 @@
+{
+ "backups": [],
+ "indexes": {
+  "attack_ips_asn": "CREATE INDEX attack_ips_asn ON attack_ips(asn, day)",
+  "policies_effect": "CREATE INDEX policies_effect ON policies(effect, source)",
+  "policies_one_per_kind": "CREATE UNIQUE INDEX policies_one_per_kind ON policies(source, value, locked, CASE WHEN effect IN ('ban','captcha') THEN 'block' ELSE effect END)",
+  "run_changes_run": "CREATE INDEX run_changes_run ON run_changes(run_id)"
+ },
+ "tables": {
+  "applied": {
+   "columns": [
+    "type",
+    "value"
+   ],
+   "rows": []
+  },
+  "asn_names": {
+   "columns": [
+    "asn",
+    "name",
+    "class",
+    "cc"
+   ],
+   "rows": []
+  },
+  "attack_ips": {
+   "columns": [
+    "day",
+    "ip",
+    "asn",
+    "as_name",
+    "alerts",
+    "scenarios",
+    "last_seen"
+   ],
+   "rows": []
+  },
+  "audit_log": {
+   "columns": [
+    "id",
+    "ts",
+    "user",
+    "action",
+    "detail"
+   ],
+   "rows": []
+  },
+  "cache": {
+   "columns": [
+    "key",
+    "value",
+    "fetched_at"
+   ],
+   "rows": []
+  },
+  "exempt_index": {
+   "columns": [
+    "cidr",
+    "label"
+   ],
+   "rows": []
+  },
+  "policies": {
+   "columns": [
+    "id",
+    "source",
+    "value",
+    "effect",
+    "locked",
+    "name",
+    "note",
+    "origin",
+    "created",
+    "updated",
+    "expires_at"
+   ],
+   "rows": [
+    [
+     1,
+     "asn",
+     "24940",
+     "ban",
+     0,
+     "HETZNER",
+     "x",
+     "import",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     2,
+     "vpn",
+     "nordvpn:DE",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     3,
+     "asn",
+     "207137",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     4,
+     "cidr",
+     "198.51.100.7",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     1765550000.0,
+     1765550000.0,
+     null
+    ]
+   ]
+  },
+  "run_changes": {
+   "columns": [
+    "run_id",
+    "op",
+    "type",
+    "value"
+   ],
+   "rows": []
+  },
+  "run_log": {
+   "columns": [
+    "run_id",
+    "seq",
+    "line"
+   ],
+   "rows": []
+  },
+  "runs": {
+   "columns": [
+    "id",
+    "kind",
+    "status",
+    "triggered_by",
+    "started_at",
+    "finished_at",
+    "summary",
+    "phase",
+    "progress"
+   ],
+   "rows": []
+  },
+  "sessions": {
+   "columns": [
+    "token_hash",
+    "user",
+    "expires"
+   ],
+   "rows": []
+  },
+  "settings": {
+   "columns": [
+    "key",
+    "value"
+   ],
+   "rows": [
+    [
+     "config_rev",
+     "2"
+    ],
+    [
+     "include_ipv6",
+     "false"
+    ],
+    [
+     "migrated_v1",
+     "true"
+    ],
+    [
+     "vpn_modes",
+     "{\"nordvpn\": \"net\", \"mullvad\": \"net\", \"surfshark\": \"net\"}"
+    ]
+   ]
+  },
+  "sqlite_sequence": {
+   "columns": [
+    "name",
+    "seq"
+   ],
+   "rows": [
+    [
+     "policies",
+     4
+    ]
+   ]
+  },
+  "watch_ips": {
+   "columns": [
+    "ip",
+    "note",
+    "last_status"
+   ],
+   "rows": []
+  }
+ },
+ "user_version": 5
+}

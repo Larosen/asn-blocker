@@ -1,0 +1,306 @@
+{
+ "backups": [
+  "asn-blocker.db.schema-v3.bak"
+ ],
+ "indexes": {
+  "attack_ips_asn": "CREATE INDEX attack_ips_asn ON attack_ips(asn, day)",
+  "policies_effect": "CREATE INDEX policies_effect ON policies(effect, source)",
+  "policies_one_per_kind": "CREATE UNIQUE INDEX policies_one_per_kind ON policies(source, value, locked, CASE WHEN effect IN ('ban','captcha') THEN 'block' ELSE effect END)",
+  "run_changes_run": "CREATE INDEX run_changes_run ON run_changes(run_id)"
+ },
+ "tables": {
+  "applied": {
+   "columns": [
+    "type",
+    "value"
+   ],
+   "rows": []
+  },
+  "asn_names": {
+   "columns": [
+    "asn",
+    "name",
+    "class",
+    "cc"
+   ],
+   "rows": []
+  },
+  "attack_ips": {
+   "columns": [
+    "day",
+    "ip",
+    "asn",
+    "as_name",
+    "alerts",
+    "scenarios",
+    "last_seen"
+   ],
+   "rows": []
+  },
+  "audit_log": {
+   "columns": [
+    "id",
+    "ts",
+    "user",
+    "action",
+    "detail"
+   ],
+   "rows": []
+  },
+  "cache": {
+   "columns": [
+    "key",
+    "value",
+    "fetched_at"
+   ],
+   "rows": []
+  },
+  "exempt_index": {
+   "columns": [
+    "cidr",
+    "label"
+   ],
+   "rows": []
+  },
+  "policies": {
+   "columns": [
+    "id",
+    "source",
+    "value",
+    "effect",
+    "locked",
+    "name",
+    "note",
+    "origin",
+    "created",
+    "updated",
+    "expires_at"
+   ],
+   "rows": [
+    [
+     1,
+     "asn",
+     "64500",
+     "ban",
+     0,
+     "A",
+     "n",
+     "manual",
+     5.0,
+     5.0,
+     9000000000.0
+    ],
+    [
+     2,
+     "asn",
+     "64501",
+     "captcha",
+     0,
+     "B",
+     "",
+     "import",
+     6.0,
+     6.0,
+     null
+    ],
+    [
+     3,
+     "asn",
+     "64502",
+     "allow",
+     0,
+     "",
+     "cdn",
+     "manual",
+     0.0,
+     0.0,
+     null
+    ],
+    [
+     4,
+     "cidr",
+     "203.0.113.0/24",
+     "allow",
+     0,
+     "",
+     "partner",
+     "manual",
+     0.0,
+     0.0,
+     null
+    ],
+    [
+     5,
+     "vpn",
+     "nordvpn:DE",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     0.0,
+     0.0,
+     null
+    ],
+    [
+     6,
+     "vpn",
+     "mullvad:SE",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     0.0,
+     0.0,
+     null
+    ],
+    [
+     7,
+     "ip",
+     "198.51.100.42",
+     "allow",
+     1,
+     "",
+     "home",
+     "manual",
+     7.0,
+     7.0,
+     null
+    ],
+    [
+     8,
+     "asn",
+     "64503",
+     "cap",
+     1,
+     "",
+     "isp",
+     "manual",
+     8.0,
+     8.0,
+     null
+    ],
+    [
+     9,
+     "asn",
+     "64502",
+     "allow",
+     1,
+     "",
+     "also exempt",
+     "manual",
+     9.0,
+     9.0,
+     null
+    ]
+   ]
+  },
+  "run_changes": {
+   "columns": [
+    "run_id",
+    "op",
+    "type",
+    "value"
+   ],
+   "rows": [
+    [
+     1,
+     "+",
+     "ban",
+     "192.0.2.0/24"
+    ]
+   ]
+  },
+  "run_log": {
+   "columns": [
+    "run_id",
+    "seq",
+    "line"
+   ],
+   "rows": [
+    [
+     1,
+     0,
+     "10:00:00 start"
+    ],
+    [
+     1,
+     1,
+     "10:00:05 done"
+    ]
+   ]
+  },
+  "runs": {
+   "columns": [
+    "id",
+    "kind",
+    "status",
+    "triggered_by",
+    "started_at",
+    "finished_at",
+    "summary",
+    "phase",
+    "progress"
+   ],
+   "rows": [
+    [
+     1,
+     "apply",
+     "ok",
+     "admin",
+     1765539900.0,
+     1765539910.0,
+     "{\"ban\": 1}",
+     null,
+     null
+    ]
+   ]
+  },
+  "sessions": {
+   "columns": [
+    "token_hash",
+    "user",
+    "expires"
+   ],
+   "rows": []
+  },
+  "settings": {
+   "columns": [
+    "key",
+    "value"
+   ],
+   "rows": [
+    [
+     "vpn_modes",
+     "{\"nordvpn\": \"net\"}"
+    ]
+   ]
+  },
+  "sqlite_sequence": {
+   "columns": [
+    "name",
+    "seq"
+   ],
+   "rows": [
+    [
+     "policies",
+     9
+    ],
+    [
+     "runs",
+     1
+    ]
+   ]
+  },
+  "watch_ips": {
+   "columns": [
+    "ip",
+    "note",
+    "last_status"
+   ],
+   "rows": []
+  }
+ },
+ "user_version": 5
+}

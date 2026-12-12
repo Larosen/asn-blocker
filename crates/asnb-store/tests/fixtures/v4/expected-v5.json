@@ -1,0 +1,542 @@
+{
+ "backups": [
+  "asn-blocker.db.schema-v4.bak"
+ ],
+ "indexes": {
+  "attack_ips_asn": "CREATE INDEX attack_ips_asn ON attack_ips(asn, day)",
+  "policies_effect": "CREATE INDEX policies_effect ON policies(effect, source)",
+  "policies_one_per_kind": "CREATE UNIQUE INDEX policies_one_per_kind ON policies(source, value, locked, CASE WHEN effect IN ('ban','captcha') THEN 'block' ELSE effect END)",
+  "run_changes_run": "CREATE INDEX run_changes_run ON run_changes(run_id)"
+ },
+ "tables": {
+  "applied": {
+   "columns": [
+    "type",
+    "value"
+   ],
+   "rows": [
+    [
+     "ban",
+     "192.0.2.0/24"
+    ],
+    [
+     "captcha",
+     "198.51.100.0/24"
+    ]
+   ]
+  },
+  "asn_names": {
+   "columns": [
+    "asn",
+    "name",
+    "class",
+    "cc"
+   ],
+   "rows": [
+    [
+     13335,
+     "Cloudflare",
+     "content",
+     null
+    ],
+    [
+     24940,
+     "Hetzner Online GmbH",
+     "isp",
+     "DE"
+    ]
+   ]
+  },
+  "attack_ips": {
+   "columns": [
+    "day",
+    "ip",
+    "asn",
+    "as_name",
+    "alerts",
+    "scenarios",
+    "last_seen"
+   ],
+   "rows": []
+  },
+  "audit_log": {
+   "columns": [
+    "id",
+    "ts",
+    "user",
+    "action",
+    "detail"
+   ],
+   "rows": [
+    [
+     1,
+     1765539100.0,
+     "admin",
+     "asn.put",
+     "{\"asn\": 24940, \"action\": \"ban\"}"
+    ],
+    [
+     2,
+     1765539200.0,
+     "admin",
+     "note.set",
+     "{\"text\": \"\u00dcberpr\u00fcft \u2013 ok\"}"
+    ],
+    [
+     3,
+     1765539300.0,
+     "system",
+     "run.apply",
+     null
+    ]
+   ]
+  },
+  "cache": {
+   "columns": [
+    "key",
+    "value",
+    "fetched_at"
+   ],
+   "rows": [
+    [
+     "ip:192.0.2.1",
+     "{\"asn\": 24940}",
+     1765539900.0
+    ]
+   ]
+  },
+  "exempt_index": {
+   "columns": [
+    "cidr",
+    "label"
+   ],
+   "rows": [
+    [
+     "104.16.0.0/13",
+     "Exempt AS13335"
+    ],
+    [
+     "203.0.113.0/24",
+     "Manual: partner"
+    ]
+   ]
+  },
+  "policies": {
+   "columns": [
+    "id",
+    "source",
+    "value",
+    "effect",
+    "locked",
+    "name",
+    "note",
+    "origin",
+    "created",
+    "updated",
+    "expires_at"
+   ],
+   "rows": [
+    [
+     1,
+     "asn",
+     "14061",
+     "ban",
+     0,
+     "DIGITALOCEAN-ASN",
+     "automatic: keeps attacking",
+     "attackers",
+     1765536999.75,
+     1765536999.75,
+     null
+    ],
+    [
+     2,
+     "asn",
+     "16509",
+     "captcha",
+     0,
+     "AMAZON-02",
+     "",
+     "import",
+     1765535999.5,
+     1765535999.5,
+     1765626400.0
+    ],
+    [
+     3,
+     "asn",
+     "24940",
+     "ban",
+     0,
+     "HETZNER-AS",
+     "x",
+     "manual",
+     1765535000.0,
+     1765535000.0,
+     null
+    ],
+    [
+     4,
+     "asn",
+     "13335",
+     "allow",
+     0,
+     "",
+     "cdn",
+     "manual",
+     0.0,
+     0.0,
+     null
+    ],
+    [
+     5,
+     "cidr",
+     "203.0.113.0/24",
+     "allow",
+     0,
+     "",
+     "partner",
+     "manual",
+     0.0,
+     0.0,
+     null
+    ],
+    [
+     6,
+     "vpn",
+     "nordvpn:DE",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     0.0,
+     0.0,
+     null
+    ],
+    [
+     7,
+     "vpn",
+     "mullvad:SE",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     0.0,
+     0.0,
+     null
+    ],
+    [
+     8,
+     "ip",
+     "198.51.100.42",
+     "allow",
+     1,
+     "",
+     "home",
+     "manual",
+     1765534000.0,
+     1765534000.0,
+     null
+    ],
+    [
+     9,
+     "asn",
+     "64503",
+     "allow",
+     1,
+     "",
+     "isp",
+     "manual",
+     1765534100.0,
+     1765534100.0,
+     null
+    ],
+    [
+     10,
+     "asn",
+     "64510",
+     "cap",
+     1,
+     "",
+     "captcha only",
+     "manual",
+     1765534200.0,
+     1765534200.0,
+     null
+    ],
+    [
+     11,
+     "list",
+     "spamhaus-asndrop",
+     "captcha",
+     0,
+     "Spamhaus ASN-DROP",
+     "",
+     "manual",
+     0.0,
+     0.0,
+     null
+    ],
+    [
+     12,
+     "asn",
+     "64666",
+     "ban",
+     0,
+     "ROGUE",
+     "automatic: keeps attacking",
+     "attackers",
+     1765539800.0,
+     1765539850.0,
+     1768132000.0
+    ]
+   ]
+  },
+  "run_changes": {
+   "columns": [
+    "run_id",
+    "op",
+    "type",
+    "value"
+   ],
+   "rows": [
+    [
+     1,
+     "+",
+     "ban",
+     "192.0.2.0/24"
+    ],
+    [
+     1,
+     "+",
+     "captcha",
+     "198.51.100.0/24"
+    ],
+    [
+     2,
+     "-",
+     "ban",
+     "203.0.113.0/25"
+    ]
+   ]
+  },
+  "run_log": {
+   "columns": [
+    "run_id",
+    "seq",
+    "line"
+   ],
+   "rows": [
+    [
+     1,
+     0,
+     "12:00:01 start"
+    ],
+    [
+     1,
+     1,
+     "12:00:02 sources loaded"
+    ],
+    [
+     1,
+     2,
+     "12:00:09 done"
+    ],
+    [
+     2,
+     0,
+     "13:00:00 start"
+    ],
+    [
+     2,
+     1,
+     "13:00:03 ERROR: crowdsec unreachable"
+    ],
+    [
+     6,
+     0,
+     "15:00:00 start"
+    ],
+    [
+     6,
+     1,
+     "15:00:02 BLOCKED: too many changes"
+    ],
+    [
+     6,
+     2,
+     ""
+    ]
+   ]
+  },
+  "runs": {
+   "columns": [
+    "id",
+    "kind",
+    "status",
+    "triggered_by",
+    "started_at",
+    "finished_at",
+    "summary",
+    "phase",
+    "progress"
+   ],
+   "rows": [
+    [
+     1,
+     "plan",
+     "ok",
+     "admin",
+     1765538000.0,
+     1765538009.5,
+     "{\"ban\": 2, \"captcha\": 1, \"ban_added\": 1, \"ban_removed\": 0, \"ban_refreshed\": 1, \"captcha_added\": 1, \"captcha_removed\": 0, \"captcha_refreshed\": 0, \"watch_hits\": [\"198.51.100.7\"]}",
+     null,
+     null
+    ],
+    [
+     2,
+     "apply",
+     "failed",
+     "scheduler",
+     1765539000.0,
+     1765539010.0,
+     "{\"ban\": 2}",
+     null,
+     null
+    ],
+    [
+     6,
+     "apply",
+     "blocked",
+     "scheduler",
+     1765539940.0,
+     1765539950.0,
+     "{\"ban\": 5000, \"captcha\": 10, \"stopped\": [\"too many changes\"]}",
+     null,
+     null
+    ]
+   ]
+  },
+  "sessions": {
+   "columns": [
+    "token_hash",
+    "user",
+    "expires"
+   ],
+   "rows": [
+    [
+     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin",
+     1765626400.0
+    ]
+   ]
+  },
+  "settings": {
+   "columns": [
+    "key",
+    "value"
+   ],
+   "rows": [
+    [
+     "applied_rev",
+     "5"
+    ],
+    [
+     "attackers_updated",
+     "1765539000.123456"
+    ],
+    [
+     "auth_mode",
+     "\"proxy\""
+    ],
+    [
+     "auth_user_header",
+     "\"Remote-User\""
+    ],
+    [
+     "config_rev",
+     "7"
+    ],
+    [
+     "crowdsec_mode",
+     "\"lapi\""
+    ],
+    [
+     "include_ipv6",
+     "false"
+    ],
+    [
+     "interval_hours",
+     "48"
+    ],
+    [
+     "lapi_machine_id",
+     "\"m\\u00fcller\""
+    ],
+    [
+     "lapi_url",
+     "\"http://crowdsec:8080\""
+    ],
+    [
+     "notify_format",
+     "\"ntfy\""
+    ],
+    [
+     "trusted_proxies",
+     "[\"10.9.9.9/32\", \"172.18.0.0/16\"]"
+    ],
+    [
+     "vpn_modes",
+     "{\"nordvpn\": \"net\"}"
+    ]
+   ]
+  },
+  "sqlite_sequence": {
+   "columns": [
+    "name",
+    "seq"
+   ],
+   "rows": [
+    [
+     "audit_log",
+     3
+    ],
+    [
+     "policies",
+     13
+    ],
+    [
+     "runs",
+     6
+    ]
+   ]
+  },
+  "watch_ips": {
+   "columns": [
+    "ip",
+    "note",
+    "last_status"
+   ],
+   "rows": [
+    [
+     "198.51.100.7",
+     "home",
+     "ban"
+    ],
+    [
+     "2001:db8::1",
+     "",
+     null
+    ],
+    [
+     "::ffff:192.0.2.1",
+     "mapped",
+     "clear"
+    ]
+   ]
+  }
+ },
+ "user_version": 5
+}

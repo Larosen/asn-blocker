@@ -1,0 +1,697 @@
+{
+ "backups": [],
+ "indexes": {
+  "attack_ips_asn": "CREATE INDEX attack_ips_asn ON attack_ips(asn, day)",
+  "policies_effect": "CREATE INDEX policies_effect ON policies(effect, source)",
+  "policies_one_per_kind": "CREATE UNIQUE INDEX policies_one_per_kind ON policies(source, value, locked, CASE WHEN effect IN ('ban','captcha') THEN 'block' ELSE effect END)",
+  "run_changes_run": "CREATE INDEX run_changes_run ON run_changes(run_id)"
+ },
+ "tables": {
+  "applied": {
+   "columns": [
+    "type",
+    "value"
+   ],
+   "rows": [
+    [
+     "ban",
+     "192.0.2.0/24"
+    ],
+    [
+     "ban",
+     "203.0.114.0/24"
+    ],
+    [
+     "captcha",
+     "198.51.100.0/24"
+    ]
+   ]
+  },
+  "asn_names": {
+   "columns": [
+    "asn",
+    "name",
+    "class",
+    "cc"
+   ],
+   "rows": [
+    [
+     13335,
+     "Cloudflare",
+     "content",
+     null
+    ],
+    [
+     24940,
+     "Hetzner Online GmbH",
+     "isp",
+     "DE"
+    ]
+   ]
+  },
+  "attack_ips": {
+   "columns": [
+    "day",
+    "ip",
+    "asn",
+    "as_name",
+    "alerts",
+    "scenarios",
+    "last_seen"
+   ],
+   "rows": [
+    [
+     "2025-12-10",
+     "192.0.2.55",
+     24940,
+     "HETZNER-AS",
+     12,
+     "[\"crowdsecurity/ssh-bf\", \"crowdsecurity/http-probing\"]",
+     1765539900.0
+    ],
+    [
+     "2025-12-11",
+     "192.0.2.55",
+     24940,
+     "HETZNER-AS",
+     3,
+     "[]",
+     1765539950.0
+    ],
+    [
+     "2025-12-11",
+     "198.51.100.200",
+     null,
+     "",
+     1,
+     "[]",
+     1765539960.0
+    ]
+   ]
+  },
+  "audit_log": {
+   "columns": [
+    "id",
+    "ts",
+    "user",
+    "action",
+    "detail"
+   ],
+   "rows": [
+    [
+     1,
+     1765538000.0,
+     "admin",
+     "asn.put",
+     "{\"asn\": 24940, \"action\": \"ban\"}"
+    ],
+    [
+     2,
+     1765538000.0,
+     "admin",
+     "settings.put",
+     "{\"notify_url\": \"https://ntfy.example/secret-topic\"}"
+    ],
+    [
+     3,
+     1765538000.0,
+     "system",
+     "proxy.names_learned",
+     "{\"names\": [\"gerbil\"]}"
+    ],
+    [
+     4,
+     1765538000.0,
+     "cli",
+     "auth.reset",
+     null
+    ],
+    [
+     5,
+     1765538000.0,
+     "admin",
+     "note.set",
+     "{\"text\": \"\u00dcberpr\u00fcft \u2013 ok\"}"
+    ]
+   ]
+  },
+  "cache": {
+   "columns": [
+    "key",
+    "value",
+    "fetched_at"
+   ],
+   "rows": [
+    [
+     "ip:192.0.2.1",
+     "{\"asn\": 24940, \"ranges\": [\"192.0.2.0/24\"]}",
+     1765538000.0
+    ]
+   ]
+  },
+  "exempt_index": {
+   "columns": [
+    "cidr",
+    "label"
+   ],
+   "rows": [
+    [
+     "104.16.0.0/13",
+     "Exempt AS13335"
+    ],
+    [
+     "198.51.100.42/32",
+     "Self-protection: home"
+    ],
+    [
+     "203.0.113.0/24",
+     "Manual: partner"
+    ]
+   ]
+  },
+  "policies": {
+   "columns": [
+    "id",
+    "source",
+    "value",
+    "effect",
+    "locked",
+    "name",
+    "note",
+    "origin",
+    "created",
+    "updated",
+    "expires_at"
+   ],
+   "rows": [
+    [
+     1,
+     "asn",
+     "24940",
+     "ban",
+     0,
+     "HETZNER-AS",
+     "changed",
+     "manual",
+     1765532000.0,
+     1765532100.0,
+     null
+    ],
+    [
+     2,
+     "asn",
+     "16509",
+     "captcha",
+     0,
+     "AMAZON-02",
+     "",
+     "import",
+     1765532000.0,
+     1765532000.0,
+     null
+    ],
+    [
+     3,
+     "asn",
+     "64666",
+     "ban",
+     0,
+     "ROGUE",
+     "automatic: keeps attacking",
+     "attackers",
+     1765532000.0,
+     1765532000.0,
+     1768132000.0
+    ],
+    [
+     5,
+     "asn",
+     "13335",
+     "allow",
+     0,
+     "",
+     "cdn",
+     "manual",
+     1765532500.0,
+     1765532500.0,
+     null
+    ],
+    [
+     6,
+     "cidr",
+     "203.0.113.0/24",
+     "allow",
+     0,
+     "",
+     "partner",
+     "manual",
+     1765532500.0,
+     1765532500.0,
+     null
+    ],
+    [
+     7,
+     "vpn",
+     "nordvpn:DE",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     1765532500.0,
+     1765532500.0,
+     null
+    ],
+    [
+     8,
+     "vpn",
+     "nordvpn:SE",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     1765532500.0,
+     1765532500.0,
+     null
+    ],
+    [
+     9,
+     "vpn",
+     "mullvad:SE",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     1765532500.0,
+     1765532500.0,
+     null
+    ],
+    [
+     10,
+     "list",
+     "spamhaus-asndrop",
+     "captcha",
+     0,
+     "Spamhaus ASN-DROP",
+     "",
+     "manual",
+     1765532500.0,
+     1765532500.0,
+     null
+    ],
+    [
+     11,
+     "ip",
+     "198.51.100.42",
+     "allow",
+     1,
+     "",
+     "home",
+     "manual",
+     1765532500.0,
+     1765532500.0,
+     null
+    ],
+    [
+     12,
+     "asn",
+     "64503",
+     "allow",
+     1,
+     "",
+     "isp",
+     "manual",
+     1765532500.0,
+     1765532500.0,
+     null
+    ],
+    [
+     13,
+     "asn",
+     "64510",
+     "cap",
+     1,
+     "",
+     "captcha only",
+     "manual",
+     1765532500.0,
+     1765532500.0,
+     null
+    ]
+   ]
+  },
+  "run_changes": {
+   "columns": [
+    "run_id",
+    "op",
+    "type",
+    "value"
+   ],
+   "rows": [
+    [
+     1,
+     "+",
+     "ban",
+     "192.0.2.0/24"
+    ],
+    [
+     1,
+     "+",
+     "captcha",
+     "198.51.100.0/24"
+    ],
+    [
+     2,
+     "+",
+     "ban",
+     "192.0.2.0/24"
+    ],
+    [
+     2,
+     "+",
+     "ban",
+     "203.0.114.0/24"
+    ],
+    [
+     2,
+     "-",
+     "captcha",
+     "198.51.100.0/24"
+    ]
+   ]
+  },
+  "run_log": {
+   "columns": [
+    "run_id",
+    "seq",
+    "line"
+   ],
+   "rows": [
+    [
+     1,
+     0,
+     "12:00:01 start"
+    ],
+    [
+     1,
+     1,
+     "12:00:02 sources loaded"
+    ],
+    [
+     1,
+     2,
+     "12:00:09 done"
+    ],
+    [
+     2,
+     0,
+     "13:00:00 start"
+    ],
+    [
+     2,
+     1,
+     "13:00:02 pushing"
+    ],
+    [
+     2,
+     2,
+     "13:00:30 verified"
+    ],
+    [
+     3,
+     0,
+     "14:00:00 start"
+    ],
+    [
+     3,
+     1,
+     "14:00:01 BLOCKED: too many changes"
+    ]
+   ]
+  },
+  "runs": {
+   "columns": [
+    "id",
+    "kind",
+    "status",
+    "triggered_by",
+    "started_at",
+    "finished_at",
+    "summary",
+    "phase",
+    "progress"
+   ],
+   "rows": [
+    [
+     1,
+     "plan",
+     "ok",
+     "admin",
+     1765535000.0,
+     1765535010.0,
+     "{\"ban\": 2, \"captcha\": 1, \"ban_added\": 2, \"captcha_added\": 1, \"watch_hits\": []}",
+     null,
+     null
+    ],
+    [
+     2,
+     "apply",
+     "ok",
+     "scheduler",
+     1765536000.0,
+     1765536100.0,
+     "{\"ban\": 2, \"captcha\": 1, \"ban_added\": 2, \"ban_active\": 2, \"captcha_active\": 1, \"watch_hits\": [\"198.51.100.7\"]}",
+     null,
+     null
+    ],
+    [
+     3,
+     "apply",
+     "blocked",
+     "admin",
+     1765537000.0,
+     1765537000.0,
+     "{\"ban\": 9000, \"captcha\": 1, \"stopped\": [\"too many changes\"]}",
+     null,
+     null
+    ],
+    [
+     4,
+     "plan",
+     "running",
+     "admin",
+     1765539900.0,
+     null,
+     null,
+     "sources",
+     0.0
+    ]
+   ]
+  },
+  "sessions": {
+   "columns": [
+    "token_hash",
+    "user",
+    "expires"
+   ],
+   "rows": [
+    [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "admin",
+     1765626400.0
+    ]
+   ]
+  },
+  "settings": {
+   "columns": [
+    "key",
+    "value"
+   ],
+   "rows": [
+    [
+     "applied_rev",
+     "12"
+    ],
+    [
+     "asn_names_updated",
+     "1765537000.0"
+    ],
+    [
+     "attackers_auto",
+     "\"recommended\""
+    ],
+    [
+     "attackers_auto_added",
+     "{\"64666\": 1765530000.0}"
+    ],
+    [
+     "attackers_auto_days",
+     "30"
+    ],
+    [
+     "attackers_error",
+     "null"
+    ],
+    [
+     "attackers_last_id",
+     "42"
+    ],
+    [
+     "attackers_notified",
+     "{\"24940\": 1765500000.5}"
+    ],
+    [
+     "attackers_updated",
+     "1765539000.123456"
+    ],
+    [
+     "auth_mode",
+     "\"proxy\""
+    ],
+    [
+     "auth_user_header",
+     "\"Remote-User\""
+    ],
+    [
+     "config_rev",
+     "12"
+    ],
+    [
+     "crowdsec_mode",
+     "\"docker\""
+    ],
+    [
+     "decision_hours",
+     "96"
+    ],
+    [
+     "docker_container",
+     "\"crowdsec-prod\""
+    ],
+    [
+     "include_ipv6",
+     "true"
+    ],
+    [
+     "interval_hours",
+     "48"
+    ],
+    [
+     "lapi_machine_id",
+     "\"m\\u00fcller\""
+    ],
+    [
+     "lapi_password",
+     "\"\""
+    ],
+    [
+     "lapi_url",
+     "\"http://crowdsec:8080\""
+    ],
+    [
+     "local_password_hash",
+     "\"scrypt$abababababababababababababababab$cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\""
+    ],
+    [
+     "local_user",
+     "\"admin\""
+    ],
+    [
+     "notify_format",
+     "\"ntfy\""
+    ],
+    [
+     "notify_token",
+     "\"tk_abc123\""
+    ],
+    [
+     "notify_url",
+     "\"https://ntfy.example/secret-topic\""
+    ],
+    [
+     "public_url",
+     "\"https://asn.example\""
+    ],
+    [
+     "routes_count",
+     "1200000"
+    ],
+    [
+     "routes_error",
+     "null"
+    ],
+    [
+     "routes_tried",
+     "1765538000.0"
+    ],
+    [
+     "routes_updated",
+     "1765538000.0"
+    ],
+    [
+     "sanity_percent",
+     "30"
+    ],
+    [
+     "setup_token_hash",
+     "null"
+    ],
+    [
+     "trusted_proxies",
+     "[\"10.9.9.9/32\", \"gerbil\"]"
+    ],
+    [
+     "vpn_modes",
+     "{\"nordvpn\": \"net\", \"mullvad\": \"exact\"}"
+    ]
+   ]
+  },
+  "sqlite_sequence": {
+   "columns": [
+    "name",
+    "seq"
+   ],
+   "rows": [
+    [
+     "audit_log",
+     5
+    ],
+    [
+     "policies",
+     13
+    ],
+    [
+     "runs",
+     4
+    ]
+   ]
+  },
+  "watch_ips": {
+   "columns": [
+    "ip",
+    "note",
+    "last_status"
+   ],
+   "rows": [
+    [
+     "198.51.100.7",
+     "home",
+     "ban"
+    ],
+    [
+     "2001:db8::1",
+     "",
+     "clear"
+    ],
+    [
+     "::ffff:192.0.2.1",
+     "mapped",
+     "captcha"
+    ]
+   ]
+  }
+ },
+ "user_version": 5
+}
