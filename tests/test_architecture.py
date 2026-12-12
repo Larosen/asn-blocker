@@ -62,7 +62,7 @@ def test_database_from_a_newer_version_is_refused(tmp_path, monkeypatch):
     con.close()
     monkeypatch.setattr(db, "DB_FILE", f)
     db._local.__dict__.clear()
-    with pytest.raises(db.NewerSchema, match=r"asn-blocker\.db\.schema-v5\.bak"):
+    with pytest.raises(db.NewerSchema, match=r"asn-blocker\.db\.schema-v5\.bak.*asn-blocker\.db-wal and asn-blocker\.db-shm"):
         db.init()
     assert db.schema_version() == db.MIGRATIONS[-1][0] + 1  # untouched
     assert not list(tmp_path.glob("*.bak"))

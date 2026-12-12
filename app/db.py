@@ -133,7 +133,8 @@ def migrate():
         raise NewerSchema(
             f"{DB_FILE} has schema version {schema_version(c)}, but this release only knows up to {latest}: a newer "
             f"release has upgraded it. Run the newer release again, or, to go back to this one, stop the container and "
-            f"restore {backup.name} (the copy the newer release made before upgrading) over {DB_FILE.name}.")
+            f"restore {backup.name} (the copy the newer release made before upgrading) over {DB_FILE.name}, and "
+            f"delete {DB_FILE.name}-wal and {DB_FILE.name}-shm if they exist (they still hold the newer release's changes).")
     pending = [m for m in MIGRATIONS if m[0] > schema_version(c)]
     if pending and schema_version(c) > 0:  # a copy of the database as it was, in case the update has to be undone
         backup = DB_FILE.with_name(f"{DB_FILE.name}.schema-v{schema_version(c)}.bak")
