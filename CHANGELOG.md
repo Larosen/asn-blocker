@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.16 (2026-12-12)
+- **Safe way back from a newer release**: if the database was already upgraded by a newer release (such as the
+  coming 1.0), asn-blocker no longer starts on it but stops with a message naming the backup to restore
+  (`asn-blocker.db.schema-v5.bak`). Before, it started and worked on a database it did not understand.
+
 ## 0.7.15 (2026-11-14)
 - **Buttons show what they do**: while a change is being saved the button shows a spinner and keeps its size, a second
   click or a held Enter is swallowed (one request, not two), and afterwards the button briefly turns green or red
