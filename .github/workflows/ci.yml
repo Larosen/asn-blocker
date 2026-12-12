@@ -8,6 +8,10 @@ on:
   # weekly rebuild of latest: fresh Debian security fixes even without a code change
   schedule:
     - cron: "23 4 * * 1"
+# Trivy from GHCR (the same image as on Docker Hub, same digest): Docker Hub's token service times out
+# now and then, and a scan that cannot start says nothing about vulnerabilities
+env:
+  TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.73.0@sha256:7cced7cae583819fc7806d4cbc0dbbc7cad18b99f7d3e235192e6da8c091045c
 permissions:
   contents: read
 # Runs of the same ref never overlap, so latest cannot end up on an older build
@@ -91,6 +95,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # Docker Hub images (the python base) via Google's mirror; buildkit falls back to Docker Hub
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -98,10 +107,12 @@ jobs:
           load: true
           push: false
           tags: asn-blocker:pr
+      - name: Pull Trivy (retried, registries fail now and then)
+        run: for i in 1 2 3 4 5; do docker pull -q "$TRIVY_IMAGE" && exit 0; sleep $((i * 15)); done; exit 1
       - name: Trivy scan
         run: >
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro
-          aquasec/trivy:0.73.0@sha256:7cced7cae583819fc7806d4cbc0dbbc7cad18b99f7d3e235192e6da8c091045c
+          "$TRIVY_IMAGE"
           image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 asn-blocker:pr
 
   # main / tags: push the image by digest only; sha-*, latest and version tags only after the scan passed
@@ -122,6 +133,11 @@ jobs:
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # Docker Hub images (the python base) via Google's mirror; buildkit falls back to Docker Hub
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
@@ -154,6 +170,8 @@ jobs:
     steps:
       - name: Image name (GHCR requires lowercase)
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - name: Pull Trivy (retried, registries fail now and then)
+        run: for i in 1 2 3 4 5; do docker pull -q "$TRIVY_IMAGE" && exit 0; sleep $((i * 15)); done; exit 1
       # Trivy run directly as an image (pinned by digest) instead of trivy-action
       - name: Trivy scan
         env:
@@ -163,7 +181,7 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
         run: >
           docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD
-          aquasec/trivy:0.73.0@sha256:7cced7cae583819fc7806d4cbc0dbbc7cad18b99f7d3e235192e6da8c091045c
+          "$TRIVY_IMAGE"
           image --platform "$PLATFORM" --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1
           "${IMAGE}@${DIGEST}"
 
