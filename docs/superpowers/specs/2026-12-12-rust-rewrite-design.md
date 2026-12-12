@@ -39,7 +39,7 @@ memory use, and stronger guarantees from the type system for a security-sensitiv
 2. Same blocking semantics: for the same configuration and the same source data, the same ranges are blocked with
    the same action. The only differences are the documented bug fixes (§9).
 3. Drop-in upgrade: same image name, same volume, same port, same UID, same environment variables.
-4. A web UI that is clearer than today (one model for "allow/protect", one save model, consistent feedback) and
+4. A web UI that is clearer than today (allow and protect on one page, one save model, consistent feedback) and
    feels like an app: no full page loads, live updates, keyboard-first.
 5. OIDC sign-in next to the existing proxy-header and local-password modes.
 6. Smaller attack surface than today: static binary, no shell, no package manager, no OpenSSL.
@@ -156,12 +156,17 @@ The Python version runs everything in one scheduler thread (D-11.13). The Rust v
 |---|---|---|
 | – | **Overview** | Map, share blocked, last and next run, things that need attention (pending changes, stopped run, failing source, missing CrowdSec connection, own IP at risk) |
 | Rules | **Networks** | ASN rules and lists (Spamhaus ASN-DROP shown as a list rule here, configured in one place only), search/add, paste, suggestions, bulk actions |
-| Rules | **Allow & protect** | One page, one model, two tiers: *never blocked* (protected IPs, exempt ASNs and networks, VPN providers) and *at most captcha* (capped ASNs). Self-protection (SSH sessions, browser IP) lives here. VPN providers open as a sub-page. |
+| Rules | **Allow & protect** | One page instead of two, with the existing semantics kept (see below): *protected* (IPs and ASNs, checked again after every run, rules for them are refused), *exempt* (ASNs, networks, VPN providers: carved out of block rules) and *at most captcha* (capped ASNs). Self-protection (SSH sessions, browser IP) lives here. VPN providers open as a sub-page. |
 | Monitor | **Attackers** | Report per ASN with period filter, IP list per ASN in a side panel, automatic rules |
 | Monitor | **Watched IPs** | Moved from Exemptions (they are not exemptions, U-5.1.1) |
 | Monitor | **Runs** | Paged list, whole rows clickable, run detail with live log, changes with search and download |
 | Monitor | **Log** | Audit log with filter by action and user, paging, a human label for every action (an exhaustive Rust enum, so no raw keys, U-6.1) |
 | System | **Settings** | Tabs: Schedule & safety · CrowdSec · Sign-in & access · Notifications · Data (export/import, routing table, applied ranges, CrowdSec cleanup) |
+
+**Protected vs exempt stays a real difference** (builder's call): the `locked` flag keeps its behaviour from D-2.3
+and D-2.4 – block rules for protected ASNs are refused at save time, protected IPs are re-checked after carving and
+abort the run, protected entries are left out of export/import, explain ranks them first, the CLI creates them.
+The redesign only puts both on one page and explains the difference in one sentence each. No data is merged.
 
 Global everywhere: the floating **apply bar** (pending changes with expected +/−, live phases while a run runs),
 **Check IP** (header field and palette), **command palette**, **toasts**, theme switch (auto/light/dark/OLED).
@@ -249,7 +254,20 @@ notes say: to roll back, stop the container, restore `asn-blocker.db.schema-v5.b
 Installations that used it see "Connect CrowdSec" after the upgrade, with the steps for a LAPI machine account. The
 release notes tell them to remove the `docker.sock` mount.
 
-### 7.5 What the user has to change in their Docker setup
+Decisions written in Docker mode came from `cscli` and are not recognised as asn-blocker's own by the LAPI client
+(D-4.8). Step 6 therefore sets a flag `adopt_cscli_decisions`. The first successful LAPI apply after the upgrade
+pushes the full desired state first and then deletes the decisions with origin `cscli`/`cscli-import` whose reason
+is exactly asn-blocker's own reason (the same filter as the cleanup endpoint, D-4.6, but allowed for this one
+adoption). The flag is cleared afterwards; the run log and audit log record how many were adopted.
+
+### 7.5 Hard caps after the fix
+
+D-11.3 removes the way confirmed runs could pass the hard caps (150,000 ranges, 2^29 IPv4 / 2^36 IPv6 addresses).
+So that no installation loses its blocking through the fix, the caps become settings (Settings → Schedule &
+safety, defaults as today), and step 6 raises them to the size of the last applied state plus 10 % where that state
+is already above them. `migrate --dry-run` and the first-start log say when this happened.
+
+### 7.6 What the user has to change in their Docker setup
 
 Nothing is required: same image, volume, port, UID 10001, environment variables, hardening options. The release
 notes list these optional or conditional changes at the top:
@@ -407,9 +425,12 @@ Every crate. Property tests (proptest) for prefix math and the Hilbert grid. The
 1. **Branch** `claude/rust-rewrite-179707868224691` from `main`. The Python code stays until the Rust version reaches
    parity, so the golden files can be generated; it is deleted in one commit at the end.
 2. **Order**: workspace and CI skeleton → `asnb-net` and `asnb-store` (with migration fixtures) → sources and LAPI
-   client → engine with golden tests → web shell, auth incl. OIDC → UI prototype of Overview and Networks, shown to
-   the owner → remaining pages → demo mode and Playwright suite → image and CI → README and docs → removal of the
-   Python code.
+   client → engine with golden tests → web shell with demo mode, auth incl. OIDC → UI prototype of Overview and
+   Networks, shown to the owner → remaining pages → Playwright suite → image and CI → README and docs → removal of
+   the Python code.
+   **Prototype review** (builder's call): the two pages run in demo mode; the owner gets screenshots (light and
+   dark, desktop and phone) and a clickable static export published as a private page they can open on the phone.
+   Work on the other pages waits for their answer; work below the web layer continues meanwhile.
 3. **Parallel work** by agents along the crate boundaries, each crate with its own tests passing before integration.
 4. **After the build**: a full bug hunt (code review of the whole workspace at high effort, plus agents per crate) and
    a full security review (auth, CSRF, OIDC, SSRF in sources and notifications, input handling, container), findings
@@ -417,7 +438,7 @@ Every crate. Property tests (proptest) for prefix math and the Hilbert grid. The
 5. **Docs**: README rewritten for 1.0 (prerequisites, installation, sign-in modes incl. OIDC, how it works, upgrade
    from 0.7.x), `docs/*.md` updated, new screenshots. Style: short sentences, concrete numbers, every statement
    checked against the code.
-6. **Release notes**: `CHANGELOG.md` entry 1.0.0, starting with "Before you update" (§7.5), then what changed.
+6. **Release notes**: `CHANGELOG.md` entry 1.0.0, starting with "Before you update" (§7.6), then what changed.
 7. **Pull request** as a draft to `main`. It is **not** merged automatically: the owner merges it when they decide to
    switch (their words: "when we merge it to main later").
 
