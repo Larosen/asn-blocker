@@ -1,0 +1,107 @@
+{
+  "asns": [
+    {
+      "asn": 24940,
+      "name": "HETZNER",
+      "action": "ban",
+      "note": "x"
+    },
+    {
+      "asn": 24940,
+      "action": "captcha",
+      "note": "replaces the ban"
+    },
+    {
+      "asn": 24940,
+      "action": "allow",
+      "name": "own allow policy"
+    },
+    {
+      "asn": 64496,
+      "action": "cap",
+      "name": "at most captcha"
+    },
+    {
+      "asn": "065000",
+      "action": "ban"
+    },
+    {
+      "asn": " 65001\n",
+      "action": "allow",
+      "name": 5,
+      "note": true
+    },
+    {
+      "asn": "+65_002",
+      "action": "captcha",
+      "name": 1.5,
+      "note": []
+    },
+    {
+      "asn": "\u0666\u0665\u0660\u0660\u0663",
+      "action": "ban",
+      "name": null,
+      "note": 0
+    },
+    {
+      "asn": "\uff16\uff15\uff10\uff10\uff14",
+      "action": "cap"
+    },
+    {
+      "asn": "\u00a065005\u3000",
+      "action": "ban",
+      "note": {}
+    },
+    {
+      "asn": -7,
+      "action": "ban"
+    },
+    {
+      "asn": 4294967296,
+      "action": "captcha",
+      "name": false
+    }
+  ],
+  "vpn_whitelist": [
+    {
+      "provider": "nordvpn",
+      "country": "DE"
+    },
+    {
+      "provider": 5,
+      "country": null
+    },
+    {
+      "provider": true,
+      "country": 1.5
+    },
+    {
+      "provider": "mullvad",
+      "country": 1e+16
+    },
+    {
+      "provider": "surfshark",
+      "country": 2.5e-05
+    },
+    {
+      "provider": "nordvpn",
+      "country": "DE"
+    }
+  ],
+  "exempt_asns": [
+    13335,
+    "0042",
+    " 7 ",
+    24940
+  ],
+  "manual_exempt": [
+    "198.51.100.7",
+    5,
+    null,
+    2.5,
+    false,
+    "198.51.100.7"
+  ],
+  "include_ipv6": "yes",
+  "widen_vpn_ips": 1
+}

@@ -9,46 +9,38 @@ use rusqlite::Connection;
 use rusqlite::types::ValueRef;
 use serde_json::{Map, Value, json};
 
+use crate::StoreError;
+
 /// `{"user_version": n, "tables": {name: {"columns": [...], "rows": [[...], ...]}}, "indexes": {name: sql},
 /// "backups": [file names ending in .bak]}`. Rows are sorted by all columns, `sqlite_sequence` is included, index SQL
-/// has its whitespace collapsed. INTEGER becomes a JSON integer, REAL a float, TEXT a string, NULL null.
-///
-/// A database this cannot represent (a BLOB or non-UTF-8 text, as in the Python original) or a failing query gives
-/// `{"error": "..."}`, which equals no real dump.
-pub fn canonical(conn: &Connection, data_dir: &Path) -> Value {
-    match dump(conn, data_dir) {
-        Ok(v) => v,
-        Err(e) => json!({ "error": e }),
-    }
-}
-
-fn dump(conn: &Connection, data_dir: &Path) -> Result<Value, String> {
+/// has its whitespace collapsed. INTEGER becomes a JSON integer, REAL a float, TEXT a string, NULL null. A BLOB or
+/// text that is not UTF-8 cannot be represented (the Python original refused them too): [`StoreError::Invalid`].
+pub fn canonical(conn: &Connection, data_dir: &Path) -> Result<Value, StoreError> {
     let names: Vec<String> = conn
-        .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
-        .and_then(|mut s| s.query_map([], |r| r.get(0))?.collect())
-        .map_err(|e| e.to_string())?;
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")?
+        .query_map([], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
     let mut tables = Map::new();
     for name in names {
-        tables.insert(name.clone(), table(conn, &name)?);
+        let table = table(conn, &name)?;
+        tables.insert(name, table);
     }
 
     let mut indexes = Map::new();
     let rows: Vec<(String, String)> = conn
-        .prepare("SELECT name, sql FROM sqlite_master WHERE type='index' AND sql IS NOT NULL")
-        .and_then(|mut s| s.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
-        .map_err(|e| e.to_string())?;
+        .prepare("SELECT name, sql FROM sqlite_master WHERE type='index' AND sql IS NOT NULL")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
     for (name, sql) in rows {
         indexes.insert(name, Value::String(collapse_whitespace(&sql)));
     }
 
-    let user_version: i64 = conn
-        .query_row("PRAGMA user_version", [], |r| r.get(0))
-        .map_err(|e| e.to_string())?;
+    let user_version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
 
     let mut backups = Vec::new();
-    for entry in fs::read_dir(data_dir).map_err(|e| format!("{}: {e}", data_dir.display()))? {
+    for entry in fs::read_dir(data_dir).map_err(StoreError::io(data_dir))? {
         let name = entry
-            .map_err(|e| e.to_string())?
+            .map_err(StoreError::io(data_dir))?
             .file_name()
             .to_string_lossy()
             .into_owned();
@@ -61,29 +53,30 @@ fn dump(conn: &Connection, data_dir: &Path) -> Result<Value, String> {
     Ok(json!({ "user_version": user_version, "tables": tables, "indexes": indexes, "backups": backups }))
 }
 
-fn table(conn: &Connection, name: &str) -> Result<Value, String> {
+fn table(conn: &Connection, name: &str) -> Result<Value, StoreError> {
     let quoted = format!("\"{}\"", name.replace('"', "\"\""));
     let columns: Vec<String> = conn
-        .prepare(&format!("PRAGMA table_info({quoted})"))
-        .and_then(|mut s| s.query_map([], |r| r.get(1))?.collect())
-        .map_err(|e| e.to_string())?;
+        .prepare(&format!("PRAGMA table_info({quoted})"))?
+        .query_map([], |r| r.get(1))?
+        .collect::<Result<_, _>>()?;
     let order: Vec<String> = (1..=columns.len()).map(|i| i.to_string()).collect();
     let sql = format!("SELECT * FROM {quoted} ORDER BY {}", order.join(", "));
 
-    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
-    let mut query = stmt.query([]).map_err(|e| e.to_string())?;
+    let mut stmt = conn.prepare(&sql)?;
+    let mut query = stmt.query([])?;
     let mut rows = Vec::new();
-    while let Some(row) = query.next().map_err(|e| e.to_string())? {
+    while let Some(row) = query.next()? {
         let mut out = Vec::with_capacity(columns.len());
         for i in 0..columns.len() {
-            out.push(match row.get_ref(i).map_err(|e| e.to_string())? {
+            out.push(match row.get_ref(i)? {
                 ValueRef::Null => Value::Null,
                 ValueRef::Integer(v) => Value::from(v),
                 ValueRef::Real(v) => Value::from(v),
                 ValueRef::Text(v) => Value::String(
-                    String::from_utf8(v.to_vec()).map_err(|_| format!("table {name}: text that is not UTF-8"))?,
+                    String::from_utf8(v.to_vec())
+                        .map_err(|_| StoreError::Invalid(format!("table {name}: text that is not UTF-8")))?,
                 ),
-                ValueRef::Blob(_) => return Err(format!("table {name}: blob value")),
+                ValueRef::Blob(_) => return Err(StoreError::Invalid(format!("table {name}: blob value"))),
             });
         }
         rows.push(Value::Array(out));

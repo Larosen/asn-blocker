@@ -418,7 +418,10 @@ fn migrated(conn: &Connection) -> Result<Option<bool>, StoreError> {
     })
 }
 
-/// The rows Python's `_migrate_prototype` hands to `policies.upsert`, in the same order, without the invalid ones.
+/// The rows Python's `_migrate_prototype` hands to `policies.upsert`, in the same order and with the values Python
+/// stores (`str(value)`). Skipped, each with a note: what made Python raise (so that nothing was imported and the app
+/// did not start), and AS numbers that `int()` rejects (Python stored them, then every reader failed on
+/// `int(value)`).
 fn prototype_policies(cfg: &Map<String, Value>, notes: &mut Vec<String>) -> Vec<Policy> {
     let mut out = Vec::new();
     for (i, a) in list(cfg, "asns", notes).iter().enumerate() {
@@ -431,17 +434,16 @@ fn prototype_policies(cfg: &Map<String, Value>, notes: &mut Vec<String>) -> Vec<
             notes.push(skip(format!("\"asn\" {asn} is not an AS number")));
             continue;
         };
-        let effect = match a.get("action").and_then(Value::as_str) {
-            Some("ban") => "ban",
-            Some("captcha") => "captcha",
-            _ => {
-                let action = a.get("action").map_or_else(|| "missing".to_owned(), Value::to_string);
-                notes.push(skip(format!("action {action} is not ban or captcha")));
-                continue;
-            }
+        let action = a.get("action");
+        let Some(effect) = EFFECTS.into_iter().find(|e| action.and_then(Value::as_str) == Some(*e)) else {
+            let action = action.map_or_else(|| "missing".to_owned(), Value::to_string);
+            notes.push(skip(format!("action {action} is not one of {}", EFFECTS.join(", "))));
+            continue;
         };
         let (Some(name), Some(note)) = (py_text(a.get("name")), py_text(a.get("note"))) else {
-            notes.push(skip("name or note is not text".to_owned()));
+            notes.push(skip(
+                "name or note is a list, an object or an integer above 64 bits".to_owned(),
+            ));
             continue;
         };
         out.push(Policy {
@@ -454,13 +456,11 @@ fn prototype_policies(cfg: &Map<String, Value>, notes: &mut Vec<String>) -> Vec<
         });
     }
     for (i, v) in list(cfg, "vpn_whitelist", notes).iter().enumerate() {
-        match (
-            v.get("provider").and_then(Value::as_str),
-            v.get("country").and_then(Value::as_str),
-        ) {
+        // f"{v['provider']}:{v['country']}"
+        match (v.get("provider").and_then(py_str), v.get("country").and_then(py_str)) {
             (Some(provider), Some(country)) => out.push(allow("vpn", format!("{provider}:{country}"))),
             _ => notes.push(format!(
-                "config.json: vpn_whitelist[{i}] skipped: {v} needs \"provider\" and \"country\""
+                "config.json: vpn_whitelist[{i}] skipped: {v} needs \"provider\" and \"country\" (not a list or object)"
             )),
         }
     }
@@ -473,13 +473,18 @@ fn prototype_policies(cfg: &Map<String, Value>, notes: &mut Vec<String>) -> Vec<
         }
     }
     for (i, n) in list(cfg, "manual_exempt", notes).iter().enumerate() {
-        match n.as_str() {
-            Some(cidr) => out.push(allow("cidr", cidr.to_owned())), // as given, not normalised (as in Python)
-            None => notes.push(format!("config.json: manual_exempt[{i}] skipped: {n} is not text")),
+        match py_str(n) {
+            Some(cidr) => out.push(allow("cidr", cidr)), // as given, not normalised (as in Python)
+            None => notes.push(format!(
+                "config.json: manual_exempt[{i}] skipped: {n} is a list or object"
+            )),
         }
     }
     out
 }
+
+/// `EFFECTS` of app/store/policies.py: what `upsert` accepts.
+const EFFECTS: [&str; 4] = ["ban", "captcha", "cap", "allow"];
 
 fn allow(source: &'static str, value: String) -> Policy {
     Policy {
@@ -492,10 +497,14 @@ fn allow(source: &'static str, value: String) -> Policy {
     }
 }
 
+/// `cfg.get(key, [])` as Python iterates it: an empty string or object gives nothing, like an empty list; any other
+/// non-list made Python raise.
 fn list<'a>(cfg: &'a Map<String, Value>, key: &str, notes: &mut Vec<String>) -> &'a [Value] {
     match cfg.get(key) {
         None => &[],
         Some(Value::Array(items)) => items,
+        Some(Value::String(s)) if s.is_empty() => &[],
+        Some(Value::Object(o)) if o.is_empty() => &[],
         Some(other) => {
             notes.push(format!("config.json: {key} skipped: {other} is not a list"));
             &[]
@@ -503,15 +512,107 @@ fn list<'a>(cfg: &'a Map<String, Value>, key: &str, notes: &mut Vec<String>) -> 
     }
 }
 
-/// An AS number as Python's `str()` writes it, if it is one: an integer 0..=4294967295, or a string of exactly
-/// those digits. Python stored anything (S-8.14), and every reader then failed on `int(value)`.
+/// Python's `str()` of a decoded JSON value; `None` for a list or object, whose `repr` (insertion order, Python's
+/// quoting and printability rules) is not reproduced.
+fn py_str(v: &Value) -> Option<String> {
+    Some(match v {
+        Value::Null => "None".to_owned(),
+        Value::Bool(true) => "True".to_owned(),
+        Value::Bool(false) => "False".to_owned(),
+        Value::Number(n) => match n.as_f64() {
+            Some(f) if n.is_f64() => py_float(f),
+            _ => n.to_string(),
+        },
+        Value::String(s) => s.clone(),
+        Value::Array(_) | Value::Object(_) => return None,
+    })
+}
+
+/// Python's `repr(float)`: the shortest round-trip digits, exponent form below 1e-4 and from 1e16 on, written
+/// `1e+16`, `2.5e-05`. Rust's `{:?}` uses the same digits and limits, written `1e16`, `2.5e-5`.
+fn py_float(f: f64) -> String {
+    let s = format!("{f:?}");
+    match s.split_once('e') {
+        Some((mantissa, exp)) => {
+            let (sign, digits) = match exp.strip_prefix('-') {
+                Some(digits) => ('-', digits),
+                None => ('+', exp),
+            };
+            format!("{mantissa}e{sign}{digits:0>2}")
+        }
+        None => s,
+    }
+}
+
+/// The AS number Python stored, `str(value)`, if Python's `int()` takes it: an integer, or a string in any form
+/// `int()` reads ("065000", " 65000", "+65_000", other scripts' digits). Everything else is `None`.
 fn asn_text(v: &Value) -> Option<String> {
     match v {
-        Value::Number(n) => n.as_u64().filter(|a| u32::try_from(*a).is_ok()).map(|a| a.to_string()),
-        Value::String(s) => s.parse::<u32>().ok().filter(|a| a.to_string() == *s).map(|_| s.clone()),
+        Value::Number(n) if !n.is_f64() => Some(n.to_string()),
+        Value::String(s) if int_accepts(s) => Some(s.clone()),
         _ => None,
     }
 }
+
+/// Whether Python's `int(s)` (base 10) succeeds. CPython first maps non-ASCII white space to ' ' and Unicode decimal
+/// digits to ASCII digits (any other non-ASCII character fails), then reads ASCII white space, an optional sign,
+/// digits with single underscores between them, ASCII white space; more than 4300 digits fail.
+fn int_accepts(s: &str) -> bool {
+    let mut ascii = Vec::with_capacity(s.len());
+    for c in s.chars() {
+        match u8::try_from(c) {
+            Ok(b) if b < 0x7f => ascii.push(b),
+            _ if c.is_whitespace() => ascii.push(b' '),
+            _ => match decimal_digit(c) {
+                Some(d) => ascii.push(b'0' + d),
+                None => return false,
+            },
+        }
+    }
+    let is_space = |b: &u8| matches!(b, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r');
+    let mut body = ascii.as_slice();
+    while let [first, rest @ ..] = body
+        && is_space(first)
+    {
+        body = rest;
+    }
+    while let [rest @ .., last] = body
+        && is_space(last)
+    {
+        body = rest;
+    }
+    if let [b'+' | b'-', rest @ ..] = body {
+        body = rest;
+    }
+    let (mut digits, mut after_digit) = (0_usize, false);
+    for b in body {
+        match b {
+            b'0'..=b'9' => (digits, after_digit) = (digits + 1, true),
+            b'_' if after_digit => after_digit = false,
+            _ => return false,
+        }
+    }
+    after_digit && digits <= 4300
+}
+
+/// The value of a non-ASCII Unicode decimal digit.
+fn decimal_digit(c: char) -> Option<u8> {
+    let c = u32::from(c);
+    DECIMAL_ZEROS
+        .iter()
+        .find_map(|zero| c.checked_sub(*zero).filter(|d| *d < 10))
+        .and_then(|d| u8::try_from(d).ok())
+}
+
+/// The zero of every run of ten non-ASCII decimal digits, from the Unicode 15.1 data of Python 3.13:
+/// `[c for c in range(0x80, 0x110000) if unicodedata.decimal(chr(c), None) == 0]`.
+const DECIMAL_ZEROS: [u32; 67] = [
+    0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xde6, 0xe50, 0xed0, 0xf20,
+    0x1040, 0x1090, 0x17e0, 0x1810, 0x1946, 0x19d0, 0x1a80, 0x1a90, 0x1b50, 0x1bb0, 0x1c40, 0x1c50, 0xa620, 0xa8d0,
+    0xa900, 0xa9d0, 0xa9f0, 0xaa50, 0xabf0, 0xff10, 0x104a0, 0x10d30, 0x11066, 0x110f0, 0x11136, 0x111d0, 0x112f0,
+    0x11450, 0x114d0, 0x11650, 0x116c0, 0x11730, 0x118e0, 0x11950, 0x11c50, 0x11d50, 0x11da0, 0x11f50, 0x16a60,
+    0x16ac0, 0x16b50, 0x1d7ce, 0x1d7d8, 0x1d7e2, 0x1d7ec, 0x1d7f6, 0x1e140, 0x1e2f0, 0x1e4f0, 0x1e950, 0x1fbf0,
+];
 
 /// Python's `value or ""` as sqlite3 binds it into a TEXT column: text as is, false values as "", `true` as 1 and
 /// numbers as numbers (the column then stores their text). A non-empty list or object cannot be bound: `None`.

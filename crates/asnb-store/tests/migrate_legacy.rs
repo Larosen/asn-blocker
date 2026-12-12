@@ -65,7 +65,6 @@ fn take_backups(dump: &mut Value) -> Value {
 
 /// Compares two canonical dumps table by table, so a failure names the table that differs.
 fn assert_same_dump(name: &str, actual: &Value, want: &Value) {
-    assert!(actual.get("error").is_none(), "{name}: dump failed: {actual}");
     assert_eq!(actual["user_version"], want["user_version"], "{name}: user_version");
     assert_eq!(actual["indexes"], want["indexes"], "{name}: indexes");
     let tables = |v: &Value| v["tables"].as_object().unwrap().keys().cloned().collect::<Vec<_>>();
@@ -85,7 +84,7 @@ fn migrate_fixture_to_v5(name: &str) {
     let mut c = connect(&file);
     let report = migrate::run(&mut c, &file, 5).unwrap();
     let notes = migrate::import_prototype(&mut c, dir.path(), PROTOTYPE_NOW).unwrap();
-    let mut actual = dump::canonical(&c, dir.path());
+    let mut actual = dump::canonical(&c, dir.path()).unwrap();
     let mut want = expected(name);
 
     let rust_backups = take_backups(&mut actual);
@@ -154,6 +153,13 @@ fn prototype() {
     migrate_fixture_to_v5("prototype")
 }
 
+/// Every action Python's `upsert` takes (cap and allow included), ASN strings `int()` accepts in their written form,
+/// and VPN parts, names, notes and manual exemptions that are not strings: stored exactly as Python 0.7.16 stored them.
+#[test]
+fn prototype_tricky() {
+    migrate_fixture_to_v5("prototype_tricky")
+}
+
 #[test]
 fn version_zero_gets_a_backup_too() {
     // Python skips the backup at version 0 (S-8.2), although step 4 drops four tables; spec §7.1 fixes that.
@@ -162,14 +168,14 @@ fn version_zero_gets_a_backup_too() {
     let bak = dir.path().join(format!("{DB_NAME}.schema-v0.bak"));
     assert_eq!(report.backup.as_deref(), Some(bak.as_path()));
     assert_eq!(
-        dump::canonical(&connect(&file), dir.path())["backups"],
+        dump::canonical(&connect(&file), dir.path()).unwrap()["backups"],
         json!([format!("{DB_NAME}.schema-v0.bak")])
     );
 
     // the backup is the input as it was: same rows, still version 0
     let (orig_dir, orig_file) = load_fixture("v0_020");
-    let mut original = dump::canonical(&connect(&orig_file), orig_dir.path());
-    let mut backup = dump::canonical(&connect(&bak), dir.path());
+    let mut original = dump::canonical(&connect(&orig_file), orig_dir.path()).unwrap();
+    let mut backup = dump::canonical(&connect(&bak), dir.path()).unwrap();
     take_backups(&mut original);
     take_backups(&mut backup);
     assert_same_dump("v0_020 backup", &backup, &original);
@@ -179,7 +185,10 @@ fn version_zero_gets_a_backup_too() {
     let new_file = empty.path().join(DB_NAME);
     let report = migrate::run(&mut connect(&new_file), &new_file, 5).unwrap();
     assert_eq!((report.from, report.to, report.backup), (0, 5, None));
-    assert_eq!(dump::canonical(&connect(&new_file), empty.path())["backups"], json!([]));
+    assert_eq!(
+        dump::canonical(&connect(&new_file), empty.path()).unwrap()["backups"],
+        json!([])
+    );
 }
 
 #[test]
@@ -240,7 +249,7 @@ fn concurrent_migration_applies_each_step_once() {
             "round {round}: {reports:?}"
         );
         let c = connect(&file);
-        let mut actual = dump::canonical(&c, dir.path());
+        let mut actual = dump::canonical(&c, dir.path()).unwrap();
         let mut want = expected("v3");
         assert_eq!(take_backups(&mut actual), take_backups(&mut want), "round {round}");
         assert_same_dump("v3 (two migrators)", &actual, &want);
@@ -302,7 +311,7 @@ fn failed_step_is_rolled_back() {
     drop(c);
     let report = migrate::run(&mut connect(&file), &file, 5).unwrap();
     assert_eq!((report.from, report.to), (4, 5));
-    let mut actual = dump::canonical(&connect(&file), dir.path());
+    let mut actual = dump::canonical(&connect(&file), dir.path()).unwrap();
     let mut want = expected("v4");
     assert_eq!(take_backups(&mut actual), take_backups(&mut want));
     assert_same_dump("v4 after a failed attempt", &actual, &want);
@@ -362,7 +371,9 @@ fn odd_rows_do_not_stop_the_migration() {
 
 #[test]
 fn prototype_with_invalid_action_does_not_stop_start() {
-    // Python's upsert raises on the first invalid entry and the app does not start (S-8.14).
+    // Python raised on an unknown action, a missing key and a list as name, and the app did not start (S-8.14). It
+    // stored "AS64501" and "AS1", which every reader's int() then raised on, and wrote a list exemption as its repr.
+    // Rust skips each of these with a note and imports the rest.
     let dir = tempfile::tempdir().unwrap();
     let config = json!({
         "asns": [
@@ -370,23 +381,33 @@ fn prototype_with_invalid_action_does_not_stop_start() {
             {"asn": 64500, "name": "DROPPED", "action": "drop"},
             {"name": "NO-ASN", "action": "captcha"},
             {"asn": 16509, "action": "captcha"},
+            {"asn": "AS64501", "action": "ban"},
+            {"asn": 64502, "action": "ban", "name": ["x"]},
         ],
-        "exempt_asns": [13335],
-        "manual_exempt": ["198.51.100.7"],
+        "vpn_whitelist": [{"provider": "nordvpn"}],
+        "exempt_asns": [13335, "AS1"],
+        "manual_exempt": ["198.51.100.7", ["x"]],
     });
     fs::write(dir.path().join("config.json"), config.to_string()).unwrap();
 
     let db = Db::open(dir.path()).unwrap();
     let notes = &db.migration_report().notes;
-    assert_eq!(notes.len(), 2, "{notes:?}");
-    assert!(
-        notes.iter().any(|n| n.contains("asns[1]") && n.contains("drop")),
-        "{notes:?}"
-    );
-    assert!(
-        notes.iter().any(|n| n.contains("asns[2]") && n.contains("asn")),
-        "{notes:?}"
-    );
+    let wanted = [
+        ("asns[1]", "drop"),
+        ("asns[2]", "no \"asn\""),
+        ("asns[4]", "not an AS number"),
+        ("asns[5]", "list"),
+        ("vpn_whitelist[0]", "\"country\""),
+        ("exempt_asns[1]", "not an AS number"),
+        ("manual_exempt[1]", "list"),
+    ];
+    assert_eq!(notes.len(), wanted.len(), "{notes:?}");
+    for (place, why) in wanted {
+        assert!(
+            notes.iter().any(|n| n.contains(place) && n.contains(why)),
+            "{place}: {notes:?}"
+        );
+    }
     drop(db);
 
     let c = connect(&dir.path().join(DB_NAME));

@@ -1,0 +1,477 @@
+{
+ "backups": [],
+ "indexes": {
+  "attack_ips_asn": "CREATE INDEX attack_ips_asn ON attack_ips(asn, day)",
+  "policies_effect": "CREATE INDEX policies_effect ON policies(effect, source)",
+  "policies_one_per_kind": "CREATE UNIQUE INDEX policies_one_per_kind ON policies(source, value, locked, CASE WHEN effect IN ('ban','captcha') THEN 'block' ELSE effect END)",
+  "run_changes_run": "CREATE INDEX run_changes_run ON run_changes(run_id)"
+ },
+ "tables": {
+  "applied": {
+   "columns": [
+    "type",
+    "value"
+   ],
+   "rows": []
+  },
+  "asn_names": {
+   "columns": [
+    "asn",
+    "name",
+    "class",
+    "cc"
+   ],
+   "rows": []
+  },
+  "attack_ips": {
+   "columns": [
+    "day",
+    "ip",
+    "asn",
+    "as_name",
+    "alerts",
+    "scenarios",
+    "last_seen"
+   ],
+   "rows": []
+  },
+  "audit_log": {
+   "columns": [
+    "id",
+    "ts",
+    "user",
+    "action",
+    "detail"
+   ],
+   "rows": []
+  },
+  "cache": {
+   "columns": [
+    "key",
+    "value",
+    "fetched_at"
+   ],
+   "rows": []
+  },
+  "exempt_index": {
+   "columns": [
+    "cidr",
+    "label"
+   ],
+   "rows": []
+  },
+  "policies": {
+   "columns": [
+    "id",
+    "source",
+    "value",
+    "effect",
+    "locked",
+    "name",
+    "note",
+    "origin",
+    "created",
+    "updated",
+    "expires_at"
+   ],
+   "rows": [
+    [
+     1,
+     "asn",
+     "24940",
+     "captcha",
+     0,
+     "",
+     "replaces the ban",
+     "import",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     2,
+     "asn",
+     "24940",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     3,
+     "asn",
+     "64496",
+     "cap",
+     0,
+     "at most captcha",
+     "",
+     "import",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     4,
+     "asn",
+     "065000",
+     "ban",
+     0,
+     "",
+     "",
+     "import",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     5,
+     "asn",
+     " 65001\n",
+     "allow",
+     0,
+     "5",
+     "1",
+     "import",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     6,
+     "asn",
+     "+65_002",
+     "captcha",
+     0,
+     "1.5",
+     "",
+     "import",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     7,
+     "asn",
+     "\u0666\u0665\u0660\u0660\u0663",
+     "ban",
+     0,
+     "",
+     "",
+     "import",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     8,
+     "asn",
+     "\uff16\uff15\uff10\uff10\uff14",
+     "cap",
+     0,
+     "",
+     "",
+     "import",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     9,
+     "asn",
+     "\u00a065005\u3000",
+     "ban",
+     0,
+     "",
+     "",
+     "import",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     10,
+     "asn",
+     "-7",
+     "ban",
+     0,
+     "",
+     "",
+     "import",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     11,
+     "asn",
+     "4294967296",
+     "captcha",
+     0,
+     "",
+     "",
+     "import",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     12,
+     "vpn",
+     "nordvpn:DE",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     13,
+     "vpn",
+     "5:None",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     14,
+     "vpn",
+     "True:1.5",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     15,
+     "vpn",
+     "mullvad:1e+16",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     16,
+     "vpn",
+     "surfshark:2.5e-05",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     17,
+     "asn",
+     "13335",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     18,
+     "asn",
+     "0042",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     19,
+     "asn",
+     " 7 ",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     20,
+     "cidr",
+     "198.51.100.7",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     21,
+     "cidr",
+     "5",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     22,
+     "cidr",
+     "None",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     23,
+     "cidr",
+     "2.5",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     1765550000.0,
+     1765550000.0,
+     null
+    ],
+    [
+     24,
+     "cidr",
+     "False",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     1765550000.0,
+     1765550000.0,
+     null
+    ]
+   ]
+  },
+  "run_changes": {
+   "columns": [
+    "run_id",
+    "op",
+    "type",
+    "value"
+   ],
+   "rows": []
+  },
+  "run_log": {
+   "columns": [
+    "run_id",
+    "seq",
+    "line"
+   ],
+   "rows": []
+  },
+  "runs": {
+   "columns": [
+    "id",
+    "kind",
+    "status",
+    "triggered_by",
+    "started_at",
+    "finished_at",
+    "summary",
+    "phase",
+    "progress"
+   ],
+   "rows": []
+  },
+  "sessions": {
+   "columns": [
+    "token_hash",
+    "user",
+    "expires"
+   ],
+   "rows": []
+  },
+  "settings": {
+   "columns": [
+    "key",
+    "value"
+   ],
+   "rows": [
+    [
+     "config_rev",
+     "2"
+    ],
+    [
+     "include_ipv6",
+     "true"
+    ],
+    [
+     "migrated_v1",
+     "true"
+    ],
+    [
+     "vpn_modes",
+     "{\"nordvpn\": \"net\", \"mullvad\": \"net\", \"surfshark\": \"net\"}"
+    ]
+   ]
+  },
+  "sqlite_sequence": {
+   "columns": [
+    "name",
+    "seq"
+   ],
+   "rows": [
+    [
+     "policies",
+     24
+    ]
+   ]
+  },
+  "watch_ips": {
+   "columns": [
+    "ip",
+    "note",
+    "last_status"
+   ],
+   "rows": []
+  }
+ },
+ "user_version": 5
+}

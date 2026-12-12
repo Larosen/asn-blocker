@@ -392,6 +392,34 @@ PROTOTYPE_CONFIG = json.dumps({
     "exempt_asns": [207137], "manual_exempt": ["198.51.100.7"], "include_ipv6": False, "widen_vpn_ips": True,
 }, indent=2) + "\n"
 
+# Entries Python's import accepts although they are not the usual form: every action upsert takes, AS numbers in the
+# forms int() reads (leading zeros, white space, sign, underscores, other scripts' digits, out of range), names and
+# notes that are not text, VPN parts and manual exemptions that are not strings (stored as str()), duplicates (upsert
+# replaces the earlier policy) and flags that are not bools. Nothing here makes Python raise.
+PROTOTYPE_TRICKY_CONFIG = json.dumps({
+    "asns": [
+        {"asn": 24940, "name": "HETZNER", "action": "ban", "note": "x"},
+        {"asn": 24940, "action": "captcha", "note": "replaces the ban"},
+        {"asn": 24940, "action": "allow", "name": "own allow policy"},
+        {"asn": 64496, "action": "cap", "name": "at most captcha"},
+        {"asn": "065000", "action": "ban"},
+        {"asn": " 65001\n", "action": "allow", "name": 5, "note": True},
+        {"asn": "+65_002", "action": "captcha", "name": 1.5, "note": []},
+        {"asn": "\u0666\u0665\u0660\u0660\u0663", "action": "ban", "name": None, "note": 0},
+        {"asn": "\uff16\uff15\uff10\uff10\uff14", "action": "cap"},
+        {"asn": "\u00a065005\u3000", "action": "ban", "note": {}},
+        {"asn": -7, "action": "ban"},
+        {"asn": 4294967296, "action": "captcha", "name": False},
+    ],
+    "vpn_whitelist": [{"provider": "nordvpn", "country": "DE"}, {"provider": 5, "country": None},
+                      {"provider": True, "country": 1.5}, {"provider": "mullvad", "country": 1e16},
+                      {"provider": "surfshark", "country": 2.5e-05}, {"provider": "nordvpn", "country": "DE"}],
+    "exempt_asns": [13335, "0042", " 7 ", 24940],
+    "manual_exempt": ["198.51.100.7", 5, None, 2.5, False, "198.51.100.7"],
+    "include_ipv6": "yes",
+    "widen_vpn_ips": 1,
+}, indent=2) + "\n"
+
 
 def main(out_root):
     make("fresh", out_root)
@@ -405,6 +433,7 @@ def main(out_root):
     make("v5_full", out_root, live=live_v5_full)
     # v5_over_caps (150,100 applied ranges) is not generated: it would add ~10 MB; the Rust test builds it in code.
     make("prototype", out_root, config=PROTOTYPE_CONFIG)
+    make("prototype_tricky", out_root, config=PROTOTYPE_TRICKY_CONFIG)
 
 
 if __name__ == "__main__":
