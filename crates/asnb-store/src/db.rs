@@ -1,5 +1,6 @@
 //! [`Db`]: the database file of a DATA_DIR, migrated when it is opened. One writer connection behind a mutex, a pool
-//! of read connections; the async calls run on tokio's blocking pool.
+//! of read connections; the async calls run on tokio's blocking pool. [`Db::close`] writes the WAL back and closes
+//! them all.
 
 use std::fmt;
 use std::fs::{self, DirBuilder, OpenOptions, Permissions};
@@ -26,9 +27,18 @@ pub struct Db {
 struct Inner {
     file: PathBuf,
     report: MigrationReport,
-    writer: Mutex<Connection>,
-    idle_readers: Mutex<Vec<Connection>>,
+    /// `None` once closed.
+    writer: Mutex<Option<Connection>>,
+    readers: Mutex<Readers>,
+    /// Signalled when a read connection comes back and when the pool closes.
     reader_returned: Condvar,
+}
+
+struct Readers {
+    idle: Vec<Connection>,
+    /// On loan to a call in progress.
+    leased: usize,
+    closed: bool,
 }
 
 impl Db {
@@ -83,8 +93,12 @@ impl Db {
             inner: Arc::new(Inner {
                 file,
                 report,
-                writer: Mutex::new(writer),
-                idle_readers: Mutex::new(readers),
+                writer: Mutex::new(Some(writer)),
+                readers: Mutex::new(Readers {
+                    idle: readers,
+                    leased: 0,
+                    closed: false,
+                }),
                 reader_returned: Condvar::new(),
             }),
         })
@@ -121,6 +135,15 @@ impl Db {
     ) -> Result<T, StoreError> {
         self.inner.write(f)
     }
+
+    /// Waits for the calls in progress, writes the WAL back into the database file (`wal_checkpoint(TRUNCATE)`) and
+    /// closes every connection. Afterwards no `-wal` content is left that SQLite would replay over a backup restored
+    /// later. Closes the connections of every clone: their later calls fail with [`StoreError::Closed`]; closing again
+    /// does nothing. Blocks: async code calls it on the blocking pool. Fails if another process kept the WAL from
+    /// being written back completely (SQLite finishes that on the next open).
+    pub fn close(self) -> Result<(), StoreError> {
+        self.inner.close()
+    }
 }
 
 impl fmt::Debug for Db {
@@ -135,7 +158,10 @@ impl fmt::Debug for Db {
 impl Inner {
     fn write<T>(&self, f: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>) -> Result<T, StoreError> {
         // A closure that panicked poisons the mutex, but its transaction was rolled back while unwinding.
-        let mut conn = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut writer = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(conn) = writer.as_mut() else {
+            return Err(StoreError::Closed);
+        };
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let out = f(&tx)?; // on Err the dropped transaction rolls back
         tx.commit()?;
@@ -143,25 +169,69 @@ impl Inner {
     }
 
     fn read<T>(&self, f: impl FnOnce(&Connection) -> Result<T, StoreError>) -> Result<T, StoreError> {
-        let lease = self.lease();
+        let lease = self.lease()?;
         match lease.conn.as_ref() {
             Some(conn) => f(conn),
             None => Err(StoreError::Invalid("no read connection".to_owned())),
         }
     }
 
-    /// Waits for an idle read connection.
-    fn lease(&self) -> Lease<'_> {
-        let mut idle = self.idle_readers.lock().unwrap_or_else(PoisonError::into_inner);
+    /// Waits for an idle read connection; fails once the pool is closed.
+    fn lease(&self) -> Result<Lease<'_>, StoreError> {
+        let mut pool = self.readers.lock().unwrap_or_else(PoisonError::into_inner);
         loop {
-            if let Some(conn) = idle.pop() {
-                return Lease {
+            if pool.closed {
+                return Err(StoreError::Closed);
+            }
+            if let Some(conn) = pool.idle.pop() {
+                pool.leased += 1;
+                return Ok(Lease {
                     inner: self,
                     conn: Some(conn),
-                };
+                });
             }
-            idle = self.reader_returned.wait(idle).unwrap_or_else(PoisonError::into_inner);
+            pool = self.reader_returned.wait(pool).unwrap_or_else(PoisonError::into_inner);
         }
+    }
+
+    fn close(&self) -> Result<(), StoreError> {
+        let readers = {
+            let mut pool = self.readers.lock().unwrap_or_else(PoisonError::into_inner);
+            pool.closed = true;
+            self.reader_returned.notify_all(); // callers waiting for a connection give up
+            while pool.leased > 0 {
+                pool = self.reader_returned.wait(pool).unwrap_or_else(PoisonError::into_inner);
+            }
+            std::mem::take(&mut pool.idle)
+        };
+        let mut first_error = None;
+        for conn in readers {
+            if let Err((_, e)) = conn.close() {
+                first_error.get_or_insert(StoreError::Sqlite(e));
+            }
+        }
+        // Waits for a write in progress. Readers are closed first: an open read would hold the checkpoint back.
+        let writer = self.writer.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let Some(conn) = writer {
+            let busy = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get::<_, i64>(0));
+            if let Err((_, e)) = conn.close() {
+                first_error.get_or_insert(StoreError::Sqlite(e));
+            }
+            match busy {
+                Ok(0) => {}
+                Ok(_) => {
+                    first_error.get_or_insert(StoreError::Invalid(format!(
+                        "{}: another process kept the write-ahead log from being written back completely; SQLite \
+                         finishes it when the database is opened next",
+                        self.file.display()
+                    )));
+                }
+                Err(e) => {
+                    first_error.get_or_insert(StoreError::Sqlite(e));
+                }
+            }
+        }
+        first_error.map_or(Ok(()), Err)
     }
 }
 
@@ -177,12 +247,11 @@ impl Drop for Lease<'_> {
             if !conn.is_autocommit() {
                 let _ = conn.execute_batch("ROLLBACK"); // a transaction the closure left open would pin a snapshot
             }
-            self.inner
-                .idle_readers
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(conn);
-            self.inner.reader_returned.notify_one();
+            let mut pool = self.inner.readers.lock().unwrap_or_else(PoisonError::into_inner);
+            pool.idle.push(conn);
+            pool.leased -= 1;
+            // a waiting reader and a waiting close() share the condition variable
+            self.inner.reader_returned.notify_all();
         }
     }
 }

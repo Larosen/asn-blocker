@@ -10,11 +10,13 @@ pub enum StoreError {
     Sqlite(#[from] rusqlite::Error),
     #[error("{}: {source}", path.display())]
     Io { path: PathBuf, source: io::Error },
-    /// The database was upgraded by a newer release; this one must not use it.
+    /// The database was upgraded by a newer release; this one must not use it. A leftover `-wal` would be replayed over
+    /// a restored copy (SQLite applies any `-wal` next to the database), so the message says to delete it.
     #[error(
         "the database has schema version {found}, but this release only knows up to {known}: a newer release has \
-         upgraded it. Run the newer release again, or, to go back to this one, stop it and restore \
-         asn-blocker.db.schema-v{known}.bak (the copy the newer release made before upgrading) over asn-blocker.db"
+         upgraded it. Either start the newer release again, or, to go back to this one: stop the container, restore \
+         asn-blocker.db.schema-v{known}.bak (the copy the newer release made before upgrading) over asn-blocker.db, \
+         delete asn-blocker.db-wal and asn-blocker.db-shm if they exist, and start this release"
     )]
     NewerSchema { found: u32, known: u32 },
     #[error("JSON: {0}")]
@@ -34,6 +36,9 @@ pub enum StoreError {
     /// The blocking task that ran a database call did not finish (it panicked or the runtime shut down).
     #[error("database task: {0}")]
     Task(#[from] tokio::task::JoinError),
+    /// [`crate::Db::close`] has closed the connections.
+    #[error("the database is closed")]
+    Closed,
 }
 
 impl StoreError {

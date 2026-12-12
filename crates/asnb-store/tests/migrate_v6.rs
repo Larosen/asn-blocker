@@ -4,7 +4,9 @@
 mod common;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
 
 use asnb_store::settings::{self, keys};
 use asnb_store::{Db, MigrationReport, StoreError, dump, migrate};
@@ -16,6 +18,10 @@ const DOCKER_NOTE: &str = "CrowdSec was connected through the Docker socket, whi
                            LAPI connection in Settings → CrowdSec.";
 const V5_FULL_DECISION_NOTE: &str = "Decision duration raised from 96 to 144 hours, three times the run interval of 48 \
                                      hours: with a shorter one every run renewed every decision.";
+
+fn mode(path: &Path) -> u32 {
+    fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
 
 fn setting(c: &Connection, key: &str) -> Option<String> {
     c.query_row("SELECT value FROM settings WHERE key=?1", [key], |r| r.get(0))
@@ -76,7 +82,7 @@ fn v5_full_to_v6() {
 
     let bak = dir.path().join(format!("{DB_NAME}.schema-v5.bak"));
     assert_eq!((report.from, report.to), (5, 6));
-    assert_eq!(report.backup.as_deref(), Some(bak.as_path()));
+    assert_eq!(report.backups, std::slice::from_ref(&bak));
     assert_eq!(report.notes, [DOCKER_NOTE, V5_FULL_DECISION_NOTE]);
 
     let mut actual = dump::canonical(&c, dir.path()).unwrap();
@@ -130,6 +136,30 @@ fn v5_full_to_v6() {
     take_backups(&mut backup);
     take_backups(&mut v5);
     assert_same_dump("v5 backup", &backup, &v5);
+}
+
+#[test]
+fn upgrade_from_below_5_also_keeps_a_v5_copy() {
+    // Python 0.7.16 refuses a v6 database and tells the user to restore asn-blocker.db.schema-v5.bak: an upgrade that
+    // starts below 5 takes that copy too, after step 5 and before step 6. It is what Python made of the same input.
+    for (name, from) in [("v3", 3), ("v0_020", 0)] {
+        let (dir, file) = load_fixture(name);
+        let report = migrate::run(&mut connect(&file), &file, 6).unwrap();
+        assert_eq!((report.from, report.to), (from, 6), "{name}");
+        let first = format!("{DB_NAME}.schema-v{from}.bak");
+        let v5 = format!("{DB_NAME}.schema-v5.bak");
+        let mut actual = dump::canonical(&connect(&file), dir.path()).unwrap();
+        assert_eq!(take_backups(&mut actual), json!([first, v5]), "{name}");
+        let (first, v5) = (dir.path().join(first), dir.path().join(v5));
+        assert_eq!(report.backups, [first, v5.clone()], "{name}: in the order taken");
+        assert_eq!(mode(&v5), 0o600, "{name}");
+
+        let mut backup = dump::canonical(&connect(&v5), dir.path()).unwrap();
+        let mut want = expected(name);
+        take_backups(&mut backup);
+        take_backups(&mut want);
+        assert_same_dump(&format!("{name}: schema-v5.bak"), &backup, &want);
+    }
 }
 
 #[test]
@@ -395,7 +425,7 @@ fn step6_is_not_run_twice() {
         MigrationReport {
             from: 6,
             to: 6,
-            backup: None,
+            backups: Vec::new(),
             notes: Vec::new()
         }
     );
@@ -437,7 +467,8 @@ fn fresh_database_ends_at_latest() {
     let dir = tempfile::tempdir().unwrap();
     let db = Db::open(dir.path()).unwrap();
     let report = db.migration_report();
-    assert_eq!((report.from, report.to, report.backup.as_deref()), (0, 6, None));
+    assert_eq!((report.from, report.to), (0, 6));
+    assert!(report.backups.is_empty(), "{:?}", report.backups);
     assert!(report.notes.is_empty(), "{:?}", report.notes);
     drop(db);
 

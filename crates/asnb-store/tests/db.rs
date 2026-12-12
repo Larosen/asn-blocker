@@ -45,7 +45,9 @@ fn open_creates_private_files() {
     fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
     let db = Db::open(dir.path()).unwrap();
     let bak = dir.path().join(format!("{DB_NAME}.schema-v3.bak"));
-    assert_eq!(db.migration_report().backup.as_deref(), Some(bak.as_path()));
+    let v5 = dir.path().join(format!("{DB_NAME}.schema-v5.bak"));
+    assert_eq!(db.migration_report().backups, [bak.clone(), v5.clone()]);
+    assert_eq!(mode(&v5), 0o600);
     assert_eq!(mode(&bak), 0o600);
     for suffix in ["", "-wal", "-shm"] {
         let path = dir.path().join(format!("{DB_NAME}{suffix}"));
@@ -127,4 +129,47 @@ async fn read_and_write_round_trip() {
     for r in reads {
         assert_eq!(r.await.unwrap().unwrap(), 2); // sanity_percent and the server_secret of migration 6
     }
+}
+
+#[tokio::test]
+async fn close_writes_the_wal_back() {
+    // After a clean shutdown no -wal content is left that SQLite would replay over a backup restored later.
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path()).unwrap();
+    let other = db.clone();
+    db.blocking_write(|tx| {
+        tx.execute("INSERT INTO settings(key, value) VALUES('interval_hours', '24')", [])?;
+        Ok(())
+    })
+    .unwrap();
+    let wal = dir.path().join(format!("{DB_NAME}-wal"));
+    assert!(fs::metadata(&wal).unwrap().len() > 0, "the write is in the WAL");
+
+    db.close().unwrap();
+    assert!(
+        fs::metadata(&wal).map_or(true, |m| m.len() == 0),
+        "{} still holds data",
+        wal.display()
+    );
+    let shm = dir.path().join(format!("{DB_NAME}-shm"));
+    assert!(!wal.exists() && !shm.exists(), "the last connection removes both files");
+    // the write is in the database file itself: a copy of that file alone has it
+    let copy = dir.path().join("copy.db");
+    fs::copy(dir.path().join(DB_NAME), &copy).unwrap();
+    for file in [dir.path().join(DB_NAME), copy] {
+        let value: String = Connection::open(&file)
+            .unwrap()
+            .query_row("SELECT value FROM settings WHERE key='interval_hours'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(value, "24", "{}", file.display());
+    }
+
+    // a clone still around gets an error instead of waiting for a connection
+    let err = other.blocking_write(|_| Ok(())).unwrap_err();
+    assert!(matches!(err, StoreError::Closed), "{err:?}");
+    let err = other.read(|_| Ok(())).await.unwrap_err();
+    assert!(matches!(err, StoreError::Closed), "{err:?}");
+    other.close().unwrap(); // closing twice is harmless
 }

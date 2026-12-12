@@ -4,7 +4,9 @@
 
 mod common;
 
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Seek, SeekFrom, Write};
+use std::path::Path;
 use std::sync::{Arc, Barrier};
 
 use asnb_store::{Db, StoreError, dump, migrate};
@@ -45,14 +47,15 @@ fn migrate_fixture_to_v5(name: &str) {
         python_backups
     };
     assert_eq!(rust_backups, want_backups, "{name}: backups");
-    let want_backup = want_backups
+    let want_backups: Vec<_> = want_backups
         .as_array()
         .unwrap()
-        .first()
-        .map(|b| dir.path().join(b.as_str().unwrap()));
+        .iter()
+        .map(|b| dir.path().join(b.as_str().unwrap()))
+        .collect();
     assert_eq!(
-        (report.from, report.to, report.backup),
-        (from, 5, want_backup),
+        (report.from, report.to, report.backups),
+        (from, 5, want_backups),
         "{name}: report"
     );
     assert!(report.notes.is_empty(), "{name}: migration notes {:?}", report.notes);
@@ -113,7 +116,7 @@ fn version_zero_gets_a_backup_too() {
     let (dir, file) = load_fixture("v0_020");
     let report = migrate::run(&mut connect(&file), &file, 5).unwrap();
     let bak = dir.path().join(format!("{DB_NAME}.schema-v0.bak"));
-    assert_eq!(report.backup.as_deref(), Some(bak.as_path()));
+    assert_eq!(report.backups, std::slice::from_ref(&bak));
     assert_eq!(
         dump::canonical(&connect(&file), dir.path()).unwrap()["backups"],
         json!([format!("{DB_NAME}.schema-v0.bak")])
@@ -131,7 +134,7 @@ fn version_zero_gets_a_backup_too() {
     let empty = tempfile::tempdir().unwrap();
     let new_file = empty.path().join(DB_NAME);
     let report = migrate::run(&mut connect(&new_file), &new_file, 5).unwrap();
-    assert_eq!((report.from, report.to, report.backup), (0, 5, None));
+    assert_eq!((report.from, report.to, report.backups), (0, 5, vec![]));
     assert_eq!(
         dump::canonical(&connect(&new_file), empty.path()).unwrap()["backups"],
         json!([])
@@ -152,6 +155,17 @@ fn newer_schema_is_refused() {
         matches!(err, StoreError::NewerSchema { found, known } if found == migrate::LATEST + 1 && known == migrate::LATEST),
         "{err:?}"
     );
+    // how to go back: the copy to restore, and the WAL files that SQLite would otherwise replay over it
+    let message = err.to_string();
+    for part in [
+        "stop the container",
+        &format!("restore {DB_NAME}.schema-v{}.bak", migrate::LATEST),
+        &format!("over {DB_NAME},"),
+        &format!("delete {DB_NAME}-wal and {DB_NAME}-shm"),
+        "start the newer release again",
+    ] {
+        assert!(message.contains(part), "{part:?} missing: {message}");
+    }
     drop(c);
     assert_eq!(fs::read(&file).unwrap(), before, "the database file changed");
     let baks: Vec<_> = fs::read_dir(dir.path())
@@ -191,7 +205,7 @@ fn concurrent_migration_applies_each_step_once() {
             "round {round}: {reports:?}"
         );
         assert_eq!(
-            reports.iter().filter(|r| r.backup.is_some()).count(),
+            reports.iter().filter(|r| !r.backups.is_empty()).count(),
             1,
             "round {round}: {reports:?}"
         );
@@ -211,11 +225,9 @@ fn failed_backup_stops_before_any_step() {
 
     let err = migrate::run(&mut connect(&file), &file, 5).unwrap_err();
     assert!(err.to_string().contains(&format!("{DB_NAME}.schema-v3.bak")), "{err}");
+    // removing the earlier copy fails, before VACUUM INTO
     assert!(
-        matches!(
-            err,
-            StoreError::Io { .. } | StoreError::Sqlite(_) | StoreError::Backup { .. }
-        ),
+        matches!(&err, StoreError::Io { path, source } if path == &bak && source.kind() == io::ErrorKind::IsADirectory),
         "{err:?}"
     );
 
@@ -232,6 +244,48 @@ fn failed_backup_stops_before_any_step() {
         .unwrap();
     assert_eq!(policies, 0);
     assert!(bak.is_dir());
+}
+
+/// Overwrites the b-tree page header of `table`'s root page: the file header (user_version) and the schema on page 1
+/// stay readable, reading the table fails with "database disk image is malformed".
+fn corrupt_table(file: &Path, table: &str) {
+    let c = connect(file);
+    let page_size: i64 = c.query_row("PRAGMA page_size", [], |r| r.get(0)).unwrap();
+    let root: i64 = c
+        .query_row("SELECT rootpage FROM sqlite_master WHERE name=?1", [table], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert!(root > 1);
+    drop(c);
+    let mut f = OpenOptions::new().write(true).open(file).unwrap();
+    f.seek(SeekFrom::Start(u64::try_from((root - 1) * page_size).unwrap()))
+        .unwrap();
+    f.write_all(&[0xFF; 16]).unwrap();
+}
+
+#[test]
+fn failed_copy_leaves_no_partial_backup() {
+    // VACUUM INTO itself fails (a damaged page in the database): the error says so, the empty copy it had started is
+    // removed, and no step runs.
+    let (dir, file) = load_fixture("v3");
+    corrupt_table(&file, "asn_rules");
+    let bak = dir.path().join(format!("{DB_NAME}.schema-v3.bak"));
+
+    let err = migrate::run(&mut connect(&file), &file, 6).unwrap_err();
+    assert!(
+        matches!(&err, StoreError::Backup { path, source }
+            if path == &bak && source.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseCorrupt)),
+        "{err:?}"
+    );
+    assert!(!bak.exists(), "a partial copy is left behind");
+    let names: Vec<_> = fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".bak"))
+        .collect();
+    assert!(names.is_empty(), "{names:?}");
+    assert_eq!(user_version(&connect(&file)), 3);
 }
 
 #[test]

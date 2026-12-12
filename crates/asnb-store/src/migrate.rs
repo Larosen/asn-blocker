@@ -3,8 +3,10 @@
 //! migrated meanwhile), so a crash leaves the database at the last completed step.
 //!
 //! Before the first pending step the database is copied to `<db>.schema-v<N>.bak` with `VACUUM INTO` – also at
-//! version 0, which Python skipped (S-8.2) – unless the file has no table yet. Backup and steps run under an
-//! exclusive lock on `<db>.migrate-lock`, so two migrators of this release never race on the backup file.
+//! version 0, which Python skipped (S-8.2) – unless the file has no table yet. An upgrade that starts below the last
+//! Python schema (5) also copies the database to `<db>.schema-v5.bak` after step 5 and before step 6: that is the file
+//! Python 0.7.16 tells the user to restore when it refuses a newer schema. Backups and steps run under an exclusive
+//! lock on `<db>.migrate-lock`, so two migrators of this release never race on a backup file.
 
 mod legacy;
 mod v6;
@@ -23,6 +25,9 @@ pub use legacy::import_prototype;
 /// The highest schema version this release knows.
 pub const LATEST: u32 = 6;
 
+/// The schema of the last Python release (0.7.16). Its refusal of a newer database names `<db>.schema-v5.bak`.
+const PYTHON_LAST: u32 = 5;
+
 /// What [`run`] did.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MigrationReport {
@@ -30,8 +35,9 @@ pub struct MigrationReport {
     pub from: u32,
     /// The schema version afterwards.
     pub to: u32,
-    /// The copy made before the first step, if a step was pending and the file had tables.
-    pub backup: Option<PathBuf>,
+    /// The copies made, in the order taken: before the first step, if a step was pending and the file had tables, and
+    /// before step 6 when the upgrade started below 5 (`schema-v5.bak`).
+    pub backups: Vec<PathBuf>,
     /// What the operator should know: rows not carried over, file modes not set, prototype entries skipped, settings
     /// that step 6 changed (CrowdSec mode, decision duration, limits).
     pub notes: Vec<String>,
@@ -49,7 +55,8 @@ const STEPS: [(u32, &str, Step); 6] = [
 ];
 
 /// Brings the database open on `conn` (the file `db_file`) to schema `target`. A database newer than [`LATEST`] is
-/// refused untouched. Errors leave the database at the last completed step; a failed backup stops before any step.
+/// refused untouched. Errors leave the database at the last completed step; a failed backup stops before the next
+/// step (the first one, or step 6 for the `schema-v5.bak` copy).
 pub fn run(conn: &mut Connection, db_file: &Path, target: u32) -> Result<MigrationReport, StoreError> {
     if target > LATEST {
         return Err(StoreError::Invalid(format!(
@@ -61,7 +68,7 @@ pub fn run(conn: &mut Connection, db_file: &Path, target: u32) -> Result<Migrati
         return Ok(MigrationReport {
             from: found,
             to: found,
-            backup: None,
+            backups: Vec::new(),
             notes: Vec::new(),
         });
     }
@@ -71,18 +78,25 @@ pub fn run(conn: &mut Connection, db_file: &Path, target: u32) -> Result<Migrati
     let mut report = MigrationReport {
         from,
         to: from,
-        backup: None,
+        backups: Vec::new(),
         notes: Vec::new(),
     };
     if from >= target {
         return Ok(report);
     }
-    if from > 0 || has_tables(conn)? {
-        report.backup = Some(backup(conn, db_file, from, &mut report.notes)?);
+    let upgrade = from > 0 || has_tables(conn)?; // a brand-new file has nothing to go back to
+    if upgrade {
+        report.backups.push(backup(conn, db_file, from, &mut report.notes)?);
     }
     for (version, description, step) in STEPS {
         if version > target {
             break;
+        }
+        if upgrade && from < PYTHON_LAST && version == PYTHON_LAST + 1 && user_version(conn)? == i64::from(PYTHON_LAST)
+        {
+            report
+                .backups
+                .push(backup(conn, db_file, PYTHON_LAST, &mut report.notes)?);
         }
         apply(conn, version, step, &mut report.notes).map_err(|e| StoreError::Migration {
             version,
@@ -178,13 +192,18 @@ fn backup(conn: &Connection, db_file: &Path, version: u32, notes: &mut Vec<Strin
         .mode(0o600)
         .open(&path)
         .map_err(StoreError::io(&path))?;
+    // No half-written copy that someone might restore later: removed when the copy or its sync fails.
     if let Err(source) = conn.execute("VACUUM INTO ?1", [target]) {
         drop(file);
-        let _ = fs::remove_file(&path); // no half-written copy that someone might restore later
+        let _ = fs::remove_file(&path);
         return Err(StoreError::Backup { path, source });
     }
     // VACUUM INTO does not sync; the copy has to be on disk before a step changes the database.
-    file.sync_all().map_err(StoreError::io(&path))?;
+    if let Err(e) = file.sync_all() {
+        drop(file);
+        let _ = fs::remove_file(&path);
+        return Err(StoreError::io(&path)(e));
+    }
     if let Some(dir) = path.parent().and_then(|d| File::open(d).ok()) {
         let _ = dir.sync_all(); // the new directory entry; not every file system supports this
     }

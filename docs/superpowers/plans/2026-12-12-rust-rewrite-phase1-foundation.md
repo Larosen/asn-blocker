@@ -338,7 +338,9 @@ not mask), the `frei` status, the `'0'` exemption as a policy; `v3`'s Spamhaus k
     both via `spawn_blocking`); `pub fn blocking_write(...)` with the same shape for the CLI.
   - `pub mod migrate` – `pub const LATEST: u32 = 6;`
     `pub fn run(conn: &mut Connection, db_file: &Path, target: u32) -> Result<MigrationReport, StoreError>`;
-    `pub struct MigrationReport { pub from: u32, pub to: u32, pub backup: Option<PathBuf>, pub notes: Vec<String> }`.
+    `pub struct MigrationReport { pub from: u32, pub to: u32, pub backups: Vec<PathBuf>, pub notes: Vec<String> }`
+    (backups in the order taken; an upgrade from below 5 to 6 also takes `schema-v5.bak` before step 6 – final
+    review I1).
   - `pub enum StoreError` (thiserror) with at least `Sqlite(rusqlite::Error)`, `Io { path: PathBuf, source: io::Error }`,
     `NewerSchema { found: u32, known: u32 }`, `Json(serde_json::Error)`, `Invalid(String)`.
   - `pub fn dump::canonical(conn: &Connection, data_dir: &Path) -> serde_json::Value` – the Task 4 format.
