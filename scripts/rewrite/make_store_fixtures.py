@@ -181,7 +181,10 @@ def b_v2(con):
 
 
 def b_v3(con):
-    """tests/test_architecture.py::test_migration_to_policies_keeps_every_rule_and_a_backup, with Spamhaus stored as null."""
+    """tests/test_architecture.py::test_migration_to_policies_keeps_every_rule_and_a_backup, with Spamhaus stored as null.
+
+    The upgrade path 0.7.2 -> 0.7.5 (ALTER TABLE protected ADD COLUMN mode, without the CHECK) -> 0.7.6/0.7.7, where _m2
+    is a no-op because the column exists. The CHECK variant through steps 3-5 is covered by fixture v2."""
     con.executescript(db.BASE_SCHEMA)
     con.execute("ALTER TABLE protected ADD COLUMN mode TEXT NOT NULL DEFAULT 'exempt'")
     con.execute("ALTER TABLE asn_rules ADD COLUMN expires_at REAL")
