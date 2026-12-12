@@ -31,6 +31,13 @@ jobs:
       - run: pip install --require-hashes --no-deps -r requirements.txt && pip install -r requirements-dev.txt
       - run: ruff check app tests
       - run: pytest -q
+      # The Rust store's migration fixtures must be exactly what the generator makes with this Python code
+      # (intent-to-add: a file the generator writes but nobody committed shows up in the diff too)
+      - name: Migration fixtures match their generator
+        run: |
+          python scripts/rewrite/make_store_fixtures.py crates/asnb-store/tests/fixtures
+          git add --intent-to-add -- crates/asnb-store/tests/fixtures
+          git diff --exit-code -- crates/asnb-store/tests/fixtures
 
   # Rust rewrite: format, lints, tests and dependency policy (toolchain from rust-toolchain.toml)
   rust:
@@ -43,6 +50,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      # the map coverage time limit (200 ms for 200k prefixes) is only checked in an optimised build
+      - run: cargo test -p asnb-net --release --locked --test map
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check

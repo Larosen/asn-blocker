@@ -256,7 +256,16 @@ with a message that names the backup to restore. This makes a rollback from 1.0 
 
 0.7.15 and older do not check the schema version (S-8.29) and would start on a v6 database; 0.7.16 refuses (§7.3).
 The release notes say: to roll back, stop the container, restore `asn-blocker.db.schema-v5.bak` over
-`asn-blocker.db`, start 0.7.16. Changes made under 1.0 are lost by a rollback.
+`asn-blocker.db`, delete `asn-blocker.db-wal` and `asn-blocker.db-shm` if they exist, start 0.7.16. Changes made
+under 1.0 are lost by a rollback.
+
+- `asn-blocker.db.schema-v5.bak` always exists after an upgrade to 1.0: an upgrade that starts below schema 5 (from
+  0.7.8 or older) copies the database to `schema-v<N>.bak` before its first step and to `schema-v5.bak` after step 5,
+  before step 6.
+- The `-wal` and `-shm` files must go: SQLite replays any `-wal` next to the database, so a leftover one from 1.0
+  (container killed, no checkpoint) would be applied over the restored copy (0.7.16 then reads schema 6 or reports a
+  malformed database). 1.0 writes the WAL back and closes all connections on a clean shutdown, so normally there is
+  none.
 
 ### 7.5 Removed: Docker-socket mode
 
@@ -408,7 +417,8 @@ fix changes it; those cases are listed in the golden manifest with the reason.
 Databases at every schema shape from S-3.2 (prototype `config.json`, v0 of 0.2/0.4/0.7.3, v3, v4, v5 with every
 kind of row), created by the Python code of the matching shape and committed as SQL dumps. The Rust migrator must
 take each to the latest version and the result must match a field-by-field expectation. Plus: a v5 database migrated
-and then opened by 0.7.15 after restoring the backup (rollback test).
+and then opened by 0.7.16 after following the §7.4 steps (rollback test), once after a clean shutdown of 1.0 and once
+with a leftover `asn-blocker.db-wal` from a 1.0 that was killed: 0.7.16 must start on schema 5 with the v5 data.
 
 ### 11.3 Demo mode and UI tests
 

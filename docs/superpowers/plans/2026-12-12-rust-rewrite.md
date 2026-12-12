@@ -78,8 +78,10 @@ test in the phase that owns the code:
 
 1. **Upgrading a long-lived installation**: a v0 database with legacy quirks (JSON `null` settings, German `frei`
    watch status, unmasked notify URL in old audit rows, an ASN exemption `'0'`, a prototype `config.json` with an
-   invalid action) must migrate without losing a row and without refusing to start. → phase 1, fixture
-   `v0_quirks`.
+   invalid action) must migrate without losing a row and without refusing to start. → phase 1: fixture `v0_quirks`
+   for the database quirks; test `prototype_with_invalid_action_does_not_stop_start` for the invalid `config.json`
+   (Python refused to start on it, so there is no Python fixture) and fixture `prototype_tricky` for the entries
+   Python accepted in unusual forms.
 2. **Two processes migrating at once** (CLI `docker exec … asn-blocker protect` while the server starts): the second
    one must see the new `user_version` and skip, never apply a step twice. → phase 1, test
    `concurrent_migration_applies_each_step_once`.
