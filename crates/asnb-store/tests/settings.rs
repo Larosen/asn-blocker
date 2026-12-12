@@ -1,10 +1,14 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
-use asnb_store::Db;
-use asnb_store::settings::{AuthMode, VpnMode, bump_rev, get, keys, put};
+use asnb_store::settings::{AuthMode, VpnMode, bump_rev, get, get_strict, keys, put};
+use asnb_store::{Db, StoreError};
 use rusqlite::params;
+use tracing::field::{Field, Visit};
+use tracing::span::{Attributes, Id, Record};
+use tracing::{Event, Metadata, Subscriber};
 
 fn db() -> (tempfile::TempDir, Db) {
     let dir = tempfile::tempdir().unwrap();
@@ -140,4 +144,89 @@ fn bump_rev_counts_up() {
     })
     .unwrap();
     assert_eq!(text(&db, "config_rev"), "2");
+}
+
+/// The fields of one event, as (name, value).
+type EventFields = Vec<(String, String)>;
+
+/// Records the fields of every event (a subscriber for this thread only, see `tracing::subscriber::with_default`).
+#[derive(Clone, Default)]
+struct Capture(Arc<Mutex<Vec<EventFields>>>);
+
+struct Fields(EventFields);
+
+impl Visit for Fields {
+    fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+        self.0.push((field.name().to_owned(), format!("{value:?}")));
+    }
+    fn record_str(&mut self, field: &Field, value: &str) {
+        self.0.push((field.name().to_owned(), value.to_owned()));
+    }
+}
+
+impl Subscriber for Capture {
+    fn enabled(&self, _: &Metadata<'_>) -> bool {
+        true
+    }
+    fn new_span(&self, _: &Attributes<'_>) -> Id {
+        Id::from_u64(1)
+    }
+    fn record(&self, _: &Id, _: &Record<'_>) {}
+    fn record_follows_from(&self, _: &Id, _: &Id) {}
+    fn event(&self, event: &Event<'_>) {
+        let mut fields = Fields(Vec::new());
+        event.record(&mut fields);
+        self.0.lock().unwrap().push(fields.0);
+    }
+    fn enter(&self, _: &Id) {}
+    fn exit(&self, _: &Id) {}
+}
+
+#[test]
+fn undecodable_value_is_logged_without_its_text() {
+    // M4: serde's message can quote the stored value (`invalid type: string "…"`); the warning has the key and the
+    // kind of error only. sanity_percent is not used by another test of this binary: the warning comes once per key.
+    let (_d, db) = db();
+    raw(&db, "sanity_percent", r#""hunter2-secret""#);
+    let capture = Capture::default();
+    let value = tracing::subscriber::with_default(capture.clone(), || {
+        db.blocking_write(|tx| get(tx, &keys::SANITY_PERCENT))
+    })
+    .unwrap();
+    assert_eq!(value, 30);
+    let events = capture.0.lock().unwrap();
+    assert_eq!(events.len(), 1, "{events:?}");
+    let fields = &events[0];
+    assert!(!format!("{fields:?}").contains("hunter2"), "{fields:?}");
+    let field = |name: &str| fields.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str());
+    assert_eq!(field("key"), Some("sanity_percent"), "{fields:?}");
+    assert_eq!(field("error"), Some("wrong type or value"), "{fields:?}");
+}
+
+#[test]
+fn get_strict_refuses_an_undecodable_value() {
+    // M4: for settings where falling back to the default would be unsafe (auth_mode in phase 4)
+    let (_d, db) = db();
+    db.blocking_write(|tx| {
+        assert_eq!(get_strict(tx, &keys::AUTH_MODE)?, None); // no row: the default
+        Ok(())
+    })
+    .unwrap();
+    raw(&db, "auth_mode", r#""local""#);
+    let mode = db.blocking_write(|tx| get_strict(tx, &keys::AUTH_MODE)).unwrap();
+    assert_eq!(mode, Some(AuthMode::Local));
+
+    raw(&db, "auth_mode", r#""hunter2-mode""#);
+    let err = db.blocking_write(|tx| get_strict(tx, &keys::AUTH_MODE)).unwrap_err();
+    assert!(matches!(err, StoreError::Invalid(_)), "{err:?}");
+    let message = err.to_string();
+    assert!(
+        message.contains("auth_mode") && !message.contains("hunter2"),
+        "{message}"
+    );
+    raw(&db, "auth_mode", "not json");
+    let err = db.blocking_write(|tx| get_strict(tx, &keys::AUTH_MODE)).unwrap_err();
+    assert!(matches!(err, StoreError::Invalid(_)), "{err:?}");
+    // the lenient getter still gives the default
+    assert_eq!(db.blocking_write(|tx| get(tx, &keys::AUTH_MODE)).unwrap(), None);
 }

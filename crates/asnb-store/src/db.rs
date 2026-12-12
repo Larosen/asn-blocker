@@ -44,8 +44,14 @@ struct Readers {
 impl Db {
     /// Opens `<data_dir>/asn-blocker.db` (creating the directory and the file if needed), switches it to WAL, brings
     /// it to [`migrate::LATEST`] (backup first), restricts the files to mode 0600 and imports a prototype
-    /// `config.json`. Fails on a database from a newer release ([`StoreError::NewerSchema`]).
+    /// `config.json`. Fails on a database from a newer release ([`StoreError::NewerSchema`]); SQLite errors name the
+    /// file ([`StoreError::Database`]).
     pub fn open(data_dir: &Path) -> Result<Db, StoreError> {
+        // Absolute first: SQLite (libsqlite3-sys builds it with SQLITE_USE_URI) reads a filename that starts with
+        // "file:" as a URI, so a relative DATA_DIR such as "file:data" would open another file than the one created
+        // and restricted here. An absolute path starts with "/".
+        let data_dir = std::path::absolute(data_dir).map_err(StoreError::io(data_dir))?;
+        let data_dir = data_dir.as_path();
         DirBuilder::new()
             .recursive(true)
             .mode(0o700)
@@ -64,11 +70,13 @@ impl Db {
         restrict(&file, &mut notes); // a file from an older release may be readable by others
 
         let mut writer = connect(&file)?;
-        let mode: String = writer.pragma_update_and_check(None, "journal_mode", "WAL", |r| r.get(0))?;
+        let mode: String = writer
+            .pragma_update_and_check(None, "journal_mode", "WAL", |r| r.get(0))
+            .map_err(at(&file))?;
         if !mode.eq_ignore_ascii_case("wal") {
             notes.push(format!("{}: journal mode is {mode}, not WAL", file.display()));
         }
-        let mut report = migrate::run(&mut writer, &file, migrate::LATEST)?;
+        let mut report = migrate::run(&mut writer, &file, migrate::LATEST).map_err(with_path(&file))?;
         for suffix in ["-wal", "-shm"] {
             // the database itself was restricted above (migrations change it in place)
             let mut path = file.clone().into_os_string();
@@ -84,7 +92,7 @@ impl Db {
             .map_or(0.0, |d| d.as_secs_f64());
         report
             .notes
-            .extend(migrate::import_prototype(&mut writer, data_dir, now)?);
+            .extend(migrate::import_prototype(&mut writer, data_dir, now).map_err(with_path(&file))?);
 
         let readers = (0..READERS)
             .map(|_| connect_reader(&file))
@@ -109,7 +117,9 @@ impl Db {
         &self.inner.report
     }
 
-    /// Runs `f` on one of the read connections (they cannot write).
+    /// Runs `f` on one of the read connections (they cannot write), in a deferred transaction: every statement of `f`
+    /// sees the same state of the database, even if a write commits meanwhile. Not reentrant: `f` must not call
+    /// `read` or `blocking_read` (with every read connection lent out, the inner call would wait forever).
     pub async fn read<T: Send + 'static>(
         &self,
         f: impl FnOnce(&Connection) -> Result<T, StoreError> + Send + 'static,
@@ -119,7 +129,8 @@ impl Db {
     }
 
     /// Runs `f` in a `BEGIN IMMEDIATE` transaction on the writer connection: committed if `f` returns `Ok`, rolled
-    /// back otherwise.
+    /// back otherwise. Not reentrant: `f` must not call `write` or `blocking_write` on this `Db` or a clone (the
+    /// writer is held, the inner call deadlocks); pass the `&Transaction` down to the code that writes instead.
     pub async fn write<T: Send + 'static>(
         &self,
         f: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError> + Send + 'static,
@@ -128,7 +139,12 @@ impl Db {
         blocking(move || inner.write(f)).await
     }
 
-    /// [`Db::write`] for code without an async runtime (the CLI).
+    /// [`Db::read`] for code without an async runtime (the CLI). Not reentrant either.
+    pub fn blocking_read<T>(&self, f: impl FnOnce(&Connection) -> Result<T, StoreError>) -> Result<T, StoreError> {
+        self.inner.read(f)
+    }
+
+    /// [`Db::write`] for code without an async runtime (the CLI). Not reentrant either: pass the `&Transaction` down.
     pub fn blocking_write<T>(
         &self,
         f: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
@@ -170,10 +186,15 @@ impl Inner {
 
     fn read<T>(&self, f: impl FnOnce(&Connection) -> Result<T, StoreError>) -> Result<T, StoreError> {
         let lease = self.lease()?;
-        match lease.conn.as_ref() {
-            Some(conn) => f(conn),
-            None => Err(StoreError::Invalid("no read connection".to_owned())),
-        }
+        let Some(conn) = lease.conn.as_ref() else {
+            return Err(StoreError::Invalid("no read connection".to_owned()));
+        };
+        // One snapshot for all statements of `f` (DEFERRED: it starts at the first read). On an error, or if `f`
+        // panics, the lease rolls the transaction back when it returns the connection.
+        conn.execute_batch("BEGIN")?;
+        let out = f(conn)?;
+        conn.execute_batch("COMMIT")?;
+        Ok(out)
     }
 
     /// Waits for an idle read connection; fails once the pool is closed.
@@ -267,21 +288,39 @@ async fn blocking<T: Send + 'static>(
 }
 
 fn connect(file: &Path) -> Result<Connection, StoreError> {
-    // No SQLITE_OPEN_CREATE: the file exists (created 0600), SQLite never creates it with its own mode. No URI
-    // filenames: a DATA_DIR that starts with "file:" stays a path.
-    let conn = Connection::open_with_flags(
-        file,
-        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )?;
-    conn.busy_timeout(BUSY_TIMEOUT)?;
-    conn.pragma_update(None, "foreign_keys", true)?; // as in Python, though no table has a foreign key (S-8.32)
-    Ok(conn)
+    // No SQLITE_OPEN_CREATE: the file exists (created 0600), SQLite never creates it with its own mode. `file` is
+    // absolute (see Db::open), so it is never read as a "file:" URI.
+    let open = || -> rusqlite::Result<Connection> {
+        let conn = Connection::open_with_flags(
+            file,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        conn.busy_timeout(BUSY_TIMEOUT)?;
+        conn.pragma_update(None, "foreign_keys", true)?; // as in Python, though no table has a foreign key (S-8.32)
+        Ok(conn)
+    };
+    open().map_err(at(file))
 }
 
 fn connect_reader(file: &Path) -> Result<Connection, StoreError> {
     let conn = connect(file)?;
-    conn.pragma_update(None, "query_only", true)?;
+    conn.pragma_update(None, "query_only", true).map_err(at(file))?;
     Ok(conn)
+}
+
+/// A SQLite error on `file` while it is opened, with the file's name.
+fn at(file: &Path) -> impl FnOnce(rusqlite::Error) -> StoreError {
+    let path = file.to_path_buf();
+    move |source| StoreError::Database { path, source }
+}
+
+/// [`at`] for a bare SQLite error from the migration; the other variants already say what failed.
+fn with_path(file: &Path) -> impl FnOnce(StoreError) -> StoreError {
+    let path = file.to_path_buf();
+    move |e| match e {
+        StoreError::Sqlite(source) => StoreError::Database { path, source },
+        e => e,
+    }
 }
 
 /// chmod 0600; a failure is a note, as Python ignored it (the file may belong to another user).

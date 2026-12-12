@@ -54,8 +54,8 @@ const STEPS: [(u32, &str, Step); 6] = [
     (6, "first Rust release (secret, clean-ups, limits)", v6::rust_release),
 ];
 
-/// Brings the database open on `conn` (the file `db_file`) to schema `target`. A database newer than [`LATEST`] is
-/// refused untouched. Errors leave the database at the last completed step; a failed backup stops before the next
+/// Brings the database open on `conn` (the file `db_file`, where the backups and the lock go; another file is refused) to
+/// schema `target`. A database newer than [`LATEST`] is refused untouched. Errors leave the database at the last completed step; a failed backup stops before the next
 /// step (the first one, or step 6 for the `schema-v5.bak` copy).
 pub fn run(conn: &mut Connection, db_file: &Path, target: u32) -> Result<MigrationReport, StoreError> {
     if target > LATEST {
@@ -63,6 +63,7 @@ pub fn run(conn: &mut Connection, db_file: &Path, target: u32) -> Result<Migrati
             "there is no migration to schema {target}; the latest is {LATEST}"
         )));
     }
+    same_file(conn, db_file)?;
     let found = known_version(conn)?;
     if found >= target {
         return Ok(MigrationReport {
@@ -136,6 +137,24 @@ fn known_version(conn: &Connection) -> Result<u32, StoreError> {
     }
 }
 
+/// The backups and the lock are named after `db_file`: it must be the file open on `conn` (compared with symbolic links
+/// and `.` resolved), or a backup would copy one database under another one's name.
+fn same_file(conn: &Connection, db_file: &Path) -> Result<(), StoreError> {
+    let open = conn.path().filter(|p| !p.is_empty());
+    let same = open.is_some_and(|open| match (fs::canonicalize(open), fs::canonicalize(db_file)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    });
+    if same {
+        return Ok(());
+    }
+    Err(StoreError::Invalid(format!(
+        "{} is not the database file open on this connection ({})",
+        db_file.display(),
+        open.unwrap_or("in memory or not UTF-8")
+    )))
+}
+
 fn has_tables(conn: &Connection) -> Result<bool, StoreError> {
     Ok(conn.query_row(
         "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type='table')",
@@ -196,7 +215,11 @@ fn backup(conn: &Connection, db_file: &Path, version: u32, notes: &mut Vec<Strin
     if let Err(source) = conn.execute("VACUUM INTO ?1", [target]) {
         drop(file);
         let _ = fs::remove_file(&path);
-        return Err(StoreError::Backup { path, source });
+        return Err(StoreError::Backup {
+            database: db_file.to_path_buf(),
+            path,
+            source,
+        });
     }
     // VACUUM INTO does not sync; the copy has to be on disk before a step changes the database.
     if let Err(e) = file.sync_all() {

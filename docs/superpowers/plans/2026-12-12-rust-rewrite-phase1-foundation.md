@@ -338,14 +338,18 @@ not mask), the `frei` status, the `'0'` exemption as a policy; `v3`'s Spamhaus k
     `pub async fn read<T: Send + 'static>(&self, f: impl FnOnce(&rusqlite::Connection) -> Result<T, StoreError> + Send + 'static) -> Result<T, StoreError>`;
     `pub async fn write<T: Send + 'static>(&self, f: impl FnOnce(&rusqlite::Transaction) -> Result<T, StoreError> + Send + 'static) -> Result<T, StoreError>`
     (one writer connection behind a `Mutex`, `BEGIN IMMEDIATE`, commit on `Ok`; reads on a pool of 4 connections;
-    both via `spawn_blocking`); `pub fn blocking_write(...)` with the same shape for the CLI.
+    both via `spawn_blocking`); `pub fn blocking_write(...)` with the same shape for the CLI. Added in the final
+    review: each read closure runs in one deferred transaction (M6), `pub fn blocking_read(...)` (M6),
+    `pub fn close(self) -> Result<(), StoreError>` (checkpoint TRUNCATE, all connections closed; I2), `data_dir` made
+    absolute before use (M10); `run` refuses a `db_file` that is not the file open on `conn` (M6).
   - `pub mod migrate` – `pub const LATEST: u32 = 6;`
     `pub fn run(conn: &mut Connection, db_file: &Path, target: u32) -> Result<MigrationReport, StoreError>`;
     `pub struct MigrationReport { pub from: u32, pub to: u32, pub backups: Vec<PathBuf>, pub notes: Vec<String> }`
     (backups in the order taken; an upgrade from below 5 to 6 also takes `schema-v5.bak` before step 6 – final
     review I1).
   - `pub enum StoreError` (thiserror) with at least `Sqlite(rusqlite::Error)`, `Io { path: PathBuf, source: io::Error }`,
-    `NewerSchema { found: u32, known: u32 }`, `Json(serde_json::Error)`, `Invalid(String)`.
+    `NewerSchema { found: u32, known: u32 }`, `Json(serde_json::Error)`, `Invalid(String)` (final review added
+    `Database { path, source }` for errors while opening (M3), `Backup { database, path, source }`, `Closed`).
   - `pub fn dump::canonical(conn: &Connection, data_dir: &Path) -> serde_json::Value` – the Task 4 format.
 
 - [ ] **Step 1: Write the failing tests**

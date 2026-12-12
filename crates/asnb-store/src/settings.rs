@@ -7,6 +7,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 use rusqlite::{Connection, OptionalExtension, Transaction};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::error::Category;
 
 use crate::StoreError;
 
@@ -132,8 +133,19 @@ fn stored(c: &Connection, name: &str) -> Result<Option<String>, StoreError> {
     )
 }
 
-/// Logs the first undecodable value of each key in this process; later ones stay quiet.
-fn warn_once(name: &'static str, problem: &serde_json::Error) {
+/// What kind of decoding error it was, without serde's message: that can quote the stored value (`invalid type:
+/// string "…"`), and a setting can be a secret.
+fn problem(e: &serde_json::Error) -> &'static str {
+    match e.classify() {
+        Category::Syntax | Category::Eof => "not JSON",
+        Category::Data => "wrong type or value",
+        Category::Io => "read error",
+    }
+}
+
+/// Logs the first undecodable value of each key in this process; later ones stay quiet. Only the key and the kind of
+/// error, never the value.
+fn warn_once(name: &'static str, e: &serde_json::Error) {
     static SEEN: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
     let first = SEEN
         .get_or_init(|| Mutex::new(HashSet::new()))
@@ -141,7 +153,11 @@ fn warn_once(name: &'static str, problem: &serde_json::Error) {
         .unwrap_or_else(PoisonError::into_inner)
         .insert(name);
     if first {
-        tracing::warn!(key = name, error = %problem, "stored setting cannot be decoded; using the default");
+        tracing::warn!(
+            key = name,
+            error = problem(e),
+            "stored setting cannot be decoded; using the default"
+        );
     }
 }
 
@@ -158,6 +174,22 @@ pub fn get<T: DeserializeOwned>(c: &Connection, key: &Key<T>) -> Result<T, Store
             Ok(key.default_value())
         }
     }
+}
+
+/// The stored value, or the default when there is no row; a row that cannot be decoded is an error
+/// ([`StoreError::Invalid`], naming the key, not the value). For settings where the default would be the wrong answer to
+/// a damaged row, such as `auth_mode`.
+pub fn get_strict<T: DeserializeOwned>(c: &Connection, key: &Key<T>) -> Result<T, StoreError> {
+    let Some(text) = stored(c, key.name)? else {
+        return Ok(key.default_value());
+    };
+    serde_json::from_str(&text).map_err(|e| {
+        StoreError::Invalid(format!(
+            "the stored setting {} cannot be decoded ({})",
+            key.name,
+            problem(&e)
+        ))
+    })
 }
 
 /// Stores `value` as compact JSON. Returns `false` and writes nothing when the stored value (compared as parsed JSON,

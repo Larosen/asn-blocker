@@ -8,6 +8,10 @@ use std::path::PathBuf;
 pub enum StoreError {
     #[error("database: {0}")]
     Sqlite(#[from] rusqlite::Error),
+    /// Opening the database file failed, or a statement on it while it was being opened and migrated (a file that is
+    /// not a database, a damaged one, no permission).
+    #[error("{}: {source}", path.display())]
+    Database { path: PathBuf, source: rusqlite::Error },
     #[error("{}: {source}", path.display())]
     Io { path: PathBuf, source: io::Error },
     /// The database was upgraded by a newer release; this one must not use it. A leftover `-wal` would be replayed over
@@ -23,9 +27,19 @@ pub enum StoreError {
     Json(#[from] serde_json::Error),
     #[error("{0}")]
     Invalid(String),
-    /// `VACUUM INTO` the backup file failed; no migration step has run.
-    #[error("backup {}: {source}", path.display())]
-    Backup { path: PathBuf, source: rusqlite::Error },
+    /// `VACUUM INTO` the backup file `path` failed: reading `database` (a damaged page, for example) or writing the
+    /// copy. The step it was taken for has not run.
+    #[error(
+        "could not back up {} to {}, so the upgrade stopped before its next step (reading the database or writing the \
+         copy failed): {source}",
+        database.display(),
+        path.display()
+    )]
+    Backup {
+        database: PathBuf,
+        path: PathBuf,
+        source: rusqlite::Error,
+    },
     /// A migration step failed and was rolled back; the database is at the previous version.
     #[error("migration to schema {version} ({description}) failed: {source}")]
     Migration {

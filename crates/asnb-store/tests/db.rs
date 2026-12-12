@@ -173,3 +173,64 @@ async fn close_writes_the_wal_back() {
     assert!(matches!(err, StoreError::Closed), "{err:?}");
     other.close().unwrap(); // closing twice is harmless
 }
+
+#[test]
+fn open_errors_name_the_file() {
+    // M3: a file that is not a database fails on the first pragma; the error says which file
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join(DB_NAME);
+    fs::write(&file, vec![b'x'; 4096]).unwrap();
+    let err = Db::open(dir.path()).unwrap_err();
+    assert!(
+        matches!(&err, StoreError::Database { path, source }
+            if path == &file && source.sqlite_error_code() == Some(rusqlite::ErrorCode::NotADatabase)),
+        "{err:?}"
+    );
+    assert!(err.to_string().contains(&file.display().to_string()), "{err}");
+}
+
+#[tokio::test]
+async fn a_read_sees_one_snapshot() {
+    // M6: every statement of one read closure sees the same state, even if a write commits in between
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path()).unwrap();
+    let writer = db.clone();
+    let (before, after) = db
+        .read(move |c| {
+            let count =
+                || -> Result<i64, StoreError> { Ok(c.query_row("SELECT count(*) FROM settings", [], |r| r.get(0))?) };
+            let before = count()?;
+            std::thread::spawn(move || {
+                writer.blocking_write(|tx| {
+                    tx.execute("INSERT INTO settings(key, value) VALUES('sanity_percent', '40')", [])?;
+                    Ok(())
+                })
+            })
+            .join()
+            .unwrap()?;
+            Ok((before, count()?))
+        })
+        .await
+        .unwrap();
+    assert_eq!(before, after);
+    // the next read sees the write
+    let now = db
+        .read(|c| Ok(c.query_row("SELECT count(*) FROM settings", [], |r| r.get::<_, i64>(0))?))
+        .await
+        .unwrap();
+    assert_eq!(now, after + 1);
+}
+
+#[test]
+fn blocking_read_for_the_cli() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path()).unwrap();
+    let version = db
+        .blocking_read(|c| Ok(c.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))?))
+        .unwrap();
+    assert_eq!(version, migrate::LATEST);
+    let err = db
+        .blocking_read(|c| Ok(c.execute("DELETE FROM settings", [])?))
+        .unwrap_err();
+    assert!(matches!(err, StoreError::Sqlite(_)), "{err:?}");
+}

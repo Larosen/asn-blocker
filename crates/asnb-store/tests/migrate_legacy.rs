@@ -274,9 +274,20 @@ fn failed_copy_leaves_no_partial_backup() {
 
     let err = migrate::run(&mut connect(&file), &file, 6).unwrap_err();
     assert!(
-        matches!(&err, StoreError::Backup { path, source }
-            if path == &bak && source.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseCorrupt)),
+        matches!(&err, StoreError::Backup { database, path, source }
+            if database == &file && path == &bak
+                && source.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseCorrupt)),
         "{err:?}"
+    );
+    // M3: the message names the database first and does not say the copy is what is damaged
+    let message = err.to_string();
+    assert!(
+        message.starts_with(&format!("could not back up {} to {}", file.display(), bak.display())),
+        "{message}"
+    );
+    assert!(
+        message.contains("reading the database or writing the copy failed"),
+        "{message}"
     );
     assert!(!bak.exists(), "a partial copy is left behind");
     let names: Vec<_> = fs::read_dir(dir.path())
@@ -286,6 +297,33 @@ fn failed_copy_leaves_no_partial_backup() {
         .collect();
     assert!(names.is_empty(), "{names:?}");
     assert_eq!(user_version(&connect(&file)), 3);
+}
+
+#[test]
+fn db_file_must_be_the_open_database() {
+    // M6: the backups and the lock go next to `db_file`; a path that is not the file open on the connection is refused
+    // before anything is written
+    let (dir, file) = load_fixture("v3");
+    let elsewhere = tempfile::tempdir().unwrap();
+    let wrong = elsewhere.path().join(DB_NAME);
+    fs::write(&wrong, b"").unwrap();
+    let err = migrate::run(&mut connect(&file), &wrong, 6).unwrap_err();
+    assert!(matches!(err, StoreError::Invalid(_)), "{err:?}");
+    assert!(err.to_string().contains(&wrong.display().to_string()), "{err}");
+    assert_eq!(user_version(&connect(&file)), 3);
+    for d in [dir.path(), elsewhere.path()] {
+        let names: Vec<_> = fs::read_dir(d)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".bak") || n.ends_with(".migrate-lock"))
+            .collect();
+        assert!(names.is_empty(), "{}: {names:?}", d.display());
+    }
+
+    // the same file under another spelling of its path is fine
+    let dotted = dir.path().join(".").join(DB_NAME);
+    let report = migrate::run(&mut connect(&file), &dotted, 6).unwrap();
+    assert_eq!((report.from, report.to), (3, 6));
 }
 
 #[test]
