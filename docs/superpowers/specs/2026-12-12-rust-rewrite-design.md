@@ -48,7 +48,7 @@ memory use, and stronger guarantees from the type system for a security-sensitiv
 - Several users with different roles. Everyone who may sign in is an administrator, as today.
 - Translations. The UI stays English; strings go through one module so a translation could be added later.
 - A public JSON API. The JSON API of 0.7.x only served the old UI (§6.6 lists what stays).
-- The Docker-socket mode for CrowdSec (removed, §7.4).
+- The Docker-socket mode for CrowdSec (removed, §7.5).
 - Running several instances against one database.
 
 **Anti-goals** (failure even if everything "works")
