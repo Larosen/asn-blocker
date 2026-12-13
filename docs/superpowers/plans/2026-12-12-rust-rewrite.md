@@ -27,7 +27,7 @@ commit.
 
 | Phase | Plan file | Delivers |
 |---|---|---|
-| 1 Foundation | `2026-12-12-rust-rewrite-phase1-foundation.md` | Workspace + CI job, `asnb-net` (prefix math, `is_global`, map coverage), `asnb-store` (open, migrations 1–6, settings), migration fixtures generated from the Python code |
+| 1 Foundation (done) | `2026-12-12-rust-rewrite-phase1-foundation.md` | Workspace + CI job, `asnb-net` (prefix math, `is_global`, map coverage), `asnb-store` (open, migrations 1–6, settings), migration fixtures generated from the Python code |
 | 2 Data access | `…-phase2-data.md` | `asnb-store` repositories for every table; `asnb-sources` (HTTP policy, bgp.tools, RIPEstat, Spamhaus, 20 VPN providers) with fakes; `asnb-crowdsec` (LAPI client + in-memory fake, LAPI integration test in CI) |
 | 3 Engine | `…-phase3-engine.md` | `asnb-engine`: policy evaluation + explain (one code path), runs, sanity checks, scheduler tasks, attackers, self-protection, notifications, events; golden tests generated from the Python engine; the §9 fixes |
 | 4 Web core | `…-phase4-web.md` | `asnb-web`: guard middleware, CSRF, sessions, local + proxy + OIDC sign-in, setup flow, SSE, static assets, layout shell; `demo` subcommand; CLI subcommands; Dex integration test in CI |
@@ -92,3 +92,29 @@ test in the phase that owns the code:
 5. **Identity provider or LAPI unreachable / slow / returning garbage**: sign-in and runs fail with a clear message,
    never hang without a deadline, never panic. → phase 2 (LAPI client deadlines and malformed JSON), phase 4 (OIDC
    discovery timeout, bad JWKS, clock skew).
+
+## Carried forward
+
+Findings from finished phases that belong to a later one. Each phase plan takes over its lines.
+
+From phase 1:
+- **Phase 4:**
+  - On SIGTERM, shut down gracefully and call `Db::close`, so no `-wal` is left (spec §7.4).
+  - Read the auth settings (`auth_mode` and the OIDC keys) with `settings::get_strict`.
+  - Log the notes of `MigrationReport` on first start and store them as one audit row. This includes how many audit
+    rows step 6 rewrote. A step's notes are also logged when a later step fails.
+- **Phase 5:**
+  - The audit view renders both detail shapes of `proxy.name_learned`: `{ip, name}`, and the legacy `{ip: name}`
+    renamed by step 6.
+  - The `decision_hours` note of step 6 ends with "Change it in Settings → Schedule & safety."
+- **Phase 6:**
+  - The release notes give the rollback steps: restore `schema-v5.bak`, delete `-wal`/`-shm`, start 0.7.16.
+  - Add the §11.2 rollback test, including the leftover-WAL case.
+  - CHANGELOG:
+    - the prototype import keeps valid entries and notes the rest (Python imported all or nothing);
+    - a `spamhaus_asndrop` value that is not JSON is removed with a note.
+  - Correct inventory 01: the prototype import bumps `config_rev` by 2, and `policies.upsert` accepts all four
+    effects.
+- **Phase 7:**
+  - Old `crowdsec.put` audit rows may hold LAPI URLs with userinfo.
+  - `notify_url` values without a scheme (0.2–0.5) are not masked by step 6; check them again.
