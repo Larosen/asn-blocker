@@ -176,6 +176,7 @@ impl Lookup {
     async fn fetch_prefixes(&self, asns: &[u32]) -> (BTreeMap<u32, Vec<String>>, Option<SourceError>) {
         let mut done = BTreeMap::new();
         let mut errors: BTreeMap<u32, SourceError> = BTreeMap::new();
+        let mut general = None;
         let mut set = JoinSet::new();
         let mut todo = asns.iter().copied();
         loop {
@@ -191,17 +192,14 @@ impl Lookup {
                 Some(Ok((asn, Err(e)))) => {
                     errors.insert(asn, e);
                 }
-                Some(Err(e)) => {
-                    // a panic in a source: report it as a failed fetch
-                    errors.insert(
-                        0,
-                        SourceError::Invalid(format!("prefix lookup failed: {}", e.is_panic())),
-                    );
+                Some(Err(_)) => {
+                    // the task died (a panic in a source): not attributable to one ASN
+                    general = Some(SourceError::Invalid("prefix lookup task failed".to_owned()));
                 }
                 None => break,
             }
         }
-        (done, errors.into_values().next())
+        (done, errors.into_values().next().or(general))
     }
 
     /// Origin ASNs and prefix of an address.

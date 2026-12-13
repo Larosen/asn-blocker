@@ -294,6 +294,17 @@ async fn target_safety() {
         ]
     );
 
+    // a resolver that never answers is cut off by the deadline
+    let hang: Resolver = Arc::new(|_: &str| -> BoxFuture<'_, Vec<IpAddr>> { Box::pin(std::future::pending()) });
+    let stuck = HttpNotifier::new("asnb-test/1")
+        .unwrap()
+        .with_resolver(hang)
+        .with_timeout(Duration::from_secs(1));
+    let t = Instant::now();
+    let e = stuck.send(&to("hang.test"), &m).await.unwrap_err().to_string();
+    assert_eq!(e, "hang.test cannot be resolved");
+    assert!(t.elapsed() < Duration::from_secs(3));
+
     // the system resolver accepts localhost as a target (the connection itself fails: nothing listens on port 1)
     let sys = HttpNotifier::new("asnb-test/1").unwrap();
     let e = sys

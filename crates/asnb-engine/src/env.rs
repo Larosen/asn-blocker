@@ -54,7 +54,8 @@ impl Env {
         }
     }
 
-    /// The same environment with the time zone of `tz` (a `TZ` value) instead of the process's. For tests.
+    /// The same environment with the time zone of `tz` (a `TZ` value) instead of the process's. For tests. A manual
+    /// clock and its random queue are copied, not shared: later changes to either copy do not reach the other.
     #[doc(hidden)]
     pub fn with_tz(self, tz: Option<&str>) -> Env {
         Env {

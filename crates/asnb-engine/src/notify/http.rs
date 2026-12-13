@@ -80,7 +80,9 @@ impl HttpNotifier {
         let literal = host.parse::<IpAddr>().ok();
         let addrs = match literal {
             Some(ip) => vec![ip],
-            None => (self.resolver)(&host).await,
+            None => tokio::time::timeout(self.timeout, (self.resolver)(&host))
+                .await
+                .unwrap_or_default(),
         };
         for ip in &addrs {
             if forbidden(*ip) {
@@ -139,7 +141,10 @@ impl HttpNotifier {
                 }
                 req = json_body(req, &body);
                 if !cfg.token.is_empty() {
-                    req = req.header("X-Gotify-Key", &cfg.token);
+                    let mut key = HeaderValue::from_str(&cfg.token)
+                        .map_err(|_| NotifyError("notification failed: invalid token".to_owned()))?;
+                    key.set_sensitive(true);
+                    req = req.header("X-Gotify-Key", key);
                 }
             }
             NotifyFormat::Webhook => {
