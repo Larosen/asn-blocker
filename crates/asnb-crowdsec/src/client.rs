@@ -119,6 +119,8 @@ struct Token {
 
 pub struct LapiClient {
     base: String,
+    /// `base` without userinfo, query and fragment: safe to show.
+    public_base: String,
     machine_id: String,
     password: String,
     user_agent: String,
@@ -127,6 +129,29 @@ pub struct LapiClient {
     token: Mutex<Option<Token>>,
     /// Held while logging in, so parallel requests share one login.
     login_gate: tokio::sync::Mutex<()>,
+}
+
+/// The transport failure as `Unreachable`: only a fixed word for the cause, nothing the server or URL could carry.
+fn unreachable(e: &reqwest::Error, base: Option<&str>) -> LapiError {
+    let kind = if e.is_timeout() {
+        "timeout"
+    } else if e.is_connect() {
+        "connect"
+    } else if e.is_redirect() {
+        "redirect"
+    } else if e.is_body() {
+        "body"
+    } else if e.is_decode() {
+        "decode"
+    } else if e.is_request() {
+        "request"
+    } else {
+        "other"
+    };
+    LapiError::Unreachable {
+        base: base.map(str::to_owned),
+        kind,
+    }
 }
 
 fn system_now() -> f64 {
@@ -235,8 +260,14 @@ fn alert_json(reason: &str, kind: DecisionType, values: &[String], duration: Dur
 impl LapiClient {
     pub fn new(url: &str, machine_id: &str, password: &str, user_agent: &str) -> Result<Self, LapiError> {
         let base = format!("{}/v1", url.trim_end_matches('/'));
-        Url::parse(&base).map_err(|e| LapiError::Malformed(format!("invalid LAPI URL: {e}")))?;
+        let mut public = Url::parse(&base).map_err(|e| LapiError::Malformed(format!("invalid LAPI URL: {e}")))?;
+        // these setters only fail for URLs that cannot carry userinfo, which then have none to hide
+        let _ = public.set_username("");
+        let _ = public.set_password(None);
+        public.set_query(None);
+        public.set_fragment(None);
         Ok(LapiClient {
+            public_base: public.to_string(),
             base,
             machine_id: machine_id.to_owned(),
             password: password.to_owned(),
@@ -318,12 +349,15 @@ impl LapiClient {
             .body(body.to_string())
             .send()
             .await
-            .map_err(|_| LapiError::Unreachable)?;
+            .map_err(|e| unreachable(&e, Some(&self.public_base)))?;
         let status = resp.status().as_u16();
         if status != 200 {
             return Err(LapiError::LoginFailed(status)); // the URL is user-configurable: never reflect the body
         }
-        let bytes = resp.bytes().await.map_err(|_| LapiError::Unreachable)?;
+        let bytes = resp
+            .bytes()
+            .await
+            .map_err(|e| unreachable(&e, Some(&self.public_base)))?;
         let answer: Value = serde_json::from_slice(&bytes).map_err(|_| LapiError::NoToken)?;
         let value = match answer.get("token").and_then(Value::as_str) {
             Some(t) if !t.is_empty() => t.to_owned(),
@@ -358,7 +392,7 @@ impl LapiClient {
             if let Some(b) = body {
                 req = req.header(CONTENT_TYPE, "application/json").body(b.to_string());
             }
-            let resp = req.send().await.map_err(|_| LapiError::Unreachable)?;
+            let resp = req.send().await.map_err(|e| unreachable(&e, None))?;
             if resp.status() == StatusCode::UNAUTHORIZED && rejected.is_none() {
                 tracing::debug!("LAPI answered 401, logging in again");
                 rejected = Some(token);
@@ -491,7 +525,7 @@ impl LapiClient {
 /// Status check and body parsing of one answer (the Python `_req`, after the status line).
 async fn finish(method: &Method, path: &str, resp: Response) -> Result<Option<Value>, LapiError> {
     let code = resp.status().as_u16();
-    let bytes = resp.bytes().await.map_err(|_| LapiError::Unreachable)?;
+    let bytes = resp.bytes().await.map_err(|e| unreachable(&e, None))?;
     if code >= 300 {
         let message = match serde_json::from_slice::<Value>(&bytes)
             .ok()

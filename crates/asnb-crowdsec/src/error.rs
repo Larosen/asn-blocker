@@ -4,8 +4,11 @@
 /// `message` of an error status; the login never shows a body.
 #[derive(Clone, Debug, thiserror::Error)]
 pub enum LapiError {
-    #[error("LAPI not reachable")]
-    Unreachable,
+    /// The transport failed. `base` (the API base URL without userinfo, query or fragment) is given for the login and
+    /// left out for later requests, as in D-4.1; `kind` is one fixed word taken from the transport error (`timeout`,
+    /// `connect`, `request`, `body`, `decode`, `redirect` or `other`). Never a password, token or response body.
+    #[error("LAPI not reachable{}: {kind}", base_part(.base))]
+    Unreachable { base: Option<String>, kind: &'static str },
     #[error("LAPI login failed (HTTP {0}) – check machine ID and password")]
     LoginFailed(u16),
     #[error("LAPI login answered without a token – is this really a CrowdSec LAPI?")]
@@ -31,4 +34,8 @@ fn suffix(message: &str) -> String {
     } else {
         format!(": {message}")
     }
+}
+
+fn base_part(base: &Option<String>) -> String {
+    base.as_ref().map_or_else(String::new, |b| format!(" ({b})"))
 }

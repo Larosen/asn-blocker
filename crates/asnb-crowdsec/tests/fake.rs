@@ -105,8 +105,11 @@ async fn alerts_come_newest_first_up_to_the_limit_and_fail_next_fails_once() {
     let got = f.alerts(q).await.unwrap();
     assert_eq!(got.iter().map(|a| a.id).collect::<Vec<_>>(), [Some(3), Some(2)]);
 
-    f.fail_next(LapiError::Unreachable);
-    assert!(matches!(f.test().await, Err(LapiError::Unreachable)));
+    f.fail_next(LapiError::Unreachable {
+        base: None,
+        kind: "connect",
+    });
+    assert!(matches!(f.test().await, Err(LapiError::Unreachable { .. })));
     f.test().await.unwrap();
     assert_eq!(f.calls(), ["alerts", "test", "test"]);
 }
