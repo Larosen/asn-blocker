@@ -290,15 +290,34 @@ fn panic_in_write_rolls_back_and_the_writer_stays_usable() {
 
 #[test]
 fn panic_in_read_returns_the_connection() {
+    const READERS: usize = 4;
     let dir = tempfile::tempdir().unwrap();
     let db = Db::open(dir.path()).unwrap();
-    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        db.blocking_read(|_| -> Result<(), StoreError> { panic!("boom") })
-    }));
-    assert!(outcome.is_err());
-    for _ in 0..5 {
-        db.blocking_read(|c| Ok(c.query_row("SELECT 1", [], |r| r.get::<_, i64>(0))?))
-            .unwrap();
+    // one panic per read connection: a leaked lease would lose a connection each time
+    for _ in 0..READERS {
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            db.blocking_read(|_| -> Result<(), StoreError> { panic!("boom") })
+        }));
+        assert!(outcome.is_err());
+    }
+    // all connections must be lendable at the same time: every closure waits until all READERS are inside
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(READERS));
+    let (tx, rx) = std::sync::mpsc::channel();
+    for _ in 0..READERS {
+        let (db, barrier, tx) = (db.clone(), barrier.clone(), tx.clone());
+        std::thread::spawn(move || {
+            let out = db.blocking_read(|c| {
+                barrier.wait();
+                Ok(c.query_row("SELECT 1", [], |r| r.get::<_, i64>(0))?)
+            });
+            let _ = tx.send(out.is_ok());
+        });
+    }
+    for _ in 0..READERS {
+        let ok = rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("a read connection was lost: the readers did not all get one");
+        assert!(ok);
     }
 }
 
