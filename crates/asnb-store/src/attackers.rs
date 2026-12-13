@@ -1,0 +1,188 @@
+//! The attacker history: one row per attacking IP and UTC day (`attack_ips`), and the reports built from it.
+//!
+//! Windows are given as `since_day` (`YYYY-MM-DD`, from [`crate::day::days_before`]) instead of SQLite's
+//! `date('now', …)`, so the store never reads the clock.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::net::IpAddr;
+
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
+
+use crate::StoreError;
+
+/// Scenarios kept per row.
+const MAX_SCENARIOS: usize = 20;
+/// Scenarios shown per IP by [`ips_of`].
+const SHOWN_SCENARIOS: usize = 5;
+
+/// What one IP did on one day, as collected in one go.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DayHit {
+    /// `YYYY-MM-DD`, UTC.
+    pub day: String,
+    pub ip: IpAddr,
+    pub asn: Option<u32>,
+    /// Empty when unknown.
+    pub as_name: String,
+    pub alerts: u64,
+    pub scenarios: BTreeSet<String>,
+    pub last_seen: f64,
+}
+
+/// One IP of a network: `(ip, alerts, last_seen, first scenarios)`.
+pub type IpRow = (String, u64, f64, Vec<String>);
+
+/// One attacking network over a window.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AsnActivity {
+    pub asn: u32,
+    pub as_name: String,
+    pub ips: u64,
+    pub alerts: u64,
+    pub last_seen: f64,
+    pub first_day: String,
+}
+
+/// JSON text of a scenario list the way Python's `json.dumps` writes it (`", "` between items).
+fn scenarios_json(names: &BTreeSet<String>) -> Result<String, StoreError> {
+    let mut out = String::from("[");
+    for (i, n) in names.iter().take(MAX_SCENARIOS).enumerate() {
+        if i > 0 {
+            out.push_str(", ");
+        }
+        out.push_str(&serde_json::to_string(n)?);
+    }
+    out.push(']');
+    Ok(out)
+}
+
+/// Adds hits to the history: alerts add up, scenarios are the union with the stored ones (sorted, the first 20), the
+/// last sighting is the later one, and a known ASN or name is never replaced by an unknown one.
+pub fn record(tx: &Transaction<'_>, hits: &[DayHit]) -> Result<(), StoreError> {
+    let mut old = tx.prepare_cached("SELECT scenarios FROM attack_ips WHERE day=? AND ip=?")?;
+    let mut upsert = tx.prepare_cached(
+        "INSERT INTO attack_ips(day, ip, asn, as_name, alerts, scenarios, last_seen) VALUES(?,?,?,?,?,?,?) \
+         ON CONFLICT(day, ip) DO UPDATE SET alerts=alerts+excluded.alerts, scenarios=excluded.scenarios, \
+         last_seen=max(last_seen, excluded.last_seen), asn=coalesce(excluded.asn, asn), \
+         as_name=CASE WHEN excluded.as_name<>'' THEN excluded.as_name ELSE as_name END",
+    )?;
+    for h in hits {
+        let ip = h.ip.to_string();
+        let mut names = h.scenarios.clone();
+        if let Some(stored) = old
+            .query_row(params![h.day, ip], |r| r.get::<_, String>(0))
+            .optional()?
+        {
+            names.extend(serde_json::from_str::<Vec<String>>(&stored)?);
+        }
+        upsert.execute(params![
+            h.day,
+            ip,
+            h.asn,
+            h.as_name,
+            i64::try_from(h.alerts).unwrap_or(i64::MAX),
+            scenarios_json(&names)?,
+            h.last_seen
+        ])?;
+    }
+    Ok(())
+}
+
+/// IPs whose ASN is not known yet, at most `limit`.
+pub fn unresolved_ips(c: &Connection, limit: usize) -> Result<Vec<String>, StoreError> {
+    let mut st = c.prepare_cached("SELECT DISTINCT ip FROM attack_ips WHERE asn IS NULL LIMIT ?")?;
+    let rows = st.query_map([limit_i64(limit)], |r| r.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// Gives every row of `ip` that has no ASN yet this one. Returns the number of rows changed.
+pub fn backfill(tx: &Transaction<'_>, ip: &str, asn: u32) -> Result<usize, StoreError> {
+    Ok(tx
+        .prepare_cached("UPDATE attack_ips SET asn=? WHERE ip=? AND asn IS NULL")?
+        .execute(params![asn, ip])?)
+}
+
+/// `(asn, attacking IPs)` of the networks with at least `min_ips` distinct IPs since `since_day`, busiest first.
+pub fn active_asns(c: &Connection, since_day: &str, min_ips: u64, limit: usize) -> Result<Vec<(u32, u64)>, StoreError> {
+    let mut st = c.prepare_cached(
+        "SELECT asn, count(DISTINCT ip) n FROM attack_ips WHERE asn IS NOT NULL AND day >= ? \
+         GROUP BY asn HAVING n >= ? ORDER BY n DESC, asn LIMIT ?",
+    )?;
+    let rows = st.query_map(
+        params![since_day, i64::try_from(min_ips).unwrap_or(i64::MAX), limit_i64(limit)],
+        |r| Ok((r.get(0)?, count(r, 1)?)),
+    )?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// The networks with attacks since `since_day`, most IPs first, then most alerts.
+pub fn report(c: &Connection, since_day: &str, limit: usize) -> Result<Vec<AsnActivity>, StoreError> {
+    let mut st = c.prepare_cached(
+        "SELECT asn, max(as_name), count(DISTINCT ip) ips, sum(alerts) alerts, max(last_seen), min(day) \
+         FROM attack_ips WHERE asn IS NOT NULL AND day >= ? \
+         GROUP BY asn ORDER BY ips DESC, alerts DESC, asn LIMIT ?",
+    )?;
+    let rows = st.query_map(params![since_day, limit_i64(limit)], |r| {
+        Ok(AsnActivity {
+            asn: r.get(0)?,
+            as_name: r.get(1)?,
+            ips: count(r, 2)?,
+            alerts: count(r, 3)?,
+            last_seen: r.get(4)?,
+            first_day: r.get(5)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// How many (IP, day) rows named each scenario, per network, since `since_day`.
+pub fn scenario_counts(c: &Connection, since_day: &str) -> Result<BTreeMap<u32, BTreeMap<String, u64>>, StoreError> {
+    let mut st = c.prepare_cached("SELECT asn, scenarios FROM attack_ips WHERE asn IS NOT NULL AND day >= ?")?;
+    let rows: Vec<(u32, String)> = st
+        .query_map([since_day], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    let mut out: BTreeMap<u32, BTreeMap<String, u64>> = BTreeMap::new();
+    for (asn, json) in rows {
+        let per_asn = out.entry(asn).or_default();
+        for name in serde_json::from_str::<Vec<String>>(&json)? {
+            *per_asn.entry(name).or_default() += 1;
+        }
+    }
+    Ok(out)
+}
+
+/// The IPs of one network since `since_day`, most alerts first: `(ip, alerts, last_seen, first 5 scenarios)`.
+pub fn ips_of(c: &Connection, asn: u32, since_day: &str, limit: usize) -> Result<Vec<IpRow>, StoreError> {
+    let mut st = c.prepare_cached(
+        "SELECT ip, sum(alerts) alerts, max(last_seen), group_concat(scenarios, '|') FROM attack_ips \
+         WHERE asn=? AND day >= ? GROUP BY ip ORDER BY alerts DESC, ip LIMIT ?",
+    )?;
+    let rows: Vec<(String, u64, f64, Option<String>)> = st
+        .query_map(params![asn, since_day, limit_i64(limit)], |r| {
+            Ok((r.get(0)?, count(r, 1)?, r.get(2)?, r.get(3)?))
+        })?
+        .collect::<Result<_, _>>()?;
+    let mut out = Vec::with_capacity(rows.len());
+    for (ip, alerts, last_seen, joined) in rows {
+        let mut names = BTreeSet::new();
+        for part in joined.as_deref().unwrap_or("").split('|').filter(|p| !p.is_empty()) {
+            names.extend(serde_json::from_str::<Vec<String>>(part)?);
+        }
+        out.push((ip, alerts, last_seen, names.into_iter().take(SHOWN_SCENARIOS).collect()));
+    }
+    Ok(out)
+}
+
+/// The oldest day in the history.
+pub fn first_day(c: &Connection) -> Result<Option<String>, StoreError> {
+    Ok(c.query_row("SELECT min(day) FROM attack_ips", [], |r| r.get(0))?)
+}
+
+fn limit_i64(limit: usize) -> i64 {
+    i64::try_from(limit).unwrap_or(i64::MAX)
+}
+
+/// A non-negative SQL count or sum.
+fn count(r: &Row<'_>, i: usize) -> rusqlite::Result<u64> {
+    Ok(u64::try_from(r.get::<_, i64>(i)?).unwrap_or(0))
+}

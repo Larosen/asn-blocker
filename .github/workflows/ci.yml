@@ -52,8 +52,8 @@ jobs:
       - run: cargo test --workspace --locked
       # the map coverage time limit (200 ms for 200k prefixes) is only checked in an optimised build
       - run: cargo test -p asnb-net --release --locked --test map
-      # the store's bulk writes (150k ranges and changes, each call under 2 s) are only timed in an optimised build
-      - run: cargo test -p asnb-store --release --locked --test runs
+      # the store's bulk writes (150k ranges and changes, each call under 2 s; 1.6 M routing prefixes under 64 MiB of memory) are only timed in an optimised build
+      - run: cargo test -p asnb-store --release --locked --test runs --test routes
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check

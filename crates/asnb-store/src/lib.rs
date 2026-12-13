@@ -1,6 +1,7 @@
 //! The SQLite database: opening, migrations and settings.
 
 pub mod asn_names;
+pub mod attackers;
 pub mod audit;
 pub mod cache;
 pub mod day;
@@ -11,6 +12,7 @@ pub mod migrate;
 pub mod policies;
 pub mod prune;
 mod pyint;
+pub mod routes;
 pub mod runs;
 pub mod sessions;
 pub mod settings;
