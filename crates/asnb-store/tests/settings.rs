@@ -190,6 +190,7 @@ fn undecodable_value_is_logged_without_its_text() {
     raw(&db, "sanity_percent", r#""hunter2-secret""#);
     let capture = Capture::default();
     let value = tracing::subscriber::with_default(capture.clone(), || {
+        tracing::callsite::rebuild_interest_cache(); // see common::capture_warnings
         db.blocking_write(|tx| get(tx, &keys::SANITY_PERCENT))
     })
     .unwrap();

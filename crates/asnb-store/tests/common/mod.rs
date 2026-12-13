@@ -97,7 +97,12 @@ pub fn capture_warnings<T>(f: impl FnOnce() -> T) -> (T, Vec<String>) {
         fn exit(&self, _: &span::Id) {}
     }
     let lines = Arc::new(Mutex::new(Vec::new()));
-    let out = tracing::subscriber::with_default(Collect(lines.clone()), f);
+    // Parallel test threads without a subscriber can cache a callsite as "never interested"; rebuild the cache
+    // once this thread's subscriber is set, or the warning is lost (seen as a flaky CI failure).
+    let out = tracing::subscriber::with_default(Collect(lines.clone()), || {
+        tracing::callsite::rebuild_interest_cache();
+        f()
+    });
     let lines = lines.lock().unwrap().clone();
     (out, lines)
 }
