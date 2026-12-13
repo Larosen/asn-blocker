@@ -125,7 +125,8 @@ fn legacy_watch_rows() {
         "unknown text reads as clear"
     );
     let (ips, warnings) = common::capture_warnings(|| db.blocking_read(watch::ips).unwrap());
-    assert!(ips.contains(&ip("::ffff:192.0.2.1")), "{ips:?}");
+    assert!(ips.contains(&ip("192.0.2.1")), "{ips:?}");
+    assert!(!ips.contains(&ip("::ffff:192.0.2.1")), "{ips:?}");
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert!(warnings[0].contains("weird"), "{warnings:?}");
     // the legacy mapped row goes when its unmapped address is deleted
@@ -434,4 +435,81 @@ fn prune_applies_the_other_retention_rules() {
             sessions: 1
         }
     );
+}
+
+fn raw_rows(db: &Db) -> Vec<(String, String, Option<String>)> {
+    db.blocking_read(|c| {
+        let mut stmt = c.prepare("SELECT ip, note, last_status FROM watch_ips ORDER BY rowid")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    })
+    .unwrap()
+}
+
+fn insert_raw(db: &Db, rows: &[(&str, &str, Option<&str>)]) {
+    db.blocking_write(|tx| {
+        for (ip, note, status) in rows {
+            tx.execute(
+                "INSERT INTO watch_ips(ip, note, last_status) VALUES(?, ?, ?)",
+                (ip, note, status),
+            )?;
+        }
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn adding_over_a_legacy_row_merges_into_one() {
+    let (_d, db) = db();
+    insert_raw(
+        &db,
+        &[
+            ("::ffff:1.2.3.4", "old", None),
+            ("::FFFF:1.2.3.4", "older", Some("ban")),
+            ("5.6.7.8", "other", None),
+        ],
+    );
+    let n = db
+        .blocking_write(|tx| watch::add(tx, &[(ip("1.2.3.4"), "new".to_owned())]))
+        .unwrap();
+    assert_eq!(n, 1);
+    let rows = raw_rows(&db);
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert!(
+        rows.contains(&("1.2.3.4".to_owned(), "new".to_owned(), Some("ban".to_owned()))),
+        "{rows:?}"
+    );
+}
+
+#[test]
+fn ips_lists_each_address_once_unmapped() {
+    let (_d, db) = db();
+    insert_raw(
+        &db,
+        &[
+            ("::ffff:1.2.3.4", "", None),
+            ("1.2.3.4", "", None),
+            ("::ffff:9.9.9.9", "", None),
+        ],
+    );
+    assert_eq!(
+        db.blocking_read(watch::ips).unwrap(),
+        vec![ip("1.2.3.4"), ip("9.9.9.9")]
+    );
+}
+
+#[test]
+fn set_status_reaches_legacy_spellings() {
+    let (_d, db) = db();
+    insert_raw(&db, &[("::ffff:1.2.3.4", "", None), ("1.2.3.4", "", None)]);
+    let status = BTreeMap::from([
+        ("1.2.3.4".to_owned(), Some(Block::Ban)),
+        ("not an ip".to_owned(), Some(Block::Ban)),
+    ]);
+    let (res, warnings) = common::capture_warnings(|| db.blocking_write(|tx| watch::set_status(tx, &status)));
+    res.unwrap();
+    assert!(raw_rows(&db).iter().all(|r| r.2.as_deref() == Some("ban")));
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].contains("not an ip"), "{warnings:?}");
 }

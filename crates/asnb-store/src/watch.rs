@@ -51,16 +51,17 @@ pub fn list(c: &Connection) -> Result<Vec<Watched>, StoreError> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-/// The watched addresses as parsed from their stored text (a legacy mapped address stays mapped). A row that does not
-/// parse is skipped with a warning.
+/// The watched addresses, unmapped and each once, in the order of [`list`] (a legacy `::ffff:1.2.3.4` row and a
+/// `1.2.3.4` row are one address). A row that does not parse is skipped with a warning.
 pub fn ips(c: &Connection) -> Result<Vec<IpAddr>, StoreError> {
     let mut stmt = c.prepare("SELECT ip FROM watch_ips ORDER BY ip")?;
     let texts = stmt.query_map([], |r| r.get::<_, String>(0))?;
-    let mut out = Vec::new();
+    let mut out: Vec<IpAddr> = Vec::new();
     for text in texts {
         let text = text?;
-        match text.parse() {
-            Ok(ip) => out.push(ip),
+        match text.parse::<IpAddr>() {
+            Ok(ip) if out.contains(&unmap(ip)) => {}
+            Ok(ip) => out.push(unmap(ip)),
             Err(_) => tracing::warn!(ip = text, "watched address does not parse; ignored"),
         }
     }
@@ -72,16 +73,35 @@ pub fn count(c: &Connection) -> Result<u64, StoreError> {
     Ok(u64::try_from(n).unwrap_or(0))
 }
 
-/// Watches the addresses (stored unmapped: `::ffff:1.2.3.4` is `1.2.3.4`). Watching one again only changes its note and
-/// keeps its `last_status`. Returns how many rows were written.
+/// Row texts that parse to `ip` once unmapped, in insertion order.
+fn rows_of(tx: &Transaction<'_>, ip: IpAddr) -> Result<Vec<(String, Option<String>)>, StoreError> {
+    let all: Vec<(String, Option<String>)> = tx
+        .prepare("SELECT ip, last_status FROM watch_ips ORDER BY rowid")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    Ok(all
+        .into_iter()
+        .filter(|(t, _)| t.parse::<IpAddr>().is_ok_and(|p| unmap(p) == ip))
+        .collect())
+}
+
+/// Watches the addresses. A watched address is one row, stored unmapped (`::ffff:1.2.3.4` is `1.2.3.4`); watching it
+/// again only changes its note and keeps its `last_status`. Legacy rows of the same address are merged into that row
+/// (the first stored status wins). Returns how many addresses were added or updated.
 pub fn add(tx: &Transaction<'_>, rows: &[(IpAddr, String)]) -> Result<usize, StoreError> {
-    let mut stmt =
-        tx.prepare("INSERT INTO watch_ips(ip, note) VALUES(?, ?) ON CONFLICT(ip) DO UPDATE SET note=excluded.note")?;
-    let mut n = 0;
     for (ip, note) in rows {
-        n += stmt.execute((unmap(*ip).to_string(), note))?;
+        let ip = unmap(*ip);
+        let old = rows_of(tx, ip)?;
+        let status = old.iter().find_map(|(_, s)| s.clone());
+        for (text, _) in &old {
+            tx.execute("DELETE FROM watch_ips WHERE ip=?", [text])?;
+        }
+        tx.execute(
+            "INSERT INTO watch_ips(ip, note, last_status) VALUES(?, ?, ?)",
+            (ip.to_string(), note, status),
+        )?;
     }
-    Ok(n)
+    Ok(rows.len())
 }
 
 /// Stops watching `ip`, whichever way its row spells it (`1.2.3.4`, legacy `::ffff:1.2.3.4`). Returns how many rows
@@ -102,12 +122,20 @@ pub fn delete(tx: &Transaction<'_>, ip: IpAddr) -> Result<usize, StoreError> {
     Ok(n)
 }
 
-/// Records what the last applied run does to each address (`None`: nothing, stored as `clear`). The keys are the row
-/// texts; a key without a row is ignored.
+/// Records what the last applied run does to each address (`None`: nothing, stored as `clear`). A key is an address in
+/// any spelling; it updates every row of that address. A key that does not parse is skipped with a warning.
 pub fn set_status(tx: &Transaction<'_>, status: &BTreeMap<String, Option<Block>>) -> Result<(), StoreError> {
-    let mut stmt = tx.prepare("UPDATE watch_ips SET last_status=? WHERE ip=?")?;
-    for (ip, s) in status {
-        stmt.execute((s.map_or("clear", Block::as_str), ip))?;
+    for (key, s) in status {
+        let Ok(ip) = key.parse::<IpAddr>() else {
+            tracing::warn!(ip = key.as_str(), "watched address does not parse; status ignored");
+            continue;
+        };
+        for (text, _) in rows_of(tx, unmap(ip))? {
+            tx.execute(
+                "UPDATE watch_ips SET last_status=? WHERE ip=?",
+                (s.map_or("clear", Block::as_str), text),
+            )?;
+        }
     }
     Ok(())
 }
