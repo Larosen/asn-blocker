@@ -1,0 +1,142 @@
+[
+ {
+  "name": "sorted_deduped",
+  "asn": 13335,
+  "body": {
+   "data": {
+    "prefixes": [
+     {
+      "prefix": "2606:4700::/32",
+      "timelines": []
+     },
+     {
+      "prefix": "10.0.0.0/8"
+     },
+     {
+      "prefix": "1.0.0.0/24"
+     },
+     {
+      "prefix": "1.0.0.0/24"
+     },
+     {
+      "prefix": "2001:DB8::/32"
+     },
+     {
+      "prefix": "not a prefix"
+     },
+     {
+      "prefix": ""
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "junk_entries_dropped",
+  "asn": 15169,
+  "body": {
+   "data": {
+    "prefixes": [
+     "8.8.8.0/24",
+     {
+      "prefix": 5
+     },
+     {
+      "prefix": null
+     },
+     {
+      "asn": 1
+     },
+     {
+      "prefix": [
+       "8.8.4.0/24"
+      ]
+     },
+     [],
+     null,
+     {
+      "prefix": "8.8.4.0/24"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "empty_list",
+  "asn": 64500,
+  "body": {
+   "data": {
+    "prefixes": []
+   }
+  }
+ },
+ {
+  "name": "prefixes_missing",
+  "asn": 64501,
+  "body": {
+   "data": {}
+  }
+ },
+ {
+  "name": "prefixes_null",
+  "asn": 64502,
+  "body": {
+   "data": {
+    "prefixes": null
+   }
+  }
+ },
+ {
+  "name": "prefixes_object",
+  "asn": 64503,
+  "body": {
+   "data": {
+    "prefixes": {
+     "prefix": "1.0.0.0/24"
+    }
+   }
+  }
+ },
+ {
+  "name": "prefixes_string",
+  "asn": 64504,
+  "body": {
+   "data": {
+    "prefixes": "1.0.0.0/24"
+   }
+  }
+ },
+ {
+  "name": "prefixes_zero",
+  "asn": 64505,
+  "body": {
+   "data": {
+    "prefixes": 0
+   }
+  }
+ },
+ {
+  "name": "data_missing",
+  "asn": 64506,
+  "body": {
+   "status": "ok"
+  }
+ },
+ {
+  "name": "body_is_a_list",
+  "asn": 64507,
+  "body": []
+ },
+ {
+  "name": "data_is_null",
+  "asn": 64508,
+  "body": {
+   "data": null
+  }
+ },
+ {
+  "name": "asn_zero_in_message",
+  "asn": 0,
+  "body": {}
+ }
+]

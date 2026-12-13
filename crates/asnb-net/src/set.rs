@@ -14,9 +14,21 @@ pub fn parse_lenient<'a>(values: impl IntoIterator<Item = &'a str>) -> Vec<IpNet
     values.into_iter().filter_map(parse_network).collect()
 }
 
+/// Behaves as Python's `ipaddress.ip_network(s, strict=True)`: the same grammar as [`parse_lenient`], but nothing is
+/// stripped and a network with host bits set is refused (`192.0.2.1/24` is `None`, `192.0.2.1` is `192.0.2.1/32`).
+pub fn parse_strict(s: &str) -> Option<IpNet> {
+    let net = parse_split(s)?;
+    (net.addr() == net.network()).then_some(net)
+}
+
 fn parse_network(v: &str) -> Option<IpNet> {
     // Python's str.strip() also removes U+001C..U+001F, which are not Unicode White_Space
     let v = v.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c));
+    parse_split(v).map(|n| n.trunc())
+}
+
+/// Address and optional mask, host bits kept.
+fn parse_split(v: &str) -> Option<IpNet> {
     let (addr, mask) = match v.split_once('/') {
         Some((addr, mask)) => (addr, Some(mask)),
         None => (v, None),
@@ -26,7 +38,7 @@ fn parse_network(v: &str) -> Option<IpNet> {
         None => max_prefix(addr),
         Some(mask) => parse_prefix(mask, addr)?,
     };
-    IpNet::new(addr, prefix).ok().map(|n| n.trunc())
+    IpNet::new(addr, prefix).ok()
 }
 
 fn max_prefix(addr: IpAddr) -> u8 {

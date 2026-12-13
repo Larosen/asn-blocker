@@ -292,3 +292,84 @@ proptest! {
         prop_assert_eq!(collapse(once.clone()), once);
     }
 }
+
+/// Expectations made by Python: `ipaddress.ip_network(s, strict=True)`, printed as "network_address/prefixlen"
+/// (IPv6 zones removed: an `IpNet` has none), None where it raises ValueError. The one-liner is in the task report:
+///   python -c 'import ipaddress,json,sys; ...' over these inputs.
+const STRICT: &[(&str, Option<&str>)] = &[
+    ("192.0.2.0/24", Some("192.0.2.0/24")),
+    ("192.0.2.1/24", None),
+    ("192.0.2.1", Some("192.0.2.1/32")),
+    ("192.0.2.0/255.255.255.0", Some("192.0.2.0/24")),
+    ("192.0.2.0/0.0.0.255", Some("192.0.2.0/24")),
+    ("192.0.2.1/0.0.0.255", None),
+    ("10.0.0.0/8", Some("10.0.0.0/8")),
+    ("0.0.0.0/0", Some("0.0.0.0/0")),
+    ("0.0.0.1/0", None),
+    ("0.0.0.0/0.0.0.0", Some("0.0.0.0/0")),
+    ("1.2.3.4/0.0.0.0", None),
+    ("1.2.3.4/255.255.255.255", Some("1.2.3.4/32")),
+    ("192.0.2.0/33", None),
+    ("192.0.2.0/024", Some("192.0.2.0/24")),
+    ("192.0.2.0/000", None),
+    ("192.0.2.0/", None),
+    ("/24", None),
+    ("", None),
+    ("192.0.2.0", Some("192.0.2.0/32")),
+    (" 192.0.2.0/24", None),
+    ("192.0.2.0/24 ", None),
+    ("192.0.2.0/24\n", None),
+    ("\t192.0.2.0/24", None),
+    ("192.0.2.0/+24", None),
+    ("192.0.2.0/2_4", None),
+    ("192.0.2.0/\u{662}\u{664}", None),
+    ("192.0.2.0//24", None),
+    ("192.0.2.00/24", None),
+    ("192.0.2.0/255.0.255.0", None),
+    ("192.0.2.0/24/24", None),
+    ("1.2.3/24", None),
+    ("2001:db8::/32", Some("2001:db8::/32")),
+    ("2001:db8::1/32", None),
+    ("2001:db8::1", Some("2001:db8::1/128")),
+    ("2001:db8::/129", None),
+    ("2001:db8::/0.0.0.0", None),
+    ("2001:db8::/ffff::", None),
+    ("fe80::%eth0/64", Some("fe80::/64")),
+    ("fe80::1%eth0/64", None),
+    ("fe80::1%eth0", Some("fe80::1/128")),
+    ("fe80::%/64", None),
+    ("fe80::%a%b/64", None),
+    ("::/0", Some("::/0")),
+    ("::1/128", Some("::1/128")),
+    ("::ffff:192.0.2.0/120", Some("::ffff:192.0.2.0/120")),
+    ("::ffff:192.0.2.1/120", None),
+    ("2001:DB8::/32", Some("2001:db8::/32")),
+    ("2001:0db8:0:0:0:0:0:0/32", Some("2001:db8::/32")),
+    ("2001:db8::/032", Some("2001:db8::/32")),
+    ("1:2:3:4:5:6:7:8/128", Some("1:2:3:4:5:6:7:8/128")),
+    ("1::2::3/64", None),
+];
+
+#[test]
+fn parse_strict_matches_python() {
+    for (input, expected) in STRICT {
+        let want = expected.map(n);
+        assert_eq!(parse_strict(input), want, "{input:?}");
+    }
+}
+
+#[test]
+fn parse_strict_is_stricter_than_lenient_only_in_trim_and_host_bits() {
+    // what lenient accepts after trimming and truncating, strict refuses as is
+    assert_eq!(parse_lenient([" 192.0.2.1/24 "]), vec![n("192.0.2.0/24")]);
+    assert_eq!(parse_strict(" 192.0.2.1/24 "), None);
+    assert_eq!(parse_strict("192.0.2.1/24"), None);
+    // and where both accept, they agree
+    for (input, expected) in STRICT.iter().filter(|(_, e)| e.is_some()) {
+        assert_eq!(
+            parse_lenient([*input]),
+            vec![n(expected.unwrap_or_default())],
+            "{input:?}"
+        );
+    }
+}

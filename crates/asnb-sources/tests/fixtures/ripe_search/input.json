@@ -1,0 +1,298 @@
+[
+ {
+  "name": "overview_holder",
+  "kind": "overview",
+  "query": "AS13335",
+  "limit": 25,
+  "body": {
+   "data": {
+    "holder": "CLOUDFLARENET - Cloudflare, Inc."
+   }
+  }
+ },
+ {
+  "name": "overview_empty_holder",
+  "kind": "overview",
+  "query": "13335",
+  "limit": 25,
+  "body": {
+   "data": {
+    "holder": ""
+   }
+  }
+ },
+ {
+  "name": "overview_null_holder",
+  "kind": "overview",
+  "query": "13335",
+  "limit": 25,
+  "body": {
+   "data": {
+    "holder": null
+   }
+  }
+ },
+ {
+  "name": "overview_no_holder",
+  "kind": "overview",
+  "query": "13335",
+  "limit": 25,
+  "body": {
+   "data": {
+    "announced": true
+   }
+  }
+ },
+ {
+  "name": "overview_no_data",
+  "kind": "overview",
+  "query": "13335",
+  "limit": 25,
+  "body": {}
+ },
+ {
+  "name": "complete_names_and_filters",
+  "kind": "complete",
+  "query": "cloud",
+  "limit": 25,
+  "body": {
+   "data": {
+    "categories": [
+     {
+      "category": "Prefixes",
+      "suggestions": [
+       {
+        "value": "1.1.1.0/24",
+        "description": "not an asn"
+       }
+      ]
+     },
+     {
+      "category": "ASNs",
+      "suggestions": [
+       {
+        "value": "AS13335",
+        "description": "CLOUDFLARENET",
+        "label": "lbl"
+       },
+       {
+        "value": "as15169",
+        "label": "GOOGLE only label"
+       },
+       {
+        "value": "AS3356",
+        "description": "",
+        "label": "falls back to label"
+       },
+       {
+        "value": 8075
+       },
+       {
+        "value": "0",
+        "description": "zero"
+       },
+       {
+        "value": "AS0",
+        "description": "zero too"
+       },
+       {
+        "value": "4294967296",
+        "description": "too big"
+       },
+       {
+        "value": "4294967295",
+        "description": "max"
+       },
+       {
+        "value": "AS",
+        "description": "no digits"
+       },
+       {
+        "value": "AS 5",
+        "description": "space"
+       },
+       {
+        "value": "12345678901",
+        "description": "eleven digits"
+       },
+       {
+        "value": "0000000007",
+        "description": "leading zeros"
+       },
+       {
+        "value": 5.0,
+        "description": "float"
+       },
+       {
+        "value": true,
+        "description": "bool"
+       },
+       {
+        "value": null,
+        "description": "null"
+       },
+       {
+        "description": "no value"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "complete_two_asn_categories",
+  "kind": "complete",
+  "query": "x",
+  "limit": 25,
+  "body": {
+   "data": {
+    "categories": [
+     {
+      "category": "ASNs",
+      "suggestions": [
+       {
+        "value": "AS1",
+        "description": "one"
+       }
+      ]
+     },
+     {
+      "category": "ASNs",
+      "suggestions": [
+       {
+        "value": "AS2",
+        "description": "two"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "complete_limit_2",
+  "kind": "complete",
+  "query": "x",
+  "limit": 2,
+  "body": {
+   "data": {
+    "categories": [
+     {
+      "category": "ASNs",
+      "suggestions": [
+       {
+        "value": "AS1",
+        "description": "a"
+       },
+       {
+        "value": "AS2",
+        "description": "b"
+       },
+       {
+        "value": "AS3",
+        "description": "c"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "complete_limit_0",
+  "kind": "complete",
+  "query": "x",
+  "limit": 0,
+  "body": {
+   "data": {
+    "categories": [
+     {
+      "category": "ASNs",
+      "suggestions": [
+       {
+        "value": "AS1",
+        "description": "a"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "complete_no_asn_category",
+  "kind": "complete",
+  "query": "x",
+  "limit": 25,
+  "body": {
+   "data": {
+    "categories": [
+     {
+      "category": "Countries",
+      "suggestions": [
+       {
+        "value": "DE"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "complete_no_suggestions",
+  "kind": "complete",
+  "query": "x",
+  "limit": 25,
+  "body": {
+   "data": {
+    "categories": [
+     {
+      "category": "ASNs"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "complete_no_categories",
+  "kind": "complete",
+  "query": "x",
+  "limit": 25,
+  "body": {
+   "data": {}
+  }
+ },
+ {
+  "name": "complete_categories_not_dicts_are_a_crash",
+  "kind": "complete",
+  "query": "x",
+  "limit": 25,
+  "body": {
+   "data": {
+    "categories": [
+     "ASNs"
+    ]
+   }
+  }
+ },
+ {
+  "name": "complete_suggestion_not_an_object_is_a_crash",
+  "kind": "complete",
+  "query": "x",
+  "limit": 25,
+  "body": {
+   "data": {
+    "categories": [
+     {
+      "category": "ASNs",
+      "suggestions": [
+       "AS99"
+      ]
+     }
+    ]
+   }
+  }
+ }
+]

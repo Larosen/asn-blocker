@@ -31,13 +31,15 @@ jobs:
       - run: pip install --require-hashes --no-deps -r requirements.txt && pip install -r requirements-dev.txt
       - run: ruff check app tests
       - run: pytest -q
-      # The Rust store's migration fixtures must be exactly what the generator makes with this Python code
-      # (intent-to-add: a file the generator writes but nobody committed shows up in the diff too)
-      - name: Migration fixtures match their generator
+      # The Rust crates' fixtures must be exactly what the generators make with this Python code: the store's
+      # migrations, and the expected results of the source parsers (bgp.tools, RIPEstat, Spamhaus)
+      # (intent-to-add: a file a generator writes but nobody committed shows up in the diff too)
+      - name: Rust fixtures match their generators
         run: |
           python scripts/rewrite/make_store_fixtures.py crates/asnb-store/tests/fixtures
-          git add --intent-to-add -- crates/asnb-store/tests/fixtures
-          git diff --exit-code -- crates/asnb-store/tests/fixtures
+          python scripts/rewrite/make_source_fixtures.py crates/asnb-sources/tests/fixtures
+          git add --intent-to-add -- crates/asnb-store/tests/fixtures crates/asnb-sources/tests/fixtures
+          git diff --exit-code -- crates/asnb-store/tests/fixtures crates/asnb-sources/tests/fixtures
 
   # Rust rewrite: format, lints, tests and dependency policy (toolchain from rust-toolchain.toml)
   rust:

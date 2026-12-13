@@ -1,0 +1,74 @@
+[
+ {
+  "name": "organization_wins",
+  "ok": "Org Inc"
+ },
+ {
+  "name": "order_descr_before_netname",
+  "ok": "Some descr"
+ },
+ {
+  "name": "orgname_before_org_name",
+  "ok": "A"
+ },
+ {
+  "name": "first_value_of_a_key_wins_even_if_empty",
+  "ok": ""
+ },
+ {
+  "name": "empty_falls_through_to_next_key",
+  "ok": "fallback"
+ },
+ {
+  "name": "first_value_across_records",
+  "ok": "first"
+ },
+ {
+  "name": "value_cut_at_200_chars",
+  "ok": "\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc"
+ },
+ {
+  "name": "null_value_is_the_text_None",
+  "ok": "None"
+ },
+ {
+  "name": "int_and_bool_values",
+  "ok": "5"
+ },
+ {
+  "name": "missing_value_is_empty",
+  "ok": "d"
+ },
+ {
+  "name": "other_keys_ignored",
+  "ok": ""
+ },
+ {
+  "name": "non_dict_entries_skipped",
+  "ok": "nested"
+ },
+ {
+  "name": "records_not_lists",
+  "ok": ""
+ },
+ {
+  "name": "records_missing",
+  "ok": ""
+ },
+ {
+  "name": "records_null",
+  "ok": ""
+ },
+ {
+  "name": "records_empty",
+  "ok": ""
+ },
+ {
+  "name": "records_object",
+  "ok": ""
+ },
+ {
+  "name": "data_missing",
+  "ok": ""
+ }
+]

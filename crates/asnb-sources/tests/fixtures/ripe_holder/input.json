@@ -1,0 +1,299 @@
+[
+ {
+  "name": "organization_wins",
+  "ip": "1.1.1.1",
+  "body": {
+   "data": {
+    "records": [
+     [
+      {
+       "key": "descr",
+       "value": "Descr"
+      },
+      {
+       "key": "netname",
+       "value": "NET"
+      },
+      {
+       "key": "Organization",
+       "value": "Org Inc"
+      }
+     ]
+    ]
+   }
+  }
+ },
+ {
+  "name": "order_descr_before_netname",
+  "ip": "1.1.1.1",
+  "body": {
+   "data": {
+    "records": [
+     [
+      {
+       "key": "netname",
+       "value": "NET"
+      },
+      {
+       "key": "descr",
+       "value": "Some descr"
+      }
+     ]
+    ]
+   }
+  }
+ },
+ {
+  "name": "orgname_before_org_name",
+  "ip": "1.1.1.1",
+  "body": {
+   "data": {
+    "records": [
+     [
+      {
+       "key": "org-name",
+       "value": "B"
+      },
+      {
+       "key": "OrgName",
+       "value": "A"
+      }
+     ]
+    ]
+   }
+  }
+ },
+ {
+  "name": "first_value_of_a_key_wins_even_if_empty",
+  "ip": "1.1.1.1",
+  "body": {
+   "data": {
+    "records": [
+     [
+      {
+       "key": "descr",
+       "value": ""
+      },
+      {
+       "key": "descr",
+       "value": "second"
+      }
+     ]
+    ]
+   }
+  }
+ },
+ {
+  "name": "empty_falls_through_to_next_key",
+  "ip": "1.1.1.1",
+  "body": {
+   "data": {
+    "records": [
+     [
+      {
+       "key": "organization",
+       "value": ""
+      },
+      {
+       "key": "descr",
+       "value": "fallback"
+      }
+     ]
+    ]
+   }
+  }
+ },
+ {
+  "name": "first_value_across_records",
+  "ip": "1.1.1.1",
+  "body": {
+   "data": {
+    "records": [
+     [
+      {
+       "key": "descr",
+       "value": "first"
+      }
+     ],
+     [
+      {
+       "key": "descr",
+       "value": "second"
+      },
+      {
+       "key": "netname",
+       "value": "N"
+      }
+     ]
+    ]
+   }
+  }
+ },
+ {
+  "name": "value_cut_at_200_chars",
+  "ip": "1.1.1.1",
+  "body": {
+   "data": {
+    "records": [
+     [
+      {
+       "key": "descr",
+       "value": "\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc\u00fc"
+      }
+     ]
+    ]
+   }
+  }
+ },
+ {
+  "name": "null_value_is_the_text_None",
+  "ip": "1.1.1.1",
+  "body": {
+   "data": {
+    "records": [
+     [
+      {
+       "key": "descr",
+       "value": null
+      }
+     ]
+    ]
+   }
+  }
+ },
+ {
+  "name": "int_and_bool_values",
+  "ip": "1.1.1.1",
+  "body": {
+   "data": {
+    "records": [
+     [
+      {
+       "key": "organization",
+       "value": 5
+      },
+      {
+       "key": "descr",
+       "value": true
+      }
+     ]
+    ]
+   }
+  }
+ },
+ {
+  "name": "missing_value_is_empty",
+  "ip": "1.1.1.1",
+  "body": {
+   "data": {
+    "records": [
+     [
+      {
+       "key": "organization"
+      },
+      {
+       "key": "descr",
+       "value": "d"
+      }
+     ]
+    ]
+   }
+  }
+ },
+ {
+  "name": "other_keys_ignored",
+  "ip": "1.1.1.1",
+  "body": {
+   "data": {
+    "records": [
+     [
+      {
+       "key": "country",
+       "value": "DE"
+      },
+      {
+       "key": "remarks",
+       "value": "r"
+      }
+     ]
+    ]
+   }
+  }
+ },
+ {
+  "name": "non_dict_entries_skipped",
+  "ip": "1.1.1.1",
+  "body": {
+   "data": {
+    "records": [
+     [
+      "x",
+      null,
+      5,
+      {
+       "key": "descr",
+       "value": "nested"
+      }
+     ]
+    ]
+   }
+  }
+ },
+ {
+  "name": "records_not_lists",
+  "ip": "1.1.1.1",
+  "body": {
+   "data": {
+    "records": [
+     {
+      "key": "descr",
+      "value": "flat"
+     },
+     "x",
+     null
+    ]
+   }
+  }
+ },
+ {
+  "name": "records_missing",
+  "ip": "1.1.1.1",
+  "body": {
+   "data": {}
+  }
+ },
+ {
+  "name": "records_null",
+  "ip": "1.1.1.1",
+  "body": {
+   "data": {
+    "records": null
+   }
+  }
+ },
+ {
+  "name": "records_empty",
+  "ip": "1.1.1.1",
+  "body": {
+   "data": {
+    "records": []
+   }
+  }
+ },
+ {
+  "name": "records_object",
+  "ip": "1.1.1.1",
+  "body": {
+   "data": {
+    "records": {
+     "descr": "x"
+    }
+   }
+  }
+ },
+ {
+  "name": "data_missing",
+  "ip": "1.1.1.1",
+  "body": {}
+ }
+]

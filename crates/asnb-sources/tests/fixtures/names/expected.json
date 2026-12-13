@@ -1,0 +1,120 @@
+{
+ "pad": 9981,
+ "rows": [
+  [
+   13335,
+   "Cloudflare Inc.",
+   "Content",
+   "US"
+  ],
+  [
+   15169,
+   "Google LLC",
+   "Content",
+   "US"
+  ],
+  [
+   3356,
+   "Level 3 Parent LLC",
+   "Transit",
+   "US"
+  ],
+  [
+   64502,
+   "Long s uppercases to S",
+   "Eyeball",
+   "DE"
+  ],
+  [
+   64500,
+   "Name, with comma",
+   "Eyeball",
+   "GB"
+  ],
+  [
+   64501,
+   "Say \"hi\"",
+   "Eyeball",
+   "GB"
+  ],
+  [
+   64503,
+   "two\nlines",
+   "Carrier",
+   "FR"
+  ],
+  [
+   64504,
+   "ab\"c\"d",
+   "",
+   ""
+  ],
+  [
+   64505,
+   "closedjunk",
+   "Eyeball",
+   "NL"
+  ],
+  [
+   1,
+   "ten digits",
+   "",
+   ""
+  ],
+  [
+   4294967295,
+   "max asn",
+   "",
+   ""
+  ],
+  [
+   0,
+   "zero is kept",
+   "",
+   ""
+  ],
+  [
+   64506,
+   "",
+   "",
+   ""
+  ],
+  [
+   64507,
+   "only name",
+   "",
+   ""
+  ],
+  [
+   64508,
+   "",
+   "",
+   ""
+  ],
+  [
+   64509,
+   "extra",
+   "fields",
+   "here"
+  ],
+  [
+   64510,
+   "quoted asn",
+   "Eyeball",
+   "SE"
+  ],
+  [
+   64511,
+   "\u00dcn\u00efcode N\u00e4me",
+   "Eyeball",
+   "\u00c4\u00d6"
+  ],
+  [
+   64512,
+   "unterminated at the end,Eyeball,XX",
+   "",
+   ""
+  ]
+ ],
+ "short_error": "bgp.tools asns.csv implausible (9999 rows)"
+}

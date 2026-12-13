@@ -1,0 +1,23 @@
+{"asn":6939,"rir":"arin","domain":"he.net","cc":"US","asname":"HURRICANE-ELECTRIC"}
+{"asn":1,"asname":"A\u00fc\"quote","cc":"DE"}
+{"asn":2}
+{"asn":0,"asname":"zero","cc":"ZZ"}
+{"asn":4294967295,"asname":"max","cc":"ZZ"}
+{"asn":4294967296,"asname":"too big","cc":"ZZ"}
+{"asn":"123","asname":"string","cc":"ZZ"}
+{"asn":true,"asname":"bool","cc":"ZZ"}
+{"asn":5.0,"asname":"float","cc":"ZZ"}
+{"asn":1e3,"asname":"exp","cc":"ZZ"}
+{"asn":-5,"asname":"negative","cc":"ZZ"}
+{"asname":"no asn","cc":"ZZ"}
+
+garbage
+[1,2,3]
+"asn"
+null
+{"asn":64999,"asname":"A B","cc":"ZZ"}
+{"asn":64998,"asname":"AB","cc":"ZZ"}
+{"asn":65000,"asname":"CRLF next","cc":"ZZ"}
+{"asn":65001,"asname":"trailing junk","cc":"ZZ"} x
+{"asn":65002,"asn":65003,"asname":"duplicate key","cc":"ZZ"}
+{"type":"metadata","timestamp":1765000000,"size":1234,"records":9,"copyright":"(c) The Spamhaus Project"}
