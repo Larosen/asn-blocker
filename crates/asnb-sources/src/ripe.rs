@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::SourceError;
 
-const BASE: &str = "https://stat.ripe.net/data";
+pub const BASE: &str = "https://stat.ripe.net/data";
 /// The `sourceapp` query parameter RIPE asks every client to send.
 pub const APP: &str = "asn-blocker";
 

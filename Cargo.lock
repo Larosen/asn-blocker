@@ -126,6 +126,7 @@ version = "1.0.0-dev"
 dependencies = [
  "asnb-net",
  "flate2",
+ "futures-core",
  "rcgen",
  "reqwest",
  "serde",
@@ -134,6 +135,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tokio-rustls",
+ "tracing",
  "webpki-root-certs",
  "zip",
 ]

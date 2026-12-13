@@ -13,6 +13,7 @@ publish = false
 asnb-net = { path = "crates/asnb-net" }
 clap = { version = "4", features = ["derive"] }
 flate2 = "1"
+futures-core = "0.3"
 getrandom = "0.4"
 ipnet = "2"
 proptest = "1"

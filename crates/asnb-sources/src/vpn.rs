@@ -6,10 +6,12 @@
 mod country;
 mod parse;
 mod registry;
+mod resolve;
 
 pub use country::{continent, country_code, country_name, counts as country_data_counts};
 pub use parse::{Row, ipvanish_names, ipvanish_rows, parse, parse_gluetun};
 pub use registry::{Format, PROVIDERS, Provider, provider};
+pub use resolve::{Country, countries, ips};
 
 use asnb_net::clean;
 

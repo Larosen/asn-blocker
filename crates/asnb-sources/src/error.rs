@@ -3,7 +3,7 @@
 use asnb_net::clean;
 
 /// Everything that can go wrong while fetching data from outside.
-#[derive(Debug, thiserror::Error)]
+#[derive(Clone, Debug, thiserror::Error)]
 pub enum SourceError {
     /// A fetch failed for good (after its retries). URL and reason come from outside, so both are cleaned.
     #[error("{}: {}", clean(url, 120), clean(reason, 120))]
