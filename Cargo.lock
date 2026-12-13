@@ -122,6 +122,23 @@ dependencies = [
 [[package]]
 name = "asnb-engine"
 version = "1.0.0-dev"
+dependencies = [
+ "asnb-sources",
+ "asnb-store",
+ "axum",
+ "futures-core",
+ "getrandom 0.4.4",
+ "ipnet",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "webpki-root-certs",
+]
 
 [[package]]
 name = "asnb-net"
