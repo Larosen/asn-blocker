@@ -28,7 +28,7 @@ commit.
 | Phase | Plan file | Delivers |
 |---|---|---|
 | 1 Foundation (done) | `2026-12-12-rust-rewrite-phase1-foundation.md` | Workspace + CI job, `asnb-net` (prefix math, `is_global`, map coverage), `asnb-store` (open, migrations 1–6, settings), migration fixtures generated from the Python code |
-| 2 Data access | `…-phase2-data.md` | `asnb-store` repositories for every table; `asnb-sources` (HTTP policy, bgp.tools, RIPEstat, Spamhaus, 20 VPN providers) with fakes; `asnb-crowdsec` (LAPI client + in-memory fake, LAPI integration test in CI) |
+| 2 Data access (done) | `…-phase2-data.md` | `asnb-store` repositories for every table; `asnb-sources` (HTTP policy, bgp.tools, RIPEstat, Spamhaus, 20 VPN providers) with fakes; `asnb-crowdsec` (LAPI client + in-memory fake, LAPI integration test in CI) |
 | 3 Engine | `…-phase3-engine.md` | `asnb-engine`: policy evaluation + explain (one code path), runs, sanity checks, scheduler tasks, attackers, self-protection, notifications, events; golden tests generated from the Python engine; the §9 fixes |
 | 4 Web core | `…-phase4-web.md` | `asnb-web`: guard middleware, CSRF, sessions, local + proxy + OIDC sign-in, setup flow, SSE, static assets, layout shell; `demo` subcommand; CLI subcommands; Dex integration test in CI |
 | 5 UI | `…-phase5-ui.md` | Overview + Networks first → **owner review gate** → all other pages; Playwright suite (a11y, feedback, flows, layout, live, runs) against the demo mode |
@@ -118,3 +118,31 @@ From phase 1:
 - **Phase 7:**
   - Old `crowdsec.put` audit rows may hold LAPI URLs with userinfo.
   - `notify_url` values without a scheme (0.2–0.5) are not masked by step 6; check them again.
+
+From phase 2:
+- **Phase 3** (taken over by the phase 3 plan):
+  - Split routing-table lines the way Python's `splitlines()` does.
+  - Decide what happens to own decisions of an unknown type.
+  - `FakeLapi::alerts` must honour `since`, `until` and `limit`.
+  - Test the 16-lookup bound and the 120 s DNS deadline of VPN hostname resolution.
+- **Phase 6:**
+  - Reject LAPI URLs with a query or fragment when the connection is saved; today the query swallows the appended
+    `/v1`.
+- **Phase 7:** take a second look at these minor findings left open in phase 2:
+  - `routes.db`:
+    - the directory sync after the rename can report an error for a swap that already happened;
+    - `Routes::lookup` skips an unparsable stored prefix without a log line.
+  - HTTP client:
+    - a 3xx without `Location` is followed instead of failing;
+    - after a redirect, only the host is compared, not the port or userinfo;
+    - 4 hops means 5 requests.
+  - VPN parsers:
+    - a list or object in a text cell fails the whole provider;
+    - one unreadable IPVanish file name aborts the zip path.
+  - `runs`:
+    - duplicate ranges collapse silently through `INSERT OR IGNORE`;
+    - an unknown run kind or phase maps to a default without a warning.
+  - Store:
+    - legacy ASN rows such as `" 65001\n"` can only be deleted by id;
+    - a negative `user_version` reaches WAL setup before the migrator refuses it.
+
