@@ -11,6 +11,7 @@ pub mod migrate;
 pub mod policies;
 pub mod prune;
 mod pyint;
+pub mod runs;
 pub mod sessions;
 pub mod settings;
 pub mod watch;
