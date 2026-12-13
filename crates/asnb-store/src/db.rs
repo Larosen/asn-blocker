@@ -66,10 +66,21 @@ impl Db {
             .mode(0o600)
             .open(&file)
             .map_err(StoreError::io(&file))?;
+        let mut writer = connect(&file)?;
+        // A database from a newer release is refused before anything touches it: no chmod, no journal mode change.
+        let found: i64 = writer
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .map_err(at(&file))?;
+        if let Ok(found) = u32::try_from(found)
+            && found > migrate::LATEST
+        {
+            return Err(StoreError::NewerSchema {
+                found,
+                known: migrate::LATEST,
+            });
+        }
         let mut notes = Vec::new();
         restrict(&file, &mut notes); // a file from an older release may be readable by others
-
-        let mut writer = connect(&file)?;
         let mode: String = writer
             .pragma_update_and_check(None, "journal_mode", "WAL", |r| r.get(0))
             .map_err(at(&file))?;

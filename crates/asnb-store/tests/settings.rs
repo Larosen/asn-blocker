@@ -230,3 +230,12 @@ fn get_strict_refuses_an_undecodable_value() {
     // the lenient getter still gives the default
     assert_eq!(db.blocking_write(|tx| get(tx, &keys::AUTH_MODE)).unwrap(), None);
 }
+
+#[test]
+fn put_over_an_unparsable_stored_value_writes() {
+    let (_dir, db) = db();
+    raw(&db, "interval_hours", "not json");
+    let wrote = db.blocking_write(|tx| put(tx, &keys::INTERVAL_HOURS, &48)).unwrap();
+    assert!(wrote);
+    assert_eq!(db.blocking_read(|c| get(c, &keys::INTERVAL_HOURS)).unwrap(), 48);
+}

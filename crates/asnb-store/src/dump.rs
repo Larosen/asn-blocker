@@ -1,5 +1,5 @@
-//! The canonical dump of a database: every table with its SQL, columns and sorted rows, the explicit indexes, the schema
-//! version and the backup files next to it. Same structure as `canonical()` in
+//! The canonical dump of a database: every table with its SQL, columns and sorted rows, the explicit indexes, the
+//! schema version and the backup files next to it. Same structure as `canonical()` in
 //! `scripts/rewrite/make_store_fixtures.py`, so a migrated database can be compared with what Python made of it.
 
 use std::fs;
@@ -13,8 +13,9 @@ use crate::StoreError;
 
 /// `{"user_version": n, "tables": {name: {"columns": [...], "rows": [[...], ...], "sql": sql}}, "indexes": {name: sql},
 /// "backups": [file names ending in .bak]}`. Rows are sorted by all columns, `sqlite_sequence` is included, table and
-/// index SQL (from `sqlite_master`) have runs of whitespace collapsed to one space. INTEGER becomes a JSON integer, REAL a float, TEXT a string, NULL null. A BLOB or
-/// text that is not UTF-8 cannot be represented (the Python original refused them too): [`StoreError::Invalid`].
+/// index SQL (from `sqlite_master`) have runs of whitespace collapsed to one space. INTEGER becomes a JSON integer,
+/// REAL a float, TEXT a string, NULL null. A BLOB or text that is not UTF-8 cannot be represented (the Python original
+/// refused them too): [`StoreError::Invalid`].
 pub fn canonical(conn: &Connection, data_dir: &Path) -> Result<Value, StoreError> {
     let names: Vec<(String, String)> = conn
         .prepare("SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name")?

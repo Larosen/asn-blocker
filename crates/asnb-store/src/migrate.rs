@@ -11,9 +11,11 @@
 mod legacy;
 mod v6;
 
+use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions, Permissions};
 use std::io;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, Transaction, TransactionBehavior};
@@ -54,9 +56,10 @@ const STEPS: [(u32, &str, Step); 6] = [
     (6, "first Rust release (secret, clean-ups, limits)", v6::rust_release),
 ];
 
-/// Brings the database open on `conn` (the file `db_file`, where the backups and the lock go; another file is refused) to
-/// schema `target`. A database newer than [`LATEST`] is refused untouched. Errors leave the database at the last completed step; a failed backup stops before the next
-/// step (the first one, or step 6 for the `schema-v5.bak` copy).
+/// Brings the database open on `conn` (the file `db_file`, where the backups and the lock go; another file is refused)
+/// to schema `target`. A database newer than [`LATEST`] is refused untouched. Errors leave the database at the last
+/// completed step; a failed backup stops before the next step (the first one, or step 6 for the `schema-v5.bak`
+/// copy).
 pub fn run(conn: &mut Connection, db_file: &Path, target: u32) -> Result<MigrationReport, StoreError> {
     if target > LATEST {
         return Err(StoreError::Invalid(format!(
@@ -140,18 +143,31 @@ fn known_version(conn: &Connection) -> Result<u32, StoreError> {
 /// The backups and the lock are named after `db_file`: it must be the file open on `conn` (compared with symbolic links
 /// and `.` resolved), or a backup would copy one database under another one's name.
 fn same_file(conn: &Connection, db_file: &Path) -> Result<(), StoreError> {
-    let open = conn.path().filter(|p| !p.is_empty());
-    let same = open.is_some_and(|open| match (fs::canonicalize(open), fs::canonicalize(db_file)) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => false,
-    });
+    // The file name as bytes: `Connection::path()` is `None` for a path that is not UTF-8.
+    let open: Vec<u8> = conn.query_row("SELECT file FROM pragma_database_list WHERE name = 'main'", [], |r| {
+        Ok(r.get_ref(0)?.as_bytes().map(<[u8]>::to_vec).unwrap_or_default())
+    })?;
+    let open = Path::new(OsStr::from_bytes(&open));
+    let same = !open.as_os_str().is_empty()
+        && match (fs::canonicalize(open), fs::canonicalize(db_file)) {
+            (Ok(a), Ok(b)) => a
+                .metadata()
+                .ok()
+                .zip(b.metadata().ok())
+                .is_some_and(|(a, b)| (a.dev(), a.ino()) == (b.dev(), b.ino())),
+            _ => false,
+        };
     if same {
         return Ok(());
     }
     Err(StoreError::Invalid(format!(
         "{} is not the database file open on this connection ({})",
         db_file.display(),
-        open.unwrap_or("in memory or not UTF-8")
+        if open.as_os_str().is_empty() {
+            "in memory".into()
+        } else {
+            open.display().to_string()
+        }
     )))
 }
 

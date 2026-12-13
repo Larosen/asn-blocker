@@ -1,5 +1,5 @@
 //! `Db`: file modes of everything it writes, and the read/write paths.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -7,6 +7,8 @@ use std::path::Path;
 
 use asnb_store::{Db, StoreError, migrate};
 use rusqlite::{Connection, OptionalExtension};
+
+mod common;
 
 const DB_NAME: &str = "asn-blocker.db";
 
@@ -233,4 +235,100 @@ fn blocking_read_for_the_cli() {
         .blocking_read(|c| Ok(c.execute("DELETE FROM settings", [])?))
         .unwrap_err();
     assert!(matches!(err, StoreError::Sqlite(_)), "{err:?}");
+}
+
+#[test]
+fn newer_schema_is_refused_before_anything_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join(DB_NAME);
+    {
+        let c = Connection::open(&file).unwrap();
+        c.pragma_update(None, "journal_mode", "DELETE").unwrap();
+        c.pragma_update(None, "user_version", migrate::LATEST + 1).unwrap();
+    }
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+
+    let err = Db::open(dir.path()).unwrap_err();
+    assert!(matches!(err, StoreError::NewerSchema { .. }), "{err:?}");
+
+    assert_eq!(mode(&file), 0o644);
+    let c = Connection::open(&file).unwrap();
+    let journal: String = c.query_row("PRAGMA journal_mode", [], |r| r.get(0)).unwrap();
+    assert_eq!(journal, "delete");
+    assert!(!dir.path().join(format!("{DB_NAME}-wal")).exists());
+}
+
+#[test]
+fn panic_in_write_rolls_back_and_the_writer_stays_usable() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path()).unwrap();
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        db.blocking_write(|tx| {
+            tx.execute("INSERT INTO settings(key, value) VALUES('interval_hours', '24')", [])?;
+            panic!("boom");
+            #[allow(unreachable_code)]
+            Ok(())
+        })
+    }));
+    assert!(outcome.is_err());
+    let rows: i64 = db
+        .blocking_read(|c| {
+            Ok(
+                c.query_row("SELECT count(*) FROM settings WHERE key='interval_hours'", [], |r| {
+                    r.get(0)
+                })?,
+            )
+        })
+        .unwrap();
+    assert_eq!(rows, 0);
+    db.blocking_write(|tx| {
+        tx.execute("INSERT INTO settings(key, value) VALUES('interval_hours', '24')", [])?;
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn panic_in_read_returns_the_connection() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path()).unwrap();
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        db.blocking_read(|_| -> Result<(), StoreError> { panic!("boom") })
+    }));
+    assert!(outcome.is_err());
+    for _ in 0..5 {
+        db.blocking_read(|c| Ok(c.query_row("SELECT 1", [], |r| r.get::<_, i64>(0))?))
+            .unwrap();
+    }
+}
+
+#[test]
+fn prototype_import_runs_once() {
+    let (dir, _file) = common::load_fixture("prototype");
+    // only config.json matters: the fixture's database file (if any) is migrated by open
+    let count = |db: &Db| -> (i64, i64) {
+        db.blocking_read(|c| {
+            Ok((
+                c.query_row("SELECT count(*) FROM policies", [], |r| r.get(0))?,
+                c.query_row("SELECT value FROM settings WHERE key='config_rev'", [], |r| {
+                    r.get::<_, String>(0)
+                })?
+                .parse()
+                .unwrap(),
+            ))
+        })
+        .unwrap()
+    };
+    let db = Db::open(dir.path()).unwrap();
+    let first = count(&db);
+    assert!(first.0 > 0);
+    db.close().unwrap();
+
+    let db = Db::open(dir.path()).unwrap();
+    assert_eq!(count(&db), first);
+    assert!(
+        !db.migration_report().notes.iter().any(|n| n.contains("config.json")),
+        "{:?}",
+        db.migration_report().notes
+    );
 }

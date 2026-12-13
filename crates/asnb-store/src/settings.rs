@@ -177,8 +177,8 @@ pub fn get<T: DeserializeOwned>(c: &Connection, key: &Key<T>) -> Result<T, Store
 }
 
 /// The stored value, or the default when there is no row; a row that cannot be decoded is an error
-/// ([`StoreError::Invalid`], naming the key, not the value). For settings where the default would be the wrong answer to
-/// a damaged row, such as `auth_mode`.
+/// ([`StoreError::Invalid`], naming the key, not the value). For settings where the default would be the wrong answer
+/// to a damaged row, such as `auth_mode`.
 pub fn get_strict<T: DeserializeOwned>(c: &Connection, key: &Key<T>) -> Result<T, StoreError> {
     let Some(text) = stored(c, key.name)? else {
         return Ok(key.default_value());
