@@ -20,5 +20,7 @@ webpki-root-certs.workspace = true
 
 [dev-dependencies]
 flate2.workspace = true
+rcgen.workspace = true
+tokio-rustls.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "io-util", "time"] }

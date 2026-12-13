@@ -101,6 +101,14 @@ impl HttpClient {
         Ok(client)
     }
 
+    /// Trusts one more root (DER) besides the Mozilla roots. For tests with a local CA; production code never calls it.
+    #[doc(hidden)]
+    pub fn with_root_certificate(mut self, der: Vec<u8>) -> Self {
+        // an unparsable certificate adds nothing, so the TLS handshake of the test fails loudly
+        self.roots.extend(Certificate::from_der(&der));
+        self
+    }
+
     /// Delays between attempts (the last one repeats if there are more attempts). For tests.
     pub fn with_backoff(mut self, delays: Vec<Duration>) -> Self {
         self.backoff = delays;
@@ -157,11 +165,10 @@ impl HttpClient {
             result = Err(Failure::fatal(e.to_string()));
         }
         drop(sink);
-        result.map_err(|e| {
-            // the partial file must not be taken for a complete download
-            let _ = std::fs::remove_file(dest);
-            fail(e.reason)
-        })
+        match result {
+            Ok(n) => Ok(n),
+            Err(e) => Err(fail(discard_partial(dest, e.reason).await)),
+        }
     }
 
     async fn get_parsed<T>(
@@ -307,4 +314,31 @@ pub fn redirect_target(current: &Url, location: &str) -> Result<Url, String> {
         ));
     }
     Ok(next)
+}
+
+/// Removes the partial file of a failed download, so it cannot be taken for a complete one. A file that is already gone
+/// is fine; any other failure is added to the reason.
+async fn discard_partial(dest: &Path, reason: String) -> String {
+    match tokio::fs::remove_file(dest).await {
+        Ok(()) => reason,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => reason,
+        Err(e) => format!("{reason} (partial file not removed: {e})"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    #[tokio::test]
+    async fn a_partial_file_that_cannot_be_removed_is_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let obstacle = dir.path().join("dest");
+        std::fs::create_dir(&obstacle).unwrap(); // remove_file fails on a directory, whoever runs the test
+        let r = discard_partial(&obstacle, "HTTP 500".to_owned()).await;
+        assert!(r.starts_with("HTTP 500 (partial file not removed: "), "{r}");
+        let r = discard_partial(&dir.path().join("gone"), "HTTP 500".to_owned()).await;
+        assert_eq!(r, "HTTP 500", "a file that is already gone is not an error");
+    }
 }

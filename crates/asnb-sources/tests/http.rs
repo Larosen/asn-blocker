@@ -347,3 +347,83 @@ async fn download_makes_one_attempt_and_removes_the_file_on_error() {
     assert_eq!(hits.load(Ordering::SeqCst), 1);
     assert!(!dest.exists());
 }
+
+mod tls {
+    use super::*;
+    use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair, KeyUsagePurpose};
+    use tokio_rustls::TlsAcceptor;
+    use tokio_rustls::rustls::ServerConfig;
+    use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer};
+
+    /// A test CA (DER) and a TLS server on 127.0.0.1 with a certificate for `localhost` signed by it.
+    async fn tls_server() -> (u16, Vec<u8>) {
+        let ca_key = KeyPair::generate().unwrap();
+        let mut ca_params = CertificateParams::new(Vec::new()).unwrap();
+        ca_params.distinguished_name.push(DnType::CommonName, "asnb test CA");
+        ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        ca_params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+        let ca = ca_params.self_signed(&ca_key).unwrap();
+        let ca_params = ca_params.clone();
+
+        let key = KeyPair::generate().unwrap();
+        let params = CertificateParams::new(vec!["localhost".to_owned()]).unwrap();
+        let cert = params.signed_by(&key, &rcgen::Issuer::new(ca_params, ca_key)).unwrap();
+
+        let config =
+            ServerConfig::builder_with_provider(Arc::new(tokio_rustls::rustls::crypto::aws_lc_rs::default_provider()))
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_no_client_auth()
+                .with_single_cert(
+                    vec![CertificateDer::from(cert.der().to_vec())],
+                    PrivateKeyDer::try_from(key.serialize_der()).unwrap(),
+                )
+                .unwrap();
+        let acceptor = TlsAcceptor::from(Arc::new(config));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            loop {
+                let Ok((tcp, _)) = listener.accept().await else { return };
+                let acceptor = acceptor.clone();
+                tokio::spawn(async move {
+                    let Ok(mut s) = acceptor.accept(tcp).await else { return };
+                    let mut buf = [0u8; 4096];
+                    let _ = s.read(&mut buf).await;
+                    let _ = s
+                        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nsecure")
+                        .await;
+                    let _ = s.shutdown().await;
+                });
+            }
+        });
+        (port, ca.der().to_vec())
+    }
+
+    #[tokio::test]
+    async fn https_works_with_an_added_root() {
+        let (port, ca) = tls_server().await;
+        let c = client().with_root_certificate(ca);
+        let got = c
+            .get_text(&format!("https://localhost:{port}/"), &[], fetch(1024))
+            .await
+            .unwrap();
+        assert_eq!(got, "secure");
+    }
+
+    #[tokio::test]
+    async fn https_to_an_unknown_ca_is_refused() {
+        let (port, _) = tls_server().await;
+        let f = Fetch {
+            timeout: Duration::from_secs(10),
+            max_bytes: 1024,
+            attempts: 1,
+        };
+        let e = client()
+            .get_text(&format!("https://localhost:{port}/"), &[], f)
+            .await
+            .unwrap_err();
+        let r = reason(&e).to_lowercase();
+        assert!(r.contains("certificate") && r.contains("unknownissuer"), "{r}");
+    }
+}
