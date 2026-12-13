@@ -64,3 +64,40 @@ pub fn assert_same_dump(name: &str, actual: &Value, want: &Value) {
     }
     assert_eq!(actual, want, "{name}");
 }
+
+/// Runs `f` and returns what it logged at WARN level, one `field=value ...` line per event.
+pub fn capture_warnings<T>(f: impl FnOnce() -> T) -> (T, Vec<String>) {
+    use std::fmt::Write as _;
+    use std::sync::{Arc, Mutex};
+    use tracing::field::{Field, Visit};
+    use tracing::{Event, Level, Metadata, span};
+
+    struct Line(String);
+    impl Visit for Line {
+        fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+            let _ = write!(self.0, "{}={:?} ", field.name(), value);
+        }
+    }
+    struct Collect(Arc<Mutex<Vec<String>>>);
+    impl tracing::Subscriber for Collect {
+        fn enabled(&self, m: &Metadata<'_>) -> bool {
+            *m.level() == Level::WARN
+        }
+        fn new_span(&self, _: &span::Attributes<'_>) -> span::Id {
+            span::Id::from_u64(1)
+        }
+        fn record(&self, _: &span::Id, _: &span::Record<'_>) {}
+        fn record_follows_from(&self, _: &span::Id, _: &span::Id) {}
+        fn event(&self, e: &Event<'_>) {
+            let mut line = Line(String::new());
+            e.record(&mut line);
+            self.0.lock().unwrap().push(line.0);
+        }
+        fn enter(&self, _: &span::Id) {}
+        fn exit(&self, _: &span::Id) {}
+    }
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let out = tracing::subscriber::with_default(Collect(lines.clone()), f);
+    let lines = lines.lock().unwrap().clone();
+    (out, lines)
+}

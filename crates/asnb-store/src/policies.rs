@@ -317,6 +317,13 @@ pub fn count(c: &Connection, f: &Filter<'_>) -> Result<u64, StoreError> {
 
 /// [`upsert`] without the `config_rev` bump, for facades that write more than policies in one step.
 pub(crate) fn upsert_raw(tx: &Transaction<'_>, rows: &[NewPolicy], now: f64) -> Result<Upserted, StoreError> {
+    if let Some(r) = rows.iter().find(|r| r.expires_at.is_some_and(|t| !t.is_finite())) {
+        return Err(StoreError::Invalid(format!(
+            "policy {} {}: expires_at must be a finite number",
+            r.source.as_str(),
+            r.value
+        )));
+    }
     let mut done = Upserted::default();
     for r in rows {
         let (wh, mut args) = clause(&Filter {

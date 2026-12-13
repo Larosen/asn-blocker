@@ -135,14 +135,14 @@ pub fn asns(c: &Connection, mode: Option<ProtectMode>) -> Result<BTreeSet<u32>, 
 
 /// Protects an address or an ASN, replacing any protection it had (one per target, whichever mode; an address has
 /// no mode and is always exempt). Old and new rows change in this transaction, so the target is never unprotected in
-/// between.
+/// between. Returns whether anything changed.
 pub fn add(
     tx: &Transaction<'_>,
     target: &Protected,
     note: &str,
     mode: ProtectMode,
     now: f64,
-) -> Result<(), StoreError> {
+) -> Result<bool, StoreError> {
     let effect = match target {
         Protected::Asn(_) => mode.effect(),
         Protected::Ip(_) => Effect::Allow,
@@ -150,9 +150,11 @@ pub fn add(
     replace(tx, target, effect, note, now)
 }
 
-fn replace(tx: &Transaction<'_>, target: &Protected, effect: Effect, note: &str, now: f64) -> Result<(), StoreError> {
+/// Makes the locked row `(target, effect)` the only locked row of the target (Python deleted every locked row of the
+/// target first). Returns whether anything changed.
+fn replace(tx: &Transaction<'_>, target: &Protected, effect: Effect, note: &str, now: f64) -> Result<bool, StoreError> {
     let value = target.value();
-    let others: Vec<Effect> = [Effect::Allow, Effect::Cap]
+    let others: Vec<Effect> = [Effect::Ban, Effect::Captcha, Effect::Cap, Effect::Allow]
         .into_iter()
         .filter(|e| *e != effect)
         .collect();
@@ -178,7 +180,7 @@ fn replace(tx: &Transaction<'_>, target: &Protected, effect: Effect, note: &str,
     if changed {
         bump_rev(tx)?;
     }
-    Ok(())
+    Ok(changed)
 }
 
 /// Changes the mode of a protected ASN, keeping its note. `None`: it is not protected. `Some(changed)` otherwise.

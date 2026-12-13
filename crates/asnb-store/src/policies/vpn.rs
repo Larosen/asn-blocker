@@ -10,7 +10,7 @@ use super::{
     upsert_raw,
 };
 use crate::StoreError;
-use crate::settings::{VpnMode, bump_rev, get, keys::VPN_MODES, put};
+use crate::settings::{VpnMode, bump_rev, get_strict, keys::VPN_MODES, put};
 
 fn filter<'a>() -> Filter<'a> {
     Filter {
@@ -75,7 +75,7 @@ pub fn select(
         .map(|cc| new_row(provider, cc, &Origin::Manual))
         .collect();
     changed |= upsert_raw(tx, &add, now)?.changed() > 0;
-    let mut modes = get(tx, &VPN_MODES)?;
+    let mut modes = get_strict(tx, &VPN_MODES)?;
     modes.insert(provider.to_owned(), mode);
     changed |= put(tx, &VPN_MODES, &modes)?;
     if changed {
@@ -100,7 +100,7 @@ pub fn add(
         .map(|(p, cc)| new_row(p, cc, &origin))
         .collect();
     let done = upsert_raw(tx, &rows, now)?;
-    let mut stored = get(tx, &VPN_MODES)?;
+    let mut stored = get_strict(tx, &VPN_MODES)?;
     stored.extend(modes.iter().map(|(k, v)| (k.clone(), *v)));
     let modes_changed = put(tx, &VPN_MODES, &stored)?;
     if done.changed() > 0 || modes_changed {

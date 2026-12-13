@@ -169,10 +169,14 @@ fn expired_rules_are_inactive_everywhere() {
 fn protect_is_one_transaction_and_replaces_the_mode() {
     let (_d, db) = db();
     let target = Protected::Asn(5);
-    db.blocking_write(|tx| protection::add(tx, &target, "mine", ProtectMode::Exempt, 1.0))
-        .unwrap();
-    db.blocking_write(|tx| protection::add(tx, &target, "mine", ProtectMode::Captcha, 2.0))
-        .unwrap();
+    assert!(
+        db.blocking_write(|tx| protection::add(tx, &target, "mine", ProtectMode::Exempt, 1.0))
+            .unwrap()
+    );
+    assert!(
+        db.blocking_write(|tx| protection::add(tx, &target, "mine", ProtectMode::Captcha, 2.0))
+            .unwrap()
+    );
     let rows = all(&db);
     assert_eq!(rows.len(), 1);
     assert!(rows[0].locked);
@@ -361,10 +365,17 @@ fn canonical_text_matches_python() {
         ("::/0", "::/0"),
         ("192.0.2.5/32", "192.0.2.5/32"),
     ];
+    // Built directly, so host bits survive (parse_lenient already truncates): the store must do it.
     let items: Vec<_> = nets
         .iter()
-        .map(|(input, _)| (Exempt::Cidr(asnb_net::parse_lenient([*input])[0]), String::new()))
+        .map(|(input, _)| {
+            let net = input
+                .parse::<IpNet>()
+                .unwrap_or_else(|_| asnb_net::parse_lenient([*input])[0]);
+            (Exempt::Cidr(net), String::new())
+        })
         .collect();
+    assert_eq!("10.1.2.3/8".parse::<IpNet>().unwrap().addr().to_string(), "10.1.2.3");
     db.blocking_write(|tx| exemptions::add(tx, &items, Origin::Manual, 1.0))
         .unwrap();
     let mut stored: Vec<String> = all(&db).into_iter().map(|p| p.value).collect();
@@ -521,13 +532,6 @@ fn unparsable_network_values_are_skipped_and_removable_by_id() {
     let (dir, _) = common::load_fixture("prototype_tricky");
     let db = Db::open(dir.path()).unwrap();
     let junk = ["5", "None", "2.5", "False"];
-    let nets = db.blocking_read(exemptions::networks).unwrap();
-    assert!(
-        nets.iter().all(|(n, _)| !junk.contains(&n.to_string().as_str())),
-        "{nets:?}"
-    );
-    db.blocking_read(protection::list).unwrap();
-    db.blocking_read(protection::ips).unwrap();
     let cidrs = Filter {
         source: Some(Source::Cidr),
         ..Filter::default()
@@ -535,6 +539,20 @@ fn unparsable_network_values_are_skipped_and_removable_by_id() {
     let rows = db.blocking_read(|c| list(c, &cidrs, Order::Id)).unwrap();
     let bad: Vec<_> = rows.iter().filter(|p| junk.contains(&p.value.as_str())).collect();
     assert_eq!(bad.len(), 4, "raw rows stay visible");
+    let (nets, warnings) = common::capture_warnings(|| db.blocking_read(exemptions::networks).unwrap());
+    assert!(
+        nets.iter().all(|(n, _)| !junk.contains(&n.to_string().as_str())),
+        "{nets:?}"
+    );
+    for p in &bad {
+        let want = format!("policy={}", p.id);
+        assert!(
+            warnings.iter().any(|w| w.contains(&want)),
+            "no warning names {want}: {warnings:?}"
+        );
+    }
+    db.blocking_read(protection::list).unwrap();
+    db.blocking_read(protection::ips).unwrap();
     let before = rev(&db);
     let id = bad[0].id;
     assert_eq!(
@@ -596,4 +614,86 @@ fn prototype_tricky_asn_exemptions_read() {
     let db = Db::open(dir.path()).unwrap();
     assert!(db.blocking_read(exemptions::asns).unwrap().contains(&65001));
     db.blocking_read(exemptions::list).unwrap();
+}
+
+#[test]
+fn undecodable_vpn_modes_are_an_error_and_nothing_is_written() {
+    let (_d, db) = db();
+    db.blocking_write(|tx| vpn::select(tx, "nordvpn", &["DE".to_owned()], VpnMode::Net, 1.0))
+        .unwrap();
+    db.blocking_write(|tx| {
+        tx.execute(
+            "UPDATE settings SET value='{\"nordvpn\":\"net\",\"mullvad\":5}' WHERE key='vpn_modes'",
+            [],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let before = rev(&db);
+    let e = db
+        .blocking_write(|tx| vpn::select(tx, "ivpn", &["SE".to_owned()], VpnMode::Exact, 2.0))
+        .unwrap_err();
+    assert!(e.to_string().contains("vpn_modes"), "{e}");
+    let pairs = [("ivpn".to_owned(), "SE".to_owned())];
+    let e = db
+        .blocking_write(|tx| vpn::add(tx, &pairs, &BTreeMap::new(), Origin::Import, 3.0))
+        .unwrap_err();
+    assert!(e.to_string().contains("vpn_modes"), "{e}");
+    assert_eq!(rev(&db), before);
+    assert_eq!(all(&db).len(), 1, "no policy written either");
+    let raw: String = db
+        .blocking_read(|c| Ok(c.query_row("SELECT value FROM settings WHERE key='vpn_modes'", [], |r| r.get(0))?))
+        .unwrap();
+    assert!(raw.contains("mullvad"), "stored value untouched: {raw}");
+}
+
+#[test]
+fn upsert_rejects_a_non_finite_expiry() {
+    let (_d, db) = db();
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let mut row = new(Source::Asn, "64500", Effect::Ban, false);
+        row.expires_at = Some(bad);
+        let e = db.blocking_write(|tx| upsert(tx, &[row], 1.0)).unwrap_err();
+        assert!(matches!(e, asnb_store::StoreError::Invalid(_)), "{e:?}");
+        assert!(e.to_string().contains("expires_at"), "{e}");
+    }
+    assert!(all(&db).is_empty());
+    assert_eq!(rev(&db), 0);
+    let mut row = new(Source::Asn, "64500", Effect::Ban, false);
+    row.expires_at = Some(50.0);
+    db.blocking_write(|tx| upsert(tx, &[row.clone()], 1.0)).unwrap();
+    assert_eq!(rev(&db), 1);
+    db.blocking_write(|tx| upsert(tx, &[row], 2.0)).unwrap();
+    assert_eq!(rev(&db), 1, "the same finite row is unchanged");
+}
+
+#[test]
+fn protect_replaces_every_other_locked_row_of_the_target() {
+    let (_d, db) = db();
+    // an address with a leftover locked ban row (older data) and the locked allow row
+    db.blocking_write(|tx| {
+        tx.execute(
+            "INSERT INTO policies(source,value,effect,locked) VALUES('ip','192.0.2.9','ban',1)",
+            [],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let ip: IpAddr = "192.0.2.9".parse().unwrap();
+    let target = Protected::Ip(ip);
+    let before = rev(&db);
+    assert!(
+        db.blocking_write(|tx| protection::add(tx, &target, "ssh", ProtectMode::Exempt, 1.0))
+            .unwrap()
+    );
+    assert_eq!(rev(&db), before + 1);
+    let rows = all(&db);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].effect, Effect::Allow);
+    assert!(
+        !db.blocking_write(|tx| protection::add(tx, &target, "ssh", ProtectMode::Exempt, 2.0))
+            .unwrap(),
+        "identical re-add changes nothing"
+    );
+    assert_eq!(rev(&db), before + 1);
 }
