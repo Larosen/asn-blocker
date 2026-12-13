@@ -554,3 +554,46 @@ fn unparsable_network_values_are_skipped_and_removable_by_id() {
         rows.len() - 1
     );
 }
+
+#[test]
+fn asn_values_are_read_with_python_int_semantics() {
+    let (_d, db) = db();
+    let good = [" 65001\n", "+65_001", "065001", "٦٥٠٠١"];
+    let bad = ["65__001", "-1", "4294967296", "1.0", ""];
+    for raw in good {
+        db.blocking_write(move |tx| {
+            tx.execute("INSERT INTO policies(source,value,effect) VALUES('asn',?,'ban')", [raw])?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(db.blocking_read(rules::list).unwrap()[0].asn, 65001, "{raw:?}");
+        db.blocking_write(|tx| {
+            tx.execute("DELETE FROM policies", [])?;
+            Ok(())
+        })
+        .unwrap();
+    }
+    for raw in bad {
+        let id = db
+            .blocking_write(move |tx| {
+                tx.execute("INSERT INTO policies(source,value,effect) VALUES('asn',?,'ban')", [raw])?;
+                Ok(tx.last_insert_rowid())
+            })
+            .unwrap();
+        let e = db.blocking_read(rules::list).unwrap_err().to_string();
+        assert!(e.contains(&format!("policy {id}")), "{raw:?}: {e}");
+        db.blocking_write(|tx| {
+            tx.execute("DELETE FROM policies", [])?;
+            Ok(())
+        })
+        .unwrap();
+    }
+}
+
+#[test]
+fn prototype_tricky_asn_exemptions_read() {
+    let (dir, _) = common::load_fixture("prototype_tricky");
+    let db = Db::open(dir.path()).unwrap();
+    assert!(db.blocking_read(exemptions::asns).unwrap().contains(&65001));
+    db.blocking_read(exemptions::list).unwrap();
+}

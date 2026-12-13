@@ -470,7 +470,17 @@ pub(crate) fn first(c: &Connection, f: &Filter<'_>) -> Result<Option<Policy>, St
 }
 
 pub(crate) fn asn_of(p: &Policy) -> Result<u32, StoreError> {
-    p.value.parse().map_err(|_| bad(p.id, "asn value", &p.value))
+    // Python read stored values with `int()`: " 65001\n" and "+65_001" are 65001
+    let (negative, digits) = crate::pyint::parse(&p.value).ok_or_else(|| bad(p.id, "asn value", &p.value))?;
+    let digits = digits.trim_start_matches('0');
+    let value = if digits.is_empty() {
+        Some(0)
+    } else {
+        digits.parse::<u32>().ok()
+    };
+    value
+        .filter(|v| !negative || *v == 0)
+        .ok_or_else(|| bad(p.id, "asn value", &p.value))
 }
 
 pub(crate) fn block_of(p: &Policy) -> Result<Block, StoreError> {

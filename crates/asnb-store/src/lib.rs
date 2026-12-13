@@ -6,6 +6,7 @@ pub mod dump;
 mod error;
 pub mod migrate;
 pub mod policies;
+mod pyint;
 pub mod settings;
 
 pub use db::Db;
