@@ -8,3 +8,17 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+asnb-net.workspace = true
+futures-core.workspace = true
+reqwest.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["sync", "time"] }
+tracing.workspace = true
+webpki-root-certs.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "time"] }

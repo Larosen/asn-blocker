@@ -1,0 +1,173 @@
+//! An in-memory [`Lapi`] with the semantics of the real one: own decisions are those of alerts with
+//! `source.scope == "asn-blocker"`, ids count from 1, and time is set by the test.
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use futures_core::future::BoxFuture;
+
+use crate::LapiError;
+use crate::client::{Alert, AlertQuery, DecisionType, Lapi, OWN_SOURCE, OwnDecision};
+
+const ORIGIN: &str = "cscli-import";
+
+/// A decision as the fake stores it: what the LAPI knows about the decision and the scope of its alert.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FakeDecision {
+    pub id: i64,
+    pub value: String,
+    pub kind: DecisionType,
+    pub scenario: String,
+    pub origin: String,
+    /// `source.scope` of the alert the decision came with; `"asn-blocker"` marks it as ours.
+    pub scope: String,
+    /// Seconds since the epoch.
+    pub until: f64,
+}
+
+#[derive(Default)]
+struct State {
+    alerts: Vec<Alert>,
+    decisions: Vec<FakeDecision>,
+    last_id: i64,
+    now: f64,
+    fail: Option<LapiError>,
+    calls: Vec<&'static str>,
+}
+
+#[derive(Default)]
+pub struct FakeLapi {
+    state: Mutex<State>,
+}
+
+impl FakeLapi {
+    pub fn new() -> Self {
+        FakeLapi::default()
+    }
+
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Records the call; fails it if `fail_next` was set.
+    fn enter(&self, name: &'static str) -> Result<MutexGuard<'_, State>, LapiError> {
+        let mut s = self.lock();
+        s.calls.push(name);
+        match s.fail.take() {
+            Some(e) => Err(e),
+            None => Ok(s),
+        }
+    }
+
+    /// Adds an alert that `alerts` will return (they come newest first, so the last one pushed is the newest).
+    pub fn push_alert(&self, alert: Alert) {
+        self.lock().alerts.push(alert);
+    }
+
+    /// Adds a decision made by someone else (or by an earlier version), with the id it carries.
+    pub fn push_decision(&self, decision: FakeDecision) {
+        let mut s = self.lock();
+        s.last_id = s.last_id.max(decision.id);
+        s.decisions.push(decision);
+    }
+
+    /// Makes the next call fail with `error`.
+    pub fn fail_next(&self, error: LapiError) {
+        self.lock().fail = Some(error);
+    }
+
+    /// All decisions, expired ones included.
+    pub fn decisions(&self) -> Vec<FakeDecision> {
+        self.lock().decisions.clone()
+    }
+
+    /// The time (seconds since the epoch) that `until` arithmetic and expiry use.
+    pub fn set_now(&self, now: f64) {
+        self.lock().now = now;
+    }
+
+    /// The names of the methods called so far, in order.
+    pub fn calls(&self) -> Vec<&'static str> {
+        self.lock().calls.clone()
+    }
+}
+
+fn ready<'a, T: Send + 'a>(v: T) -> BoxFuture<'a, T> {
+    Box::pin(std::future::ready(v))
+}
+
+impl Lapi for FakeLapi {
+    fn test(&self) -> BoxFuture<'_, Result<(), LapiError>> {
+        ready(self.enter("test").map(drop))
+    }
+
+    fn add<'a>(
+        &'a self,
+        values: &'a [String],
+        kind: DecisionType,
+        reason: &'a str,
+        duration: Duration,
+    ) -> BoxFuture<'a, Result<(), LapiError>> {
+        ready(self.enter("add").map(|mut s| {
+            for value in values {
+                s.last_id += 1;
+                let decision = FakeDecision {
+                    id: s.last_id,
+                    value: value.clone(),
+                    kind,
+                    scenario: reason.to_owned(),
+                    origin: ORIGIN.to_owned(),
+                    scope: OWN_SOURCE.to_owned(),
+                    until: s.now + duration.as_secs_f64(),
+                };
+                s.decisions.push(decision);
+            }
+        }))
+    }
+
+    fn list_own<'a>(&'a self, reason: &'a str) -> BoxFuture<'a, Result<Vec<OwnDecision>, LapiError>> {
+        ready(self.enter("list_own").map(|s| {
+            s.decisions
+                .iter()
+                .filter(|d| d.scope == OWN_SOURCE && d.scenario == reason && d.until > s.now)
+                .map(|d| OwnDecision {
+                    id: d.id,
+                    value: d.value.clone(),
+                    kind: d.kind,
+                    until: d.until,
+                })
+                .collect()
+        }))
+    }
+
+    fn delete_ids<'a>(&'a self, ids: &'a [i64]) -> BoxFuture<'a, Result<(), LapiError>> {
+        ready(
+            self.enter("delete_ids")
+                .map(|mut s| s.decisions.retain(|d| !ids.contains(&d.id))),
+        )
+    }
+
+    /// Newest first, cut to `limit` (0 = all). `since` and `until` are not applied: the fake's alerts carry no clock.
+    fn alerts(&self, q: AlertQuery) -> BoxFuture<'_, Result<Vec<Alert>, LapiError>> {
+        ready(self.enter("alerts").map(|s| {
+            let newest_first = s.alerts.iter().rev().cloned();
+            match q.limit {
+                0 => newest_first.collect(),
+                n => newest_first.take(n as usize).collect(),
+            }
+        }))
+    }
+
+    fn delete_by_scenario<'a>(
+        &'a self,
+        scenario: &'a str,
+        origins: &'a [&'a str],
+    ) -> BoxFuture<'a, Result<u64, LapiError>> {
+        ready(self.enter("delete_by_scenario").map(|mut s| {
+            let before = s.decisions.len();
+            s.decisions
+                .retain(|d| !(d.scenario == scenario && origins.contains(&d.origin.as_str())));
+            (before - s.decisions.len()) as u64
+        }))
+    }
+}

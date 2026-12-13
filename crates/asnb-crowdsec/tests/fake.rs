@@ -1,0 +1,112 @@
+#![allow(clippy::unwrap_used)]
+use std::time::Duration;
+
+use asnb_crowdsec::{Alert, AlertQuery, AlertSource, DecisionType, FakeDecision, FakeLapi, Lapi, LapiError};
+
+fn foreign(id: i64, scenario: &str, origin: &str) -> FakeDecision {
+    FakeDecision {
+        id,
+        value: format!("9.{id}.0.0/16"),
+        kind: DecisionType::Ban,
+        scenario: scenario.to_owned(),
+        origin: origin.to_owned(),
+        scope: "crowdsec".to_owned(),
+        until: 1_000_000.0,
+    }
+}
+
+#[tokio::test]
+async fn add_then_list_own_then_delete() {
+    let f = FakeLapi::new();
+    f.set_now(1000.0);
+    let values = vec!["1.0.0.0/24".to_owned(), "2.0.0.0/24".to_owned()];
+    f.add(&values, DecisionType::Ban, "r", Duration::from_secs(60))
+        .await
+        .unwrap();
+    let own = f.list_own("r").await.unwrap();
+    assert_eq!(own.len(), 2);
+    assert_eq!((own[0].id, own[1].id), (1, 2));
+    assert_eq!(own[0].value, "1.0.0.0/24");
+    assert_eq!(own[0].kind, DecisionType::Ban);
+    assert_eq!(own[0].until, 1060.0);
+    assert!(f.list_own("other").await.unwrap().is_empty());
+
+    f.delete_ids(&[1]).await.unwrap();
+    let own = f.list_own("r").await.unwrap();
+    assert_eq!(own.iter().map(|d| d.id).collect::<Vec<_>>(), [2]);
+
+    f.set_now(1061.0);
+    assert!(f.list_own("r").await.unwrap().is_empty(), "expired decisions are gone");
+    assert_eq!(f.decisions().len(), 1, "the inspection helper still sees it");
+    f.add(&values[..1], DecisionType::Captcha, "r", Duration::from_secs(60))
+        .await
+        .unwrap();
+    assert_eq!(f.decisions().last().unwrap().id, 3, "ids keep counting");
+}
+
+#[tokio::test]
+async fn own_decisions_are_those_of_our_scope_not_our_origin() {
+    let f = FakeLapi::new();
+    f.set_now(10.0);
+    f.push_decision(foreign(100, "r", "cscli-import"));
+    f.add(
+        &["1.0.0.0/24".to_owned()],
+        DecisionType::Ban,
+        "r",
+        Duration::from_secs(60),
+    )
+    .await
+    .unwrap();
+    let own = f.list_own("r").await.unwrap();
+    assert_eq!(own.len(), 1);
+    assert_eq!(own[0].value, "1.0.0.0/24");
+    let d = &f.decisions()[1];
+    assert_eq!(
+        (d.origin.as_str(), d.scope.as_str(), d.scenario.as_str()),
+        ("cscli-import", "asn-blocker", "r")
+    );
+}
+
+#[tokio::test]
+async fn delete_by_scenario_only_touches_the_given_origins() {
+    let f = FakeLapi::new();
+    f.set_now(10.0);
+    f.push_decision(foreign(1, "r", "cscli"));
+    f.push_decision(foreign(2, "r", "cscli-import"));
+    f.push_decision(foreign(3, "r", "crowdsec"));
+    f.push_decision(foreign(4, "r", "CAPI"));
+    f.push_decision(foreign(5, "other", "cscli"));
+    let n = f.delete_by_scenario("r", &["cscli", "cscli-import"]).await.unwrap();
+    assert_eq!(n, 2);
+    let left: Vec<i64> = f.decisions().iter().map(|d| d.id).collect();
+    assert_eq!(left, [3, 4, 5]);
+    assert_eq!(f.delete_by_scenario("r", &[]).await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn alerts_come_newest_first_up_to_the_limit_and_fail_next_fails_once() {
+    let f = FakeLapi::new();
+    for i in 1..=3 {
+        f.push_alert(Alert {
+            id: Some(i),
+            scenario: format!("s{i}"),
+            source: AlertSource {
+                scope: "Ip".into(),
+                ..AlertSource::default()
+            },
+            ..Alert::default()
+        });
+    }
+    let q = AlertQuery {
+        since: Duration::from_secs(3600),
+        until: None,
+        limit: 2,
+    };
+    let got = f.alerts(q).await.unwrap();
+    assert_eq!(got.iter().map(|a| a.id).collect::<Vec<_>>(), [Some(3), Some(2)]);
+
+    f.fail_next(LapiError::Unreachable);
+    assert!(matches!(f.test().await, Err(LapiError::Unreachable)));
+    f.test().await.unwrap();
+    assert_eq!(f.calls(), ["alerts", "test", "test"]);
+}
