@@ -93,6 +93,8 @@ pub mod keys {
     pub const PUBLIC_URL: Key<Option<String>> = Key::new("public_url", || None);
     pub const CONFIG_REV: Key<i64> = Key::new("config_rev", || 0);
     pub const APPLIED_REV: Key<i64> = Key::new("applied_rev", || 0);
+    /// The run the stored plan snapshot belongs to (`runs::save_plan`); `None` while there is none.
+    pub const PLAN_RUN: Key<Option<i64>> = Key::new("plan_run", || None);
     pub const ATTACKERS_LAST_ID: Key<i64> = Key::new("attackers_last_id", || 0);
     pub const ATTACKERS_UPDATED: Key<Option<f64>> = Key::new("attackers_updated", || None);
     pub const ATTACKERS_ERROR: Key<Option<String>> = Key::new("attackers_error", || None);

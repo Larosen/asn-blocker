@@ -221,6 +221,12 @@ fn plan_snapshot_keeps_only_the_latest() {
         ban: strs(&["10.0.0.0/8", "11.0.0.0/8"]),
         captcha: strs(&["198.51.100.0/24"]),
     };
+    db.blocking_write(|tx| {
+        runs::create(tx, RunKind::Plan, "a", 1.0)?;
+        runs::create(tx, RunKind::Plan, "a", 2.0)?;
+        Ok(())
+    })
+    .unwrap();
     db.blocking_write(|tx| runs::save_plan(tx, 1, &one)).unwrap();
     assert_eq!(db.blocking_read(|c| runs::load_plan(c, 1)).unwrap(), Some(one));
     db.blocking_write(|tx| runs::save_plan(tx, 2, &two)).unwrap();
@@ -229,7 +235,56 @@ fn plan_snapshot_keeps_only_the_latest() {
     // saving the same run again replaces it
     db.blocking_write(|tx| runs::save_plan(tx, 2, &Ranges::default()))
         .unwrap();
-    assert_eq!(db.blocking_read(|c| runs::load_plan(c, 2)).unwrap(), None);
+    // an empty plan is still a plan
+    assert_eq!(
+        db.blocking_read(|c| runs::load_plan(c, 2)).unwrap(),
+        Some(Ranges::default())
+    );
+}
+
+#[test]
+fn a_plan_whose_run_was_removed_is_gone() {
+    let (_d, db) = db();
+    let plan = Ranges {
+        ban: strs(&["192.0.2.0/24"]),
+        captcha: vec![],
+    };
+    let first = db
+        .blocking_write(|tx| {
+            let id = runs::create(tx, RunKind::Plan, "a", 1.0)?;
+            runs::save_plan(tx, id, &plan)?;
+            Ok(id)
+        })
+        .unwrap();
+    assert_eq!(db.blocking_read(|c| runs::load_plan(c, first)).unwrap(), Some(plan));
+    db.blocking_write(|tx| {
+        for i in 0..KEEP {
+            let id = runs::create(tx, RunKind::Plan, "a", 2.0 + i as f64)?;
+            runs::finish(tx, id, RunStatus::Ok, &json!({}), 3.0)?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert!(db.blocking_read(|c| runs::get(c, first)).unwrap().is_none());
+    assert_eq!(db.blocking_read(|c| runs::load_plan(c, first)).unwrap(), None);
+}
+
+#[test]
+fn finish_drops_the_snapshot_rows_of_runs_beyond_keep() {
+    let (_d, db) = db();
+    db.blocking_write(|tx| {
+        for i in 0..=KEEP {
+            let id = runs::create(tx, RunKind::Plan, "a", i as f64)?;
+            tx.execute("INSERT INTO plan_snapshot VALUES(?, 'ban', '192.0.2.0/24')", [id])?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(count(&db, "SELECT count(*) FROM plan_snapshot"), 101);
+    db.blocking_write(|tx| runs::finish(tx, 101, RunStatus::Ok, &json!({}), 9.0))
+        .unwrap();
+    assert_eq!(count(&db, "SELECT count(*) FROM plan_snapshot"), 100);
+    assert_eq!(count(&db, "SELECT min(run_id) FROM plan_snapshot"), 2);
 }
 
 #[test]
@@ -285,17 +340,19 @@ fn large_apply_is_fast() {
     let (_d, db) = db();
     let ranges = |t: u32| -> Vec<String> {
         (0..N as u32)
-            .map(|i| format!("{}.{}.{}.0/24", t, (i >> 8) & 255, i & 255))
+            .map(|i| format!("{}/32", std::net::Ipv4Addr::from((t << 24) + i)))
             .collect()
     };
     let desired = Ranges {
         ban: ranges(10),
         captcha: vec![],
     };
+    assert_eq!(desired.ban.iter().collect::<std::collections::BTreeSet<_>>().len(), N);
     let t = Instant::now();
     db.blocking_write(|tx| runs::commit_apply(tx, &desired, &[], &BTreeMap::new(), 1))
         .unwrap();
     let apply = t.elapsed();
+    assert_eq!(db.blocking_read(runs::applied_counts).unwrap(), (N as u64, 0));
     eprintln!("commit_apply {N} ranges: {apply:?}");
     assert!(apply.as_secs_f64() < 2.0, "commit_apply took {apply:?}");
 

@@ -378,7 +378,8 @@ pub fn commit_apply(
     Ok(())
 }
 
-/// Keeps the plan snapshot of this run only: every other row goes (spec §7.2, U-6.9).
+/// Keeps the plan snapshot of this run only: every other row goes (spec §7.2, U-6.9). The run is recorded in the
+/// `plan_run` setting, so an empty plan can be told from no plan.
 pub fn save_plan(tx: &Transaction<'_>, run_id: i64, plan: &Ranges) -> Result<(), StoreError> {
     tx.execute("DELETE FROM plan_snapshot", [])?;
     insert_ranges(
@@ -386,11 +387,20 @@ pub fn save_plan(tx: &Transaction<'_>, run_id: i64, plan: &Ranges) -> Result<(),
         "INSERT OR IGNORE INTO plan_snapshot VALUES(?,?,?)",
         Some(run_id),
         plan,
-    )
+    )?;
+    crate::settings::put(tx, &crate::settings::keys::PLAN_RUN, &Some(run_id))?;
+    Ok(())
 }
 
-/// The snapshot of `run_id`, or `None` when it has none (it was replaced by a later run, or the plan was empty).
+/// The snapshot of `run_id` (possibly empty), or `None` when it is not the stored one: a later run replaced it, or
+/// retention removed the run.
 pub fn load_plan(c: &Connection, run_id: i64) -> Result<Option<Ranges>, StoreError> {
-    let r = ranges_of(c, "plan_snapshot", "run_id", Some(run_id))?;
-    Ok((!r.ban.is_empty() || !r.captcha.is_empty()).then_some(r))
+    if crate::settings::get(c, &crate::settings::keys::PLAN_RUN)? != Some(run_id) {
+        return Ok(None);
+    }
+    let exists: i64 = c.query_row("SELECT count(*) FROM runs WHERE id=?", [run_id], |r| r.get(0))?;
+    if exists == 0 {
+        return Ok(None);
+    }
+    Ok(Some(ranges_of(c, "plan_snapshot", "run_id", Some(run_id))?))
 }
