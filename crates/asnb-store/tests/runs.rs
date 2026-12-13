@@ -378,3 +378,12 @@ fn large_apply_is_fast() {
     assert!(fin.as_secs_f64() < 2.0, "finish took {fin:?}");
     assert_eq!(count(&db, "SELECT count(*) FROM run_changes"), 0);
 }
+
+#[test]
+fn finish_of_an_unknown_run_is_invalid() {
+    let (_d, db) = db();
+    let err = db
+        .blocking_write(|tx| runs::finish(tx, 999, RunStatus::Ok, &json!({}), 1.0))
+        .unwrap_err();
+    assert!(matches!(err, asnb_store::StoreError::Invalid(_)), "{err:?}");
+}

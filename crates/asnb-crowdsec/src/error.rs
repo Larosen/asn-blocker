@@ -23,7 +23,11 @@ pub enum LapiError {
     },
     #[error("LAPI {method} {path}: invalid JSON response")]
     InvalidJson { method: String, path: String },
-    /// Data that cannot be used: a decision without `id`, `value` or `type` (D-11.16), or an unusable URL.
+    /// The client cannot be set up: an unusable base URL or a failed HTTP client build. Never contains the password
+    /// or the userinfo of the URL.
+    #[error("{0}")]
+    Config(String),
+    /// Data from the LAPI that cannot be used, such as a decision without `id`, `value` or `type` (D-11.16).
     #[error("{0}")]
     Malformed(String),
 }

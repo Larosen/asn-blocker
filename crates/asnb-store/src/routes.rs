@@ -118,7 +118,14 @@ impl RoutesBuilder {
             })?;
         }
         fs::set_permissions(&self.new, fs::Permissions::from_mode(0o600)).map_err(io_err(&self.new))?;
+        // flush the file's data before the rename makes it the live table, then the rename itself
+        fs::File::open(&self.new)
+            .and_then(|f| f.sync_all())
+            .map_err(io_err(&self.new))?;
         fs::rename(&self.new, &self.target).map_err(io_err(&self.target))?;
+        if let Some(dir) = self.target.parent() {
+            fs::File::open(dir).and_then(|d| d.sync_all()).map_err(io_err(dir))?;
+        }
         Ok((v4, v6))
     }
 }

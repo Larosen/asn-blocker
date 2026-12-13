@@ -1,6 +1,6 @@
 //! Watched IPs: checked after every run, with a notification if one would be affected (`watch_ips`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::IpAddr;
 
 use asnb_net::unmap;
@@ -89,8 +89,10 @@ fn rows_of(tx: &Transaction<'_>, ip: IpAddr) -> Result<Vec<(String, Option<Strin
 /// again only changes its note and keeps its `last_status`. Legacy rows of the same address are merged into that row
 /// (the first stored status wins). Returns how many addresses were added or updated.
 pub fn add(tx: &Transaction<'_>, rows: &[(IpAddr, String)]) -> Result<usize, StoreError> {
+    let mut written = BTreeSet::new();
     for (ip, note) in rows {
         let ip = unmap(*ip);
+        written.insert(ip);
         let old = rows_of(tx, ip)?;
         let status = old.iter().find_map(|(_, s)| s.clone());
         for (text, _) in &old {
@@ -101,7 +103,7 @@ pub fn add(tx: &Transaction<'_>, rows: &[(IpAddr, String)]) -> Result<usize, Sto
             (ip.to_string(), note, status),
         )?;
     }
-    Ok(rows.len())
+    Ok(written.len())
 }
 
 /// Stops watching `ip`, whichever way its row spells it (`1.2.3.4`, legacy `::ffff:1.2.3.4`). Returns how many rows

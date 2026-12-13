@@ -217,3 +217,50 @@ fn scenario_counts_and_ips_of() {
         1
     );
 }
+
+#[test]
+fn a_scenario_name_with_a_pipe_round_trips() {
+    let (_d, db) = db();
+    put(
+        &db,
+        &[
+            hit("2026-01-05", "198.51.100.1", Some(64500), "A", 1, &["a|b", "c"], 1.0),
+            hit("2026-01-06", "198.51.100.1", Some(64500), "A", 1, &["d"], 2.0),
+        ],
+    );
+    let rows = db
+        .blocking_read(|c| attackers::ips_of(c, 64500, "2026-01-01", 10))
+        .unwrap();
+    assert_eq!(rows[0].3, vec!["a|b", "c", "d"]);
+}
+
+#[test]
+fn rows_with_unparsable_scenarios_are_skipped() {
+    let (_d, db) = db();
+    put(
+        &db,
+        &[
+            hit("2026-01-05", "198.51.100.1", Some(64500), "A", 1, &["ssh"], 1.0),
+            hit("2026-01-05", "198.51.100.2", Some(64500), "A", 1, &["x"], 1.0),
+        ],
+    );
+    db.blocking_write(|tx| {
+        tx.execute("UPDATE attack_ips SET scenarios='not json' WHERE ip='198.51.100.2'", [])?;
+        Ok(())
+    })
+    .unwrap();
+    let rows = db
+        .blocking_read(|c| attackers::ips_of(c, 64500, "2026-01-01", 10))
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].3.len() + rows[1].3.len(), 1);
+    let counts = db
+        .blocking_read(|c| attackers::scenario_counts(c, "2026-01-01"))
+        .unwrap();
+    assert_eq!(counts[&64500], BTreeMap::from([("ssh".to_owned(), 1)]));
+    // recording over the bad row replaces it instead of failing
+    put(
+        &db,
+        &[hit("2026-01-05", "198.51.100.2", Some(64500), "A", 1, &["y"], 2.0)],
+    );
+}

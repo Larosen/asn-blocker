@@ -113,7 +113,7 @@ impl HttpSources {
                     .provider
                     .clone()
                     .unwrap_or_else(|| format!("{}ipvanish.json", self.urls.gluetun_base));
-                let body = self.client.get_bytes(&url, &[], f).await?;
+                let body = self.client.get_bytes(&url, &[], Fetch::default()).await?;
                 let entries = vpn::normalise(p, vpn::parse_gluetun(p.name, &body)?)?;
                 Ok(VpnList {
                     entries,

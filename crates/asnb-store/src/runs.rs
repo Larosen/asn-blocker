@@ -216,10 +216,13 @@ pub fn finish(
     summary: &serde_json::Value,
     now: f64,
 ) -> Result<(), StoreError> {
-    tx.execute(
+    let changed = tx.execute(
         "UPDATE runs SET status=?, finished_at=?, summary=?, phase=NULL, progress=NULL WHERE id=?",
         (status.as_str(), now, serde_json::to_string(summary)?, run_id),
     )?;
+    if changed == 0 {
+        return Err(StoreError::Invalid(format!("run {run_id} does not exist")));
+    }
     let keep = i64::try_from(KEEP).unwrap_or(i64::MAX);
     // the id of the oldest run that stays; none while there are at most KEEP runs
     let oldest: Option<i64> = tx

@@ -73,7 +73,10 @@ pub fn record(tx: &Transaction<'_>, hits: &[DayHit]) -> Result<(), StoreError> {
             .query_row(params![h.day, ip], |r| r.get::<_, String>(0))
             .optional()?
         {
-            names.extend(serde_json::from_str::<Vec<String>>(&stored)?);
+            match serde_json::from_str::<Vec<String>>(&stored) {
+                Ok(old) => names.extend(old),
+                Err(_) => tracing::warn!(day = %h.day, ip = %ip, "stored scenarios do not parse; replaced"),
+            }
         }
         upsert.execute(params![
             h.day,
@@ -143,8 +146,11 @@ pub fn scenario_counts(c: &Connection, since_day: &str) -> Result<BTreeMap<u32, 
         .collect::<Result<_, _>>()?;
     let mut out: BTreeMap<u32, BTreeMap<String, u64>> = BTreeMap::new();
     for (asn, json) in rows {
+        let Some(list) = parse_scenarios(&json) else {
+            continue;
+        };
         let per_asn = out.entry(asn).or_default();
-        for name in serde_json::from_str::<Vec<String>>(&json)? {
+        for name in list {
             *per_asn.entry(name).or_default() += 1;
         }
     }
@@ -154,23 +160,35 @@ pub fn scenario_counts(c: &Connection, since_day: &str) -> Result<BTreeMap<u32, 
 /// The IPs of one network since `since_day`, most alerts first: `(ip, alerts, last_seen, first 5 scenarios)`.
 pub fn ips_of(c: &Connection, asn: u32, since_day: &str, limit: usize) -> Result<Vec<IpRow>, StoreError> {
     let mut st = c.prepare_cached(
-        "SELECT ip, sum(alerts) alerts, max(last_seen), group_concat(scenarios, '|') FROM attack_ips \
+        "SELECT ip, sum(alerts) alerts, max(last_seen), json_group_array(scenarios) FROM attack_ips \
          WHERE asn=? AND day >= ? GROUP BY ip ORDER BY alerts DESC, ip LIMIT ?",
     )?;
-    let rows: Vec<(String, u64, f64, Option<String>)> = st
+    let rows: Vec<(String, u64, f64, String)> = st
         .query_map(params![asn, since_day, limit_i64(limit)], |r| {
             Ok((r.get(0)?, count(r, 1)?, r.get(2)?, r.get(3)?))
         })?
         .collect::<Result<_, _>>()?;
     let mut out = Vec::with_capacity(rows.len());
-    for (ip, alerts, last_seen, joined) in rows {
+    for (ip, alerts, last_seen, rows_json) in rows {
         let mut names = BTreeSet::new();
-        for part in joined.as_deref().unwrap_or("").split('|').filter(|p| !p.is_empty()) {
-            names.extend(serde_json::from_str::<Vec<String>>(part)?);
+        // an array of the rows' own JSON texts, so a name containing any character stays whole
+        for part in serde_json::from_str::<Vec<String>>(&rows_json)? {
+            names.extend(parse_scenarios(&part).unwrap_or_default());
         }
         out.push((ip, alerts, last_seen, names.into_iter().take(SHOWN_SCENARIOS).collect()));
     }
     Ok(out)
+}
+
+/// The scenarios of a stored row; a row that does not parse is skipped with a warning.
+fn parse_scenarios(json: &str) -> Option<Vec<String>> {
+    match serde_json::from_str(json) {
+        Ok(v) => Some(v),
+        Err(_) => {
+            tracing::warn!("stored scenarios do not parse; row skipped");
+            None
+        }
+    }
 }
 
 /// The oldest day in the history.

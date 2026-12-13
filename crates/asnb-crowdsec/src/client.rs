@@ -123,7 +123,6 @@ pub struct LapiClient {
     public_base: String,
     machine_id: String,
     password: String,
-    user_agent: String,
     http: Client,
     clock: Clock,
     token: Mutex<Option<Token>>,
@@ -160,20 +159,23 @@ fn system_now() -> f64 {
         .map_or(0.0, |d| d.as_secs_f64())
 }
 
-fn build_http(user_agent: &str, timeout: Duration) -> Result<Client, LapiError> {
+/// `name/version`, the form CrowdSec 1.8 requires of a login.
+const USER_AGENT: &str = concat!("asn-blocker/", env!("CARGO_PKG_VERSION"));
+
+fn build_http(timeout: Duration) -> Result<Client, LapiError> {
     let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS
         .iter()
         .map(|der| Certificate::from_der(der))
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| LapiError::Malformed(format!("trust store: {e}")))?;
+        .map_err(|e| LapiError::Config(format!("trust store: {e}")))?;
     Client::builder()
-        .user_agent(user_agent)
+        .user_agent(USER_AGENT)
         .redirect(reqwest::redirect::Policy::none())
         .timeout(timeout)
         .pool_max_idle_per_host(DELETE_PARALLEL)
         .tls_certs_only(roots)
         .build()
-        .map_err(|e| LapiError::Malformed(format!("HTTP client: {e}")))
+        .map_err(|e| LapiError::Config(format!("HTTP client: {e}")))
 }
 
 /// A Go duration for the `since`/`until` parameters.
@@ -258,9 +260,9 @@ fn alert_json(reason: &str, kind: DecisionType, values: &[String], duration: Dur
 }
 
 impl LapiClient {
-    pub fn new(url: &str, machine_id: &str, password: &str, user_agent: &str) -> Result<Self, LapiError> {
+    pub fn new(url: &str, machine_id: &str, password: &str) -> Result<Self, LapiError> {
         let base = format!("{}/v1", url.trim_end_matches('/'));
-        let mut public = Url::parse(&base).map_err(|e| LapiError::Malformed(format!("invalid LAPI URL: {e}")))?;
+        let mut public = Url::parse(&base).map_err(|e| LapiError::Config(format!("invalid LAPI URL: {e}")))?;
         // these setters only fail for URLs that cannot carry userinfo, which then have none to hide
         let _ = public.set_username("");
         let _ = public.set_password(None);
@@ -271,8 +273,7 @@ impl LapiClient {
             base,
             machine_id: machine_id.to_owned(),
             password: password.to_owned(),
-            user_agent: user_agent.to_owned(),
-            http: build_http(user_agent, TIMEOUT)?,
+            http: build_http(TIMEOUT)?,
             clock: Arc::new(system_now),
             token: Mutex::new(None),
             login_gate: tokio::sync::Mutex::new(()),
@@ -289,7 +290,7 @@ impl LapiClient {
     /// Replaces the 120 s deadline of a request. For tests.
     #[doc(hidden)]
     pub fn with_timeout(mut self, timeout: Duration) -> Result<Self, LapiError> {
-        self.http = build_http(&self.user_agent, timeout)?;
+        self.http = build_http(timeout)?;
         Ok(self)
     }
 
@@ -315,7 +316,7 @@ impl LapiClient {
 
     fn url(&self, path: &str, query: &[(&str, &str)]) -> Result<Url, LapiError> {
         let mut url = Url::parse(&format!("{}{path}", self.base))
-            .map_err(|e| LapiError::Malformed(format!("invalid LAPI URL: {e}")))?;
+            .map_err(|e| LapiError::Config(format!("invalid LAPI URL: {e}")))?;
         if !query.is_empty() {
             url.query_pairs_mut().extend_pairs(query);
         }

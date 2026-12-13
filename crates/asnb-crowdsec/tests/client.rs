@@ -19,6 +19,7 @@ struct Req {
     path: String,
     query: String,
     auth: Option<String>,
+    ua: Option<String>,
     body: Vec<u8>,
 }
 
@@ -88,6 +89,10 @@ async fn handle(State(s): State<Arc<Shared>>, method: Method, uri: Uri, headers:
             .get("authorization")
             .and_then(|v| v.to_str().ok())
             .map(str::to_owned),
+        ua: headers
+            .get("user-agent")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned),
         body: body.to_vec(),
     };
     let n = {
@@ -150,11 +155,7 @@ fn manual(c: LapiClient, start: f64) -> (LapiClient, Now) {
 
 /// A client on a manual clock at T0, so no test depends on the real time.
 fn client(m: &Mock) -> LapiClient {
-    manual(
-        LapiClient::new(&m.url, "machine", "pw", "asn-blocker-test").unwrap(),
-        T0,
-    )
-    .0
+    manual(LapiClient::new(&m.url, "machine", "pw").unwrap(), T0).0
 }
 
 fn empty_list() -> Reply {
@@ -506,7 +507,7 @@ async fn a_closed_port_is_unreachable() {
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", l.local_addr().unwrap());
     drop(l);
-    let c = LapiClient::new(&url, "m", "p", "ua").unwrap();
+    let c = LapiClient::new(&url, "m", "p").unwrap();
     let err = c.test().await.unwrap_err();
     assert!(matches!(err, LapiError::Unreachable { .. }), "{err:?}");
     assert_eq!(err.to_string(), format!("LAPI not reachable ({url}/v1): connect"));
@@ -516,7 +517,6 @@ async fn a_closed_port_is_unreachable() {
         &format!("http://admin:hunter2@{}", url.trim_start_matches("http://")),
         "m",
         "p",
-        "ua",
     )
     .unwrap();
     let text = c.test().await.unwrap_err().to_string();
@@ -685,10 +685,34 @@ async fn token_expires_at_is_none_before_the_first_login() {
 async fn the_base_url_may_end_in_slashes() {
     let m = lapi(|_, _| empty_list()).await;
     let c = manual(
-        LapiClient::new(&format!("{}//", m.url.trim_end_matches('/')), "m", "p", "ua").unwrap(),
+        LapiClient::new(&format!("{}//", m.url.trim_end_matches('/')), "m", "p").unwrap(),
         T0,
     )
     .0;
     c.list_own("r").await.unwrap();
     assert_eq!(m.others()[0].path, "/v1/alerts");
+}
+
+#[test]
+fn a_bad_base_url_is_a_config_error_without_the_userinfo() {
+    let err = LapiClient::new("http://admin:hunter2@exa mple.org", "m", "p")
+        .err()
+        .unwrap();
+    assert!(matches!(&err, LapiError::Config(_)), "{err:?}");
+    let text = err.to_string();
+    assert!(!text.contains("hunter2") && !text.contains("admin"), "{text}");
+}
+
+#[tokio::test]
+async fn the_login_sends_a_name_slash_version_user_agent() {
+    let m = lapi(|_, _| empty_list()).await;
+    client(&m).test().await.unwrap();
+    let login = m
+        .requests()
+        .into_iter()
+        .find(|r| r.path.ends_with("/watchers/login"))
+        .unwrap();
+    let ua = login.ua.unwrap();
+    assert_eq!(ua, concat!("asn-blocker/", env!("CARGO_PKG_VERSION")));
+    assert!(ua.starts_with("asn-blocker/") && !ua.contains(' '), "{ua}");
 }

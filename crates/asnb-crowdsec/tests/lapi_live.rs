@@ -20,7 +20,6 @@ fn client() -> LapiClient {
         &var("CROWDSEC_LAPI_URL"),
         &var("CROWDSEC_MACHINE_ID"),
         &var("CROWDSEC_PASSWORD"),
-        "asn-blocker-live-test",
     )
     .unwrap()
 }

@@ -60,8 +60,15 @@ fn watch_list_is_ordered_and_counted() {
 #[test]
 fn watch_stores_addresses_unmapped() {
     let (_d, db) = db();
-    db.blocking_write(|tx| watch::add(tx, &[(ip("::ffff:1.2.3.4"), "m".to_owned())]))
+    let n = db
+        .blocking_write(|tx| {
+            watch::add(
+                tx,
+                &[(ip("::ffff:1.2.3.4"), "m".to_owned()), (ip("1.2.3.4"), "m".to_owned())],
+            )
+        })
         .unwrap();
+    assert_eq!(n, 1, "one distinct address after unmapping");
     assert_eq!(db.blocking_read(watch::list).unwrap()[0].ip, "1.2.3.4");
 }
 
