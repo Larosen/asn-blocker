@@ -7,10 +7,11 @@ use rusqlite::{Connection, Transaction};
 use super::protection::ProtectMode;
 use super::{
     Block, Effect, Filter, NewPolicy, Order, Origin, Policy, Source, Upserted, asn_of, block_of,
-    count as count_policies, delete as delete_policies, expire as expire_policies, list as list_policies, set_effect,
+    count as count_policies, delete_raw, expire as expire_policies, list as list_policies, set_effect_raw,
     upsert as upsert_policies,
 };
 use crate::StoreError;
+use crate::settings::bump_rev;
 
 const BLOCKS: [Effect; 2] = [Effect::Ban, Effect::Captcha];
 
@@ -100,18 +101,21 @@ pub fn upsert(tx: &Transaction<'_>, rules: &[NewAsnRule], now: f64) -> Result<Up
     upsert_policies(tx, &rows, now)
 }
 
-/// Removes the rules of these ASNs; returns how many existed.
+/// Removes the rules of these ASNs; returns how many existed. Bumps `config_rev` once if any did.
 pub fn delete(tx: &Transaction<'_>, asns: &[u32]) -> Result<usize, StoreError> {
     let mut n = 0;
     for asn in asns {
         let value = asn.to_string();
-        n += delete_policies(
+        n += delete_raw(
             tx,
             &Filter {
                 value: Some(&value),
                 ..filter(None)
             },
         )?;
+    }
+    if n > 0 {
+        bump_rev(tx)?;
     }
     Ok(n)
 }
@@ -139,14 +143,14 @@ pub fn apply_protection(
     for &asn in asns {
         let value = asn.to_string();
         let n = match mode {
-            ProtectMode::Exempt => delete_policies(
+            ProtectMode::Exempt => delete_raw(
                 tx,
                 &Filter {
                     value: Some(&value),
                     ..filter(None)
                 },
             )?,
-            ProtectMode::Captcha => set_effect(
+            ProtectMode::Captcha => set_effect_raw(
                 tx,
                 &Filter {
                     value: Some(&value),
@@ -160,6 +164,9 @@ pub fn apply_protection(
         if n > 0 {
             changed.push(asn);
         }
+    }
+    if !changed.is_empty() {
+        bump_rev(tx)?;
     }
     Ok(changed)
 }

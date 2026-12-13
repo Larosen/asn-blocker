@@ -2,8 +2,9 @@
 //! facades in the submodules say what the application means by them ([`rules`], [`exemptions`], [`vpn`],
 //! [`protection`], [`lists`]).
 //!
-//! Every write that changes a row bumps `config_rev` once, in the same transaction. A write that changes nothing
-//! (an upsert of identical rows, a delete that matches no row) writes nothing and does not bump.
+//! Every call that changes at least one row bumps `config_rev` exactly once, in the same transaction, however many
+//! rows it changed. A call that changes nothing (an upsert of identical rows, a delete or set_effect that matches no
+//! row) writes nothing and does not bump.
 
 use rusqlite::types::Value;
 use rusqlite::{Connection, Row, Transaction, params_from_iter};
@@ -406,16 +407,41 @@ pub fn delete(tx: &Transaction<'_>, f: &Filter<'_>) -> Result<usize, StoreError>
     Ok(n)
 }
 
-/// Sets the effect of the policies matching `f` (ban to captcha, for example); returns how many. Bumps `config_rev`
-/// only if some matched.
-pub fn set_effect(tx: &Transaction<'_>, f: &Filter<'_>, effect: Effect, now: f64) -> Result<usize, StoreError> {
+pub(crate) fn set_effect_raw(
+    tx: &Transaction<'_>,
+    f: &Filter<'_>,
+    effect: Effect,
+    now: f64,
+) -> Result<usize, StoreError> {
     let (wh, mut args) = clause(f);
+    let wh = if wh.is_empty() {
+        " WHERE effect<>?".to_owned()
+    } else {
+        format!("{wh} AND effect<>?")
+    };
     args.insert(0, Value::Text(effect.as_str().to_owned()));
     args.insert(1, Value::Real(now));
-    let n = tx.execute(
+    args.push(Value::Text(effect.as_str().to_owned()));
+    Ok(tx.execute(
         &format!("UPDATE policies SET effect=?, updated=?{wh}"),
         params_from_iter(args),
-    )?;
+    )?)
+}
+
+/// Sets the effect of the policies matching `f` that do not have it yet (ban to captcha, for example); returns how
+/// many changed. Bumps `config_rev` only if some did.
+pub fn set_effect(tx: &Transaction<'_>, f: &Filter<'_>, effect: Effect, now: f64) -> Result<usize, StoreError> {
+    let n = set_effect_raw(tx, f, effect, now)?;
+    if n > 0 {
+        bump_rev(tx)?;
+    }
+    Ok(n)
+}
+
+/// Deletes the policy with this id (also one whose value no facade can read); returns 0 or 1. Bumps `config_rev`
+/// only if it existed.
+pub fn delete_by_id(tx: &Transaction<'_>, id: i64) -> Result<usize, StoreError> {
+    let n = tx.execute("DELETE FROM policies WHERE id=?", [id])?;
     if n > 0 {
         bump_rev(tx)?;
     }
@@ -455,10 +481,17 @@ pub(crate) fn block_of(p: &Policy) -> Result<Block, StoreError> {
     }
 }
 
-/// Lenient parse of an `ip`/`cidr` value; an error naming the policy if it does not parse.
-pub(crate) fn net_of(p: &Policy) -> Result<asnb_net::IpNet, StoreError> {
-    asnb_net::parse_lenient([p.value.as_str()])
-        .into_iter()
-        .next()
-        .ok_or_else(|| bad(p.id, "network value", &p.value))
+/// Lenient parse of an `ip`/`cidr` value. A value that does not parse is skipped with a warning naming the policy
+/// (Python's `netset.parse` dropped such values silently, so what is blocked stays the same); the row stays visible
+/// through [`list`] and can be removed with [`delete_by_id`].
+pub(crate) fn net_of(p: &Policy) -> Option<asnb_net::IpNet> {
+    let net = asnb_net::parse_lenient([p.value.as_str()]).into_iter().next();
+    if net.is_none() {
+        tracing::warn!(
+            policy = p.id,
+            source = p.source.as_str(),
+            "stored network value does not parse; ignored"
+        );
+    }
+    net
 }

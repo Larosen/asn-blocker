@@ -79,8 +79,8 @@ fn locked<'a>(source: Source) -> Filter<'a> {
 }
 
 /// An `ip` value as stored (parsed leniently, not changed: a legacy `::ffff:1.2.3.4` stays as written).
-fn ip_of(p: &super::Policy) -> Result<IpAddr, StoreError> {
-    Ok(net_of(p)?.addr())
+fn ip_of(p: &super::Policy) -> Option<IpAddr> {
+    net_of(p).map(|n| n.addr())
 }
 
 /// Protected ASNs, then protected addresses.
@@ -99,12 +99,14 @@ pub fn list(c: &Connection) -> Result<Vec<Protection>, StoreError> {
         });
     }
     for p in list_policies(c, &locked(Source::Ip), Order::SourceValue)? {
-        out.push(Protection {
-            target: Protected::Ip(ip_of(&p)?),
-            mode: ProtectMode::Exempt,
-            note: p.note,
-            created: p.created,
-        });
+        if let Some(ip) = ip_of(&p) {
+            out.push(Protection {
+                target: Protected::Ip(ip),
+                mode: ProtectMode::Exempt,
+                note: p.note,
+                created: p.created,
+            });
+        }
     }
     Ok(out)
 }
@@ -114,10 +116,11 @@ pub fn ips(c: &Connection) -> Result<Vec<(IpAddr, String)>, StoreError> {
         effects: Some(&[Effect::Allow]),
         ..locked(Source::Ip)
     };
-    list_policies(c, &f, Order::SourceValue)?
+    let ips = list_policies(c, &f, Order::SourceValue)?
         .into_iter()
-        .map(|p| Ok((ip_of(&p)?, p.note)))
-        .collect()
+        .filter_map(|p| ip_of(&p).map(|ip| (ip, p.note)))
+        .collect::<Vec<_>>();
+    Ok(ips)
 }
 
 /// Protected ASNs, optionally only those with `mode`.

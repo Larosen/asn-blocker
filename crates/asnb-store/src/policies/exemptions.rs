@@ -53,7 +53,9 @@ pub fn list(c: &Connection) -> Result<Vec<(Exempt, String)>, StoreError> {
         out.push((Exempt::Asn(asn_of(&p)?), p.note));
     }
     for p in rows(c, Source::Cidr)? {
-        out.push((Exempt::Cidr(net_of(&p)?), p.note));
+        if let Some(net) = net_of(&p) {
+            out.push((Exempt::Cidr(net), p.note));
+        }
     }
     Ok(out)
 }
@@ -63,10 +65,10 @@ pub fn asns(c: &Connection) -> Result<Vec<u32>, StoreError> {
 }
 
 pub fn networks(c: &Connection) -> Result<Vec<(IpNet, String)>, StoreError> {
-    rows(c, Source::Cidr)?
+    Ok(rows(c, Source::Cidr)?
         .into_iter()
-        .map(|p| Ok((net_of(&p)?, p.note)))
-        .collect()
+        .filter_map(|p| net_of(&p).map(|net| (net, p.note)))
+        .collect())
 }
 
 pub fn count(c: &Connection) -> Result<u64, StoreError> {

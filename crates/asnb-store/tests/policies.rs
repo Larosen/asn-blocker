@@ -440,7 +440,6 @@ fn legacy_rows_read() {
     assert!(db.blocking_read(exemptions::asns).unwrap().contains(&0));
     db.blocking_read(rules::list).unwrap();
     db.blocking_read(protection::list).unwrap();
-    db.blocking_read(exemptions::list).unwrap();
     db.blocking_read(vpn::selections).unwrap();
     db.blocking_read(lists::spamhaus).unwrap();
 }
@@ -458,14 +457,100 @@ fn unparsable_asn_value_is_an_error_naming_the_id() {
     assert!(e.contains(&format!("policy {id}")), "{e}");
     let e = db.blocking_read(|c| rules::active(c, 1.0)).unwrap_err().to_string();
     assert!(e.contains(&format!("policy {id}")), "{e}");
-    db.blocking_write(|tx| {
-        tx.execute(
-            "INSERT INTO policies(source,value,effect) VALUES('cidr','not-a-net','allow')",
-            [],
-        )?;
-        Ok(())
-    })
-    .unwrap();
-    let e = db.blocking_read(exemptions::networks).unwrap_err().to_string();
-    assert!(e.contains("policy "), "{e}");
+}
+
+#[test]
+fn rules_delete_and_apply_protection_bump_once_per_call() {
+    let (_d, db) = db();
+    let three = [
+        asn_rule(5, Block::Ban, None),
+        asn_rule(6, Block::Ban, None),
+        asn_rule(7, Block::Ban, None),
+    ];
+    db.blocking_write(|tx| rules::upsert(tx, &three, 1.0)).unwrap();
+    let before = rev(&db);
+    assert_eq!(
+        db.blocking_write(|tx| rules::apply_protection(tx, &[5, 6], ProtectMode::Captcha, 2.0))
+            .unwrap(),
+        vec![5, 6]
+    );
+    assert_eq!(rev(&db), before + 1, "apply_protection over two ASNs");
+    let before = rev(&db);
+    assert_eq!(
+        db.blocking_write(|tx| rules::apply_protection(tx, &[5, 6], ProtectMode::Captcha, 3.0))
+            .unwrap(),
+        Vec::<u32>::new()
+    );
+    assert_eq!(rev(&db), before, "already captcha: nothing changes");
+    assert_eq!(
+        db.blocking_write(|tx| rules::apply_protection(tx, &[5, 6], ProtectMode::Exempt, 4.0))
+            .unwrap(),
+        vec![5, 6]
+    );
+    assert_eq!(rev(&db), before + 1);
+    let before = rev(&db);
+    assert_eq!(db.blocking_write(|tx| rules::delete(tx, &[7, 8])).unwrap(), 1);
+    assert_eq!(rev(&db), before + 1);
+    db.blocking_write(|tx| rules::upsert(tx, &three, 5.0)).unwrap();
+    let before = rev(&db);
+    assert_eq!(db.blocking_write(|tx| rules::delete(tx, &[5, 6, 7])).unwrap(), 3);
+    assert_eq!(rev(&db), before + 1, "delete of three present ASNs");
+}
+
+#[test]
+fn set_effect_skips_rows_already_at_the_effect() {
+    let (_d, db) = db();
+    db.blocking_write(|tx| rules::upsert(tx, &[asn_rule(5, Block::Captcha, None)], 1.0))
+        .unwrap();
+    let before = rev(&db);
+    let f = Filter {
+        source: Some(Source::Asn),
+        ..Filter::default()
+    };
+    assert_eq!(
+        db.blocking_write(|tx| set_effect(tx, &f, Effect::Captcha, 9.0))
+            .unwrap(),
+        0
+    );
+    assert_eq!(rev(&db), before);
+    assert_eq!(all(&db)[0].updated, 1.0);
+}
+
+#[test]
+fn unparsable_network_values_are_skipped_and_removable_by_id() {
+    let (dir, _) = common::load_fixture("prototype_tricky");
+    let db = Db::open(dir.path()).unwrap();
+    let junk = ["5", "None", "2.5", "False"];
+    let nets = db.blocking_read(exemptions::networks).unwrap();
+    assert!(
+        nets.iter().all(|(n, _)| !junk.contains(&n.to_string().as_str())),
+        "{nets:?}"
+    );
+    db.blocking_read(protection::list).unwrap();
+    db.blocking_read(protection::ips).unwrap();
+    let cidrs = Filter {
+        source: Some(Source::Cidr),
+        ..Filter::default()
+    };
+    let rows = db.blocking_read(|c| list(c, &cidrs, Order::Id)).unwrap();
+    let bad: Vec<_> = rows.iter().filter(|p| junk.contains(&p.value.as_str())).collect();
+    assert_eq!(bad.len(), 4, "raw rows stay visible");
+    let before = rev(&db);
+    let id = bad[0].id;
+    assert_eq!(
+        db.blocking_write(|tx| asnb_store::policies::delete_by_id(tx, id))
+            .unwrap(),
+        1
+    );
+    assert_eq!(rev(&db), before + 1);
+    assert_eq!(
+        db.blocking_write(|tx| asnb_store::policies::delete_by_id(tx, id))
+            .unwrap(),
+        0
+    );
+    assert_eq!(rev(&db), before + 1);
+    assert_eq!(
+        db.blocking_read(|c| list(c, &cidrs, Order::Id)).unwrap().len(),
+        rows.len() - 1
+    );
 }
