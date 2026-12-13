@@ -1,0 +1,11 @@
+{
+ "result": "ok",
+ "servers": [
+  {"public_name": "Alderamin", "country_name": "Sweden", "country_code": "se", "location": "Stockholm",
+   "ip_v4_in1": "185.76.9.1", "ip_v4_in2": "185.76.9.2", "ip_v6_in1": "2a03:1b20:6:f011::1", "ip_v6_in2": "",
+   "ip_v4_in3": null, "bw": 120},
+  {"public_name": "Castor", "country_name": "Germany", "country_code": "DE", "ip_v4_in1": "89.249.73.1", "ip_v6_in1": "2a03:1b20:3:f011::1"},
+  {"public_name": "Odd", "country_name": "Japan", "country_code": "JPN", "ip_v4_in1": "103.1.1.1"},
+  {"public_name": "None", "country_name": "Nowhere", "country_code": "NO", "bw": 1}
+ ]
+}

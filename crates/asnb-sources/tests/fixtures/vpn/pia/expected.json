@@ -1,0 +1,66 @@
+{
+ "entries": [
+  [
+   "US",
+   "US Chicago",
+   "143.244.41.1"
+  ],
+  [
+   "US",
+   "US Chicago",
+   "143.244.41.2"
+  ],
+  [
+   "US",
+   "US Chicago",
+   "2001:db8::1"
+  ],
+  [
+   "DE",
+   "DE Berlin",
+   "212.102.37.1"
+  ],
+  [
+   "GB\u2026",
+   "UK London",
+   "81.92.200.9"
+  ]
+ ],
+ "request": {
+  "params": null,
+  "timeout": 60,
+  "url": "https://serverlist.piaservers.net/vpninfo/servers/v6"
+ },
+ "rows": [
+  [
+   "US",
+   "US Chicago",
+   "143.244.41.1"
+  ],
+  [
+   "US",
+   "US Chicago",
+   ""
+  ],
+  [
+   "US",
+   "US Chicago",
+   "143.244.41.2"
+  ],
+  [
+   "US",
+   "US Chicago",
+   "2001:db8::1"
+  ],
+  [
+   "de",
+   "DE Berlin",
+   "212.102.37.1"
+  ],
+  [
+   "GBR",
+   "UK London",
+   "81.92.200.9"
+  ]
+ ]
+}

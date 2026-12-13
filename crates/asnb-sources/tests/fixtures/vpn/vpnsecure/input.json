@@ -1,0 +1,23 @@
+{
+ "servers": [
+  {
+   "country": "Denmark",
+   "city": "Copenhagen",
+   "ips": [
+    "194.1.1.1"
+   ]
+  },
+  {
+   "country": "Poland",
+   "ips": [
+    "37.2.2.2"
+   ]
+  },
+  {
+   "country": "N/A",
+   "ips": [
+    "3.3.3.3"
+   ]
+  }
+ ]
+}

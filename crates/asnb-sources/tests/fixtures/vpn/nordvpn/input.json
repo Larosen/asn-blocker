@@ -1,0 +1,10 @@
+[
+ {"station": "185.213.155.1", "locations": [{"country": {"code": "SE", "name": "Sweden"}}],
+  "ips": [{"ip": {"ip": "185.213.155.2"}}, {"ip": {"ip": "2a03:1b20:1:f410::2"}}]},
+ {"station": "37.120.200.5", "locations": [{"country": {"code": "de", "name": "Germany"}}],
+  "ips": [{"ip": {"ip": "37.120.200.6"}}]},
+ {"station": "", "locations": [{"country": {"code": "GBR", "name": "United Kingdom"}}],
+  "ips": [{"ip": {"ip": "81.92.200.4"}}]},
+ {"station": "5.5.5.5", "locations": [{"country": {"code": "NL", "name": "Netherlands"}}], "ips": []},
+ {"station": "9.9.9.9", "locations": [], "ips": [{"ip": null}]}
+]

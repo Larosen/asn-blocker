@@ -1,0 +1,41 @@
+{
+ "entries": [
+  [
+   "AT",
+   "Austria",
+   "37.1.1.1"
+  ],
+  [
+   "US",
+   "United States",
+   "66.1.1.1"
+  ],
+  [
+   "CL",
+   "Chile",
+   "200.1.1.1"
+  ]
+ ],
+ "request": {
+  "params": null,
+  "timeout": 60,
+  "url": "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/vpn%20unlimited.json"
+ },
+ "rows": [
+  [
+   "AT",
+   "Austria",
+   "37.1.1.1"
+  ],
+  [
+   "US",
+   "United States",
+   "66.1.1.1"
+  ],
+  [
+   "CL",
+   "Chile",
+   "200.1.1.1"
+  ]
+ ]
+}

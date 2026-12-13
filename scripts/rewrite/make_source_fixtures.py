@@ -14,6 +14,12 @@ tested against these files.
   ripe_info/        sources.ip_info        } http_get returns the sample body; exceptions are recorded as
   ripe_holder/      sources.ip_holder      } {"raises": <type>} (Python crashes where Rust returns an error or
   ripe_search/      sources.search_asn     } an empty result)
+  vpn/<id>/         one directory per VPN provider (20): Provider.fetch() with http_get patched ("rows": the raw
+                    (cc, country, value) triples) and Provider.entries(fresh=True) with the cache patched
+                    ("entries"). IPVanish: input.json lists the zip's file names, input.zip is built from them here
+                    (stored, fixed timestamps) and read by sources._zip_names
+  vpn/registry.json id, name, note, exit_asn, host_suffix (and the gluetun file) of the registry, in order
+  vpn/country_code/ sources._cc for 40 lists of names
 
 Usage: python scripts/rewrite/make_source_fixtures.py <output dir>
 Nothing is written outside the output directory; nothing under app/ or tests/ is touched. The clock is pinned and
@@ -21,12 +27,14 @@ there is no randomness: the output (json.dumps with sorted keys, ASCII only) is 
 Python version.
 """
 import contextlib
+import io
 import json
 import os
 import shutil
 import sys
 import tempfile
 import time
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -204,6 +212,87 @@ def search(c):
     return {"ok": [{"asn": r["asn"], "name": r["name"]} for r in res["ok"]]}
 
 
+# --- VPN providers ----------------------------------------------------------------------------------------------
+
+VPN_IDS = ["nordvpn", "mullvad", "surfshark", "ivpn", "pia", "airvpn", "protonvpn", "windscribe", "ipvanish",
+           "privado", "ovpn", "purevpn", "expressvpn", "cyberghost", "torguard", "privatevpn", "vyprvpn",
+           "fastestvpn", "vpnunlimited", "vpnsecure"]
+assert VPN_IDS == list(sources.PROVIDERS)  # D-3.6: the registry order
+
+
+def vpn_text(v):
+    """Raw fetch() cell as the Rust parser returns it: a falsy value (None, "") is the empty string."""
+    return str(v) if v else ""
+
+
+def vpn_zip(names):
+    """A zip with these (empty, stored) members: the same bytes on every run and every Python version."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+        for n in names:
+            zi = zipfile.ZipInfo(n, date_time=(2025, 1, 1, 0, 0, 0))
+            zi.create_system = 3
+            zi.external_attr = 0o644 << 16
+            z.writestr(zi, b"")
+    return buf.getvalue()
+
+
+def vpn_case(pid):
+    def case(d):
+        prov = sources.PROVIDERS[pid]
+        extra, body, zip_bytes = {}, None, b""
+        if pid == "ipvanish":
+            names = json.loads(read_text(d / "input.json"))["names"]
+            zip_bytes = vpn_zip(names)
+            (d / "input.zip").write_bytes(zip_bytes)
+            extra = {"names": names}
+        else:
+            raw = read_text(d / ("input.txt" if pid == "pia" else "input.json"))
+            body = raw if pid == "pia" else json.loads(raw)  # PIA: text, JSON on the first line
+
+        requests = []
+
+        def fake_http_get(url, params=None, timeout=60, as_text=False, max_bytes=sources.MAX_BYTES):
+            assert isinstance(body, str) == as_text
+            requests.append({"url": url, "params": params, "timeout": timeout})
+            return body
+
+        def fake_fetch(url, params, timeout, max_bytes=sources.MAX_BYTES, sink=None):
+            requests.append({"url": url, "params": params, "timeout": timeout})
+            return bytearray(zip_bytes)
+
+        with contextlib.ExitStack() as stack:
+            for target, fake in (("http_get", fake_http_get), ("_fetch", fake_fetch)):
+                stack.enter_context(mock.patch.object(sources, target, fake))
+            for target in ("cache_get", "cache_put"):
+                stack.enter_context(mock.patch.object(sources.db, target, lambda *a, **k: None))
+            rows = prov.fetch()
+            entries = prov.entries(fresh=True)
+        assert len(requests) == 2 and requests[0] == requests[1]  # one request per call, the same one
+        if pid == "ipvanish":
+            assert prov.source == "configs.ipvanish.com"  # the zip was used, not the gluetun fallback
+        rows = [[vpn_text(r[0]), str(r[1]), vpn_text(r[2])] for r in rows]
+        (d / "expected.json").write_text(dump_json({"entries": entries, "request": requests[0], "rows": rows, **extra}))
+        return f"{len(rows)} rows, {len(entries)} entries"
+    return case
+
+
+def registry_case(d):
+    out = [{"id": p.id, "name": p.name, "note": p.note, "exit_asn": p.exit_asn, "host_suffix": p.host_suffix,
+            "file": getattr(p, "file", None)} for p in sources.PROVIDERS.values()]
+    (d / "registry.json").write_text(dump_json(out))
+    return f"{len(out)} providers"
+
+
+def country_code_case(d):
+    cases = json.loads(read_text(d / "input.json"))
+    assert len(cases) == 40
+    out = [{"names": names, "cc": sources._cc(*names)} for names in cases]
+    assert any(len(n) >= 80 for names in cases for n in names)
+    (d / "expected.json").write_text(dump_json(out))
+    return f"{len(out)} cases, {sum(c['cc'] != '' for c in out)} with a code"
+
+
 CASES = {
     "table": table_case,
     "names": names_case,
@@ -213,6 +302,9 @@ CASES = {
     "ripe_info": lambda d: ripe_cases(d, lambda c: ripe(sources.ip_info, c["body"], c["ip"])),
     "ripe_holder": lambda d: ripe_cases(d, lambda c: ripe(sources.ip_holder, c["body"], c["ip"])),
     "ripe_search": lambda d: ripe_cases(d, search),
+    **{f"vpn/{pid}": vpn_case(pid) for pid in VPN_IDS},
+    "vpn": registry_case,  # vpn/registry.json
+    "vpn/country_code": country_code_case,
 }
 
 

@@ -1,0 +1,28 @@
+{
+ "servers": [
+  {
+   "country": "Canada",
+   "city": "Toronto",
+   "ips": [
+    "67.1.1.1"
+   ]
+  },
+  {
+   "country": "",
+   "region": "Netherlands",
+   "ips": [
+    "31.1.1.1"
+   ]
+  },
+  {
+   "country": "",
+   "ips": [
+    "8.8.4.4"
+   ]
+  },
+  {
+   "country": "Japan",
+   "ips": null
+  }
+ ]
+}

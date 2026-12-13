@@ -17,6 +17,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["time", "fs", "io-util"] }
 webpki-root-certs.workspace = true
+zip.workspace = true
 
 [dev-dependencies]
 flate2.workspace = true

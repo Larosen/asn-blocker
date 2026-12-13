@@ -1,0 +1,36 @@
+{
+ "entries": [
+  [
+   "CH",
+   "Switzerland",
+   "179.43.1.1"
+  ],
+  [
+   "GB",
+   "United Kingdom",
+   "81.1.1.1"
+  ]
+ ],
+ "request": {
+  "params": null,
+  "timeout": 60,
+  "url": "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/privatevpn.json"
+ },
+ "rows": [
+  [
+   "CH",
+   "Switzerland",
+   "179.43.1.1"
+  ],
+  [
+   "GB",
+   "United Kingdom",
+   "81.1.1.1"
+  ],
+  [
+   "",
+   "Atlantis",
+   "9.1.1.1"
+  ]
+ ]
+}

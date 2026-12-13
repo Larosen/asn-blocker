@@ -1,0 +1,61 @@
+{
+ "entries": [
+  [
+   "NL",
+   "Netherlands",
+   "46.17.1.1"
+  ],
+  [
+   "US",
+   "United States",
+   "198.44.1.1"
+  ],
+  [
+   "KR",
+   "Korea",
+   "103.2.1.1"
+  ],
+  [
+   "HK",
+   "Hong Kong",
+   "2001:db8:1::5"
+  ]
+ ],
+ "request": {
+  "params": null,
+  "timeout": 60,
+  "url": "https://privadovpn.com/apps/servers_export.json"
+ },
+ "rows": [
+  [
+   "NL",
+   "Netherlands",
+   "46.17.1.1"
+  ],
+  [
+   "US",
+   "United States",
+   "198.44.1.1"
+  ],
+  [
+   "KR",
+   "Korea",
+   "103.2.1.1"
+  ],
+  [
+   "HK",
+   "Hong Kong",
+   "2001:db8:1::5"
+  ],
+  [
+   "",
+   "",
+   "9.9.9.9"
+  ],
+  [
+   "SE",
+   "Sweden",
+   ""
+  ]
+ ]
+}

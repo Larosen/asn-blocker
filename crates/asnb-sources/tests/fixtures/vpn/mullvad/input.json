@@ -1,0 +1,8 @@
+[
+ {"hostname": "se-sto-wg-001", "country_code": "se", "country_name": "Sweden", "city_code": "sto",
+  "ipv4_addr_in": "185.195.233.76", "ipv6_addr_in": "2a03:1b20:5:f011::a01f"},
+ {"hostname": "us-nyc-wg-301", "country_code": "us", "country_name": "USA", "ipv4_addr_in": "193.32.127.66", "ipv6_addr_in": ""},
+ {"hostname": "de-fra-ovpn-001", "country_code": "DE", "country_name": "Germany", "ipv4_addr_in": "193.32.249.69", "ipv6_addr_in": null},
+ {"hostname": "xx-odd-wg-001", "country_code": "USA", "country_name": "Odd", "ipv4_addr_in": "1.2.3.4"},
+ {"hostname": "no-ip", "country_code": "NO", "country_name": "Norway", "ipv4_addr_in": ""}
+]

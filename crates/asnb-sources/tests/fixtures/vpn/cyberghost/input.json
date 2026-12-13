@@ -1,0 +1,25 @@
+{
+ "servers": [
+  {
+   "country": "Sweden",
+   "city": "Stockholm",
+   "ips": [
+    "188.1.1.1",
+    "188.1.1.2"
+   ]
+  },
+  {
+   "country": "Korea (South)",
+   "ips": [
+    "1.201.1.1"
+   ]
+  },
+  {
+   "country": "Moon",
+   "city": "Hong Kong",
+   "ips": [
+    "7.7.7.7"
+   ]
+  }
+ ]
+}

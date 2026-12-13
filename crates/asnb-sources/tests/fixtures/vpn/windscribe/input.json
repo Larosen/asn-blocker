@@ -1,0 +1,12 @@
+{
+ "info": {"revision": 1},
+ "data": [
+  {"id": 1, "name": "Canada East", "country_code": "CA",
+   "groups": [{"city": "Toronto", "nodes": [{"ip": "104.254.90.1", "ip2": "104.254.90.2", "ip3": "104.254.90.3", "hostname": "x"},
+                                            {"ip": "104.254.90.4", "ip2": "", "ip3": "2607:f4c0::3"}]}]},
+  {"id": 2, "name": "Germany", "country_code": "de", "groups": [{"nodes": [{"ip": "185.9.1.1", "ip2": "185.9.1.2"}]}]},
+  {"id": 3, "name": "Zed", "country_code": "ZZ", "groups": [{"nodes": [{"ip": "10.9.9.9"}]}]},
+  {"id": 4, "name": "Odd", "country_code": "USA", "groups": [{"nodes": [{"ip": "1.2.3.4"}]}]},
+  {"id": 5, "name": "Empty", "country_code": "SE", "groups": null}
+ ]
+}

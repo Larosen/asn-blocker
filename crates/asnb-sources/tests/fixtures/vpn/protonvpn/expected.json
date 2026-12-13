@@ -1,0 +1,61 @@
+{
+ "entries": [
+  [
+   "CH",
+   "Switzerland",
+   "185.159.157.1"
+  ],
+  [
+   "SE",
+   "",
+   "185.76.9.50"
+  ],
+  [
+   "SE",
+   "",
+   "2a02:6ea0::1"
+  ],
+  [
+   "US\u2026",
+   "",
+   "103.1.2.3"
+  ]
+ ],
+ "request": {
+  "params": null,
+  "timeout": 60,
+  "url": "https://raw.githubusercontent.com/tn3w/ProtonVPN-IPs/master/protonvpn_logicals.json"
+ },
+ "rows": [
+  [
+   "CH",
+   "Switzerland",
+   "185.159.157.1"
+  ],
+  [
+   "SE",
+   "",
+   "185.76.9.50"
+  ],
+  [
+   "SE",
+   "",
+   "2a02:6ea0::1"
+  ],
+  [
+   "USA",
+   "",
+   "103.1.2.3"
+  ],
+  [
+   "NL",
+   "Netherlands",
+   ""
+  ],
+  [
+   "NL",
+   "Netherlands",
+   ""
+  ]
+ ]
+}

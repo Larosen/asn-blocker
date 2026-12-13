@@ -1,0 +1,10 @@
+{
+ "servers": [
+  {"hostname": "ams-001.vpn.privado.io", "country": "Netherlands", "city": "Amsterdam", "ip": "46.17.1.1"},
+  {"hostname": "nyc-001", "country": "USA", "city": "New York", "ip": "198.44.1.1"},
+  {"hostname": "sel-001", "country": "Korea (South)", "ip": "103.2.1.1"},
+  {"hostname": "hk-001", "country": "Hong Kong", "ip": "2001:db8:1::5"},
+  {"hostname": "xx-001", "country": "Atlantis", "ip": "9.9.9.9"},
+  {"hostname": "nowhere", "country": "Sweden", "ip": ""}
+ ]
+}

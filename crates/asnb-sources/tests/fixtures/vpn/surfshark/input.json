@@ -1,0 +1,7 @@
+[
+ {"countryCode": "DE", "country": "Germany", "connectionName": "de-fra.prod.surfshark.com", "location": "Frankfurt"},
+ {"countryCode": "us", "country": "United States", "connectionName": "us-nyc.prod.surfshark.com"},
+ {"countryCode": "FR", "country": "France", "connectionName": ""},
+ {"countryCode": "NLD", "country": "Netherlands", "connectionName": "nl-ams.prod.surfshark.com"},
+ {"countryCode": "SE", "country": "Sweden"}
+]

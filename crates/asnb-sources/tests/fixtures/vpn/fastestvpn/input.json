@@ -1,0 +1,25 @@
+{
+ "servers": [
+  {
+   "country": "Italy",
+   "city": "Milan",
+   "ips": [
+    "95.1.1.1"
+   ]
+  },
+  {
+   "country": "Hong",
+   "city": "Kong",
+   "ips": [
+    "96.1.1.1"
+   ]
+  },
+  {
+   "country": "Spain",
+   "ips": [
+    "95.2.2.2",
+    "2001:db8::2"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,56 @@
+{
+ "entries": [
+  [
+   "SE",
+   "Sweden",
+   "185.125.168.1"
+  ],
+  [
+   "SE",
+   "Sweden",
+   "2a03:1b20:1::1"
+  ],
+  [
+   "NO",
+   "Norway",
+   "5.253.1.1"
+  ],
+  [
+   "NL\u2026",
+   "Netherlands",
+   "5.254.1.1"
+  ]
+ ],
+ "request": {
+  "params": null,
+  "timeout": 60,
+  "url": "https://www.ovpn.com/v2/api/client/entry"
+ },
+ "rows": [
+  [
+   "SE",
+   "Sweden",
+   "185.125.168.1"
+  ],
+  [
+   "SE",
+   "Sweden",
+   "2a03:1b20:1::1"
+  ],
+  [
+   "NO",
+   "Norway",
+   "5.253.1.1"
+  ],
+  [
+   "NO",
+   "Norway",
+   ""
+  ],
+  [
+   "NLD",
+   "Netherlands",
+   "5.254.1.1"
+  ]
+ ]
+}
