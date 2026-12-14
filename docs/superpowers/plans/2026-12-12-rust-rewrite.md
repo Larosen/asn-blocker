@@ -30,8 +30,8 @@ commit.
 | 1 Foundation (done) | `2026-12-12-rust-rewrite-phase1-foundation.md` | Workspace + CI job, `asnb-net` (prefix math, `is_global`, map coverage), `asnb-store` (open, migrations 1–6, settings), migration fixtures generated from the Python code |
 | 2 Data access (done) | `…-phase2-data.md` | `asnb-store` repositories for every table; `asnb-sources` (HTTP policy, bgp.tools, RIPEstat, Spamhaus, 20 VPN providers) with fakes; `asnb-crowdsec` (LAPI client + in-memory fake, LAPI integration test in CI) |
 | 3 Engine | `…-phase3-engine.md` | `asnb-engine`: policy evaluation + explain (one code path), runs, sanity checks, scheduler tasks, attackers, self-protection, notifications, events; golden tests generated from the Python engine; the §9 fixes |
-| 4 Web core | `…-phase4-web.md` | `asnb-web`: guard middleware, CSRF, sessions, local + proxy + OIDC sign-in, setup flow, SSE, static assets, layout shell; `demo` subcommand; CLI subcommands; Dex integration test in CI |
-| 5 UI | `…-phase5-ui.md` | Overview + Networks first → **owner review gate** → all other pages; Playwright suite (a11y, feedback, flows, layout, live, runs) against the demo mode |
+| 4 Web core (done) | `…-phase4-web.md` | `asnb-web`: guard middleware, CSRF, sessions, local + proxy + OIDC sign-in, setup flow, SSE, static assets, layout shell; `demo` subcommand; CLI subcommands; Dex integration test in CI |
+| 5 UI (prototype in progress) | `…-phase5-ui.md` | Overview + Networks first → **owner review gate** → all other pages; Playwright suite (a11y, feedback, flows, layout, live, runs) against the demo mode |
 | 6 Ship | `…-phase6-ship.md` | Dockerfile (static binary, distroless, UID 10001, HEALTHCHECK), CI image build + Trivy + in-container migration test, README and docs rewritten, screenshots, CHANGELOG 1.0.0, Python code removed, draft PR |
 | 7 Review | `…-phase7-review.md` | Full bug hunt and security review of the whole branch, findings fixed and documented in `docs/plans/` |
 
@@ -98,7 +98,7 @@ test in the phase that owns the code:
 Findings from finished phases that belong to a later one. Each phase plan takes over its lines.
 
 From phase 1:
-- **Phase 4:**
+- **Phase 4 (done):**
   - On SIGTERM, shut down gracefully and call `Db::close`, so no `-wal` is left (spec §7.4).
   - Read the auth settings (`auth_mode` and the OIDC keys) with `settings::get_strict`.
   - Log the notes of `MigrationReport` on first start and store them as one audit row. This includes how many audit
@@ -120,7 +120,7 @@ From phase 1:
   - `notify_url` values without a scheme (0.2–0.5) are not masked by step 6; check them again.
 
 From phase 2:
-- **Phase 3** (taken over by the phase 3 plan):
+- **Phase 3** (done in phase 3):
   - Split routing-table lines the way Python's `splitlines()` does.
   - Decide what happens to own decisions of an unknown type.
   - `FakeLapi::alerts` must honour `since`, `until` and `limit`.
@@ -146,3 +146,42 @@ From phase 2:
     - legacy ASN rows such as `" 65001\n"` can only be deleted by id;
     - a negative `user_version` reaches WAL setup before the migrator refuses it.
 
+From phase 3 (the phase 4 items are done: audited refreshes, `Load::Vpn` removed, one `config_rev` bump in
+`protect_ip`, `test-support` feature, `load_lapi`, named time zones):
+- **Phase 5:**
+  - Rule forms and import show the "ip rules cannot ban or captcha" case as an error, not a silent drop.
+- **Phase 6:**
+  - Reject `ip`-kind ban/captcha policies at the write boundary (API and import); the engine ignores them.
+- **Phase 7:** minors left open in phase 3:
+  - `evaluate_with` is one 440-line function; the Block-to-Effect mapping is written three ways.
+  - A missing VPN input reuses `EvalError::NoPrefixes`.
+  - Diff delete ids come out sorted by value, not in insertion order.
+  - Session sources: overview lookups are sequential; the apply-from-plan SSH check runs only at accept.
+  - Scheduler: a failing names retry hammers the source; a panicking tick resets the prune/attackers cadence.
+  - Attackers: a false counter reset (bounded to 60 s) when the stored-id alert leaves the window.
+  - Tests never run locally: include_ipv6 preview check, SSH status line, panic-notify (`runs.rs`), the announcing
+    drop guard, and the fresh==0, cap, timeout and tick-panic paths.
+  - Blocking file IO inside async `gather`.
+
+From phase 4 (CI for f62b259 is green; tests were not run locally):
+- **Phase 5:**
+  - The layout has no sign-out button, no Check IP behaviour (the header field is a plain GET form) and no theme
+    switch; pages still use the stopgap `page()` in `shell.rs`.
+  - `/__demo/state` counts are per store area, not raw tables; the Playwright suite asserts on those.
+  - UI jobs build the binary with `--features demo`; the release image has no `demo`.
+  - htmx config comes from `csrf.js` at load, not a meta tag.
+  - Error pages: framework 404/405 render `error.html`; htmx requests get plain text.
+- **Phase 6:**
+  - Run `cargo deny check` for the new dependencies (dns-lookup, jsonwebtoken, rcgen, scrypt, jiff, url, idiomorph
+    licence file: is the 0BSD text the upstream one?).
+  - CHANGELOG: OIDC uses `jsonwebtoken` with ES256/RS256 and its own discovery (not `openidconnect`); import errors
+    are 400 (Python 422); the scheduler writes no `names.refresh`/`attackers.refresh` audit rows; `trust-proxy`
+    audits only when it adds an entry; `migrate` without `--dry-run` is a usage error; the access log omits the
+    query string.
+- **Phase 7:**
+  - OIDC pending-switch and setup windows live in memory (lost on restart; anyone allowed who reaches
+    `/auth/oidc/start?switch=1` in the window completes the switch).
+  - The login audit row is a separate transaction from session creation; the `id_token_hint` is lost on restart.
+  - Paused-time OIDC slow-provider test uses real sockets and may be flaky.
+  - Not verified locally: Dex's bcrypt hash, claims, form flow and end-session endpoint; the first demo apply run
+    ending `ok`; shutdown within 5 s with an open stream.
