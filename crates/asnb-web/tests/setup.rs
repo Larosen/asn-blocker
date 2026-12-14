@@ -221,6 +221,7 @@ async fn setup_flow() {
     let base = [
         ("token", t.token.as_str()),
         ("mode", "oidc"),
+        ("public_url", "https://asnb.example"),
         ("oidc_issuer", "https://idp.example"),
         ("oidc_client_id", "asnb"),
         ("oidc_client_secret", "s3cret"),

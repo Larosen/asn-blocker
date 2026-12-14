@@ -1,0 +1,24 @@
+<h1>Sign-in settings</h1>
+<form method="post" action="/settings/access">
+<input type="hidden" name="_csrf" value="{{ csrf }}">
+<p><label>Public URL<br><input name="public_url" value="{{ public_url }}" placeholder="https://asnb.example.org"></label></p>
+<p><label><input type="radio" name="mode" value="proxy"{% if is_proxy %} checked{% endif %}> Reverse proxy</label></p>
+<p><label>User header<br><input name="user_header" value="{{ user_header }}"></label></p>
+<p><label>Trusted proxies (one per line)<br><textarea name="trusted_proxies" rows="2">{{ trusted_proxies }}</textarea></label></p>
+<p><label><input type="radio" name="mode" value="local"{% if is_local %} checked{% endif %}> Local user</label></p>
+<p><label>User name<br><input name="username" value="{{ username }}"></label></p>
+<p><label>Password (empty keeps the stored one)<br><input type="password" name="password" autocomplete="new-password"></label></p>
+<p><label><input type="radio" name="mode" value="oidc"{% if is_oidc %} checked{% endif %}> OpenID Connect</label></p>
+<p><label>Issuer URL<br><input name="oidc_issuer" value="{{ issuer }}"></label></p>
+<p><label>Client ID<br><input name="oidc_client_id" value="{{ client_id }}"></label></p>
+<p><label>Client secret{% if has_secret %} (stored, empty keeps it){% endif %}<br><input type="password" name="oidc_client_secret" autocomplete="off"></label></p>
+<p><label>Scopes<br><input name="oidc_scopes" value="{{ scopes }}"></label></p>
+<p><label>User name claim<br><input name="oidc_username_claim" value="{{ username_claim }}"></label></p>
+<p><label>Groups claim<br><input name="oidc_groups_claim" value="{{ groups_claim }}"></label></p>
+<p><label>Allowed users (one per line)<br><textarea name="oidc_allowed_users" rows="2">{{ allowed_users }}</textarea></label></p>
+<p><label>Allowed groups (one per line)<br><textarea name="oidc_allowed_groups" rows="2">{{ allowed_groups }}</textarea></label></p>
+<p><label><input type="checkbox" name="oidc_allow_any" value="on"{% if allow_any %} checked{% endif %}> Any account at this provider may sign in</label></p>
+<p><label><input type="checkbox" name="oidc_local_fallback" value="on"{% if fallback %} checked{% endif %}> Keep local sign-in as a fallback</label></p>
+<p><button type="submit">Save</button></p>
+</form>
+<p class="muted">A switch to OpenID Connect takes effect after you sign in with it once.</p>

@@ -38,6 +38,7 @@ pub struct AuthRuntime {
     pub throttle: Throttle,
     pub slots: HashSlots,
     oidc_setup_at: Mutex<Option<f64>>,
+    oidc_switch_at: Mutex<Option<f64>>,
 }
 
 /// How long a started OIDC setup may take to finish.
@@ -55,6 +56,23 @@ impl AuthRuntime {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .is_some_and(|at| now - at < OIDC_SETUP_WINDOW)
+    }
+
+    /// Notes that a switch to OIDC was started at `now` (it takes effect after a sign-in).
+    pub fn start_oidc_switch(&self, now: f64) {
+        *self.oidc_switch_at.lock().unwrap_or_else(PoisonError::into_inner) = Some(now);
+    }
+
+    /// True while a switch to OIDC started within the last 30 minutes is unfinished.
+    pub fn oidc_switch_open(&self, now: f64) -> bool {
+        self.oidc_switch_at
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_some_and(|at| now - at < OIDC_SETUP_WINDOW)
+    }
+
+    pub fn clear_oidc_switch(&self) {
+        *self.oidc_switch_at.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 
     pub fn clear_oidc_setup(&self) {

@@ -176,6 +176,7 @@ async fn logout(State(state): State<AppState>, parts: Parts, Form(f): Form<CsrfO
             ))
         })
         .await?;
+    let mut leave = None;
     if let Some(user) = user {
         let ident = Identity {
             user: user.clone(),
@@ -183,6 +184,9 @@ async fn logout(State(state): State<AppState>, parts: Parts, Form(f): Form<CsrfO
             session_hash: Some(hash.clone()),
         };
         auth::check_unsafe(&state, &parts, Subject::Identity(&ident), Some(&f.csrf)).await?;
+        if ident.mode == AuthMode::Oidc {
+            leave = crate::oidc::end_session_url(&state, &hash).await.unwrap_or(None);
+        }
         state
             .db()
             .write(move |tx| {
@@ -191,7 +195,8 @@ async fn logout(State(state): State<AppState>, parts: Parts, Form(f): Form<CsrfO
             })
             .await?;
     }
-    Ok(([(header::SET_COOKIE, clear)], Redirect::to("/login")).into_response())
+    let to = leave.as_deref().unwrap_or("/login");
+    Ok(([(header::SET_COOKIE, clear)], Redirect::to(to)).into_response())
 }
 
 #[derive(Deserialize)]

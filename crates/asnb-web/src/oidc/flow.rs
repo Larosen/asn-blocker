@@ -26,6 +26,8 @@ use super::http::{Request, send};
 use super::provider::{Provider, discover};
 use crate::auth::{COOKIE, cookie_value, sign_in, token_hash};
 use crate::net;
+use crate::routes::access::finish_oidc_switch;
+use crate::routes::setup::finish_oidc_setup;
 use crate::util::{hex, random_token, unhex};
 use crate::{AppState, WebError};
 
@@ -170,6 +172,9 @@ struct Pending {
     e: f64,
     #[serde(default)]
     u: bool,
+    /// A switch from another mode to OIDC (sign-in settings).
+    #[serde(default)]
+    w: bool,
 }
 
 fn seal(secret: &str, p: &Pending) -> Result<String, WebError> {
@@ -196,10 +201,13 @@ async fn provider(state: &AppState, issuer: &str) -> Result<Arc<Provider>, OidcE
 
 async fn start(State(state): State<AppState>, parts: Parts) -> Result<Response, WebError> {
     let cfg = load(&state).await?;
-    let setup = query(&parts).get("setup").is_some_and(|v| v == "1")
-        && cfg.mode.is_none()
-        && state.auth().oidc_setup_open(state.engine().env().now());
-    if (cfg.mode != Some(AuthMode::Oidc) && !setup)
+    let now = state.engine().env().now();
+    let q = query(&parts);
+    let setup = q.get("setup").is_some_and(|v| v == "1") && cfg.mode.is_none() && state.auth().oidc_setup_open(now);
+    let switch = q.get("switch").is_some_and(|v| v == "1")
+        && cfg.mode.is_some_and(|m| m != AuthMode::Oidc)
+        && state.auth().oidc_switch_open(now);
+    if (cfg.mode != Some(AuthMode::Oidc) && !setup && !switch)
         || cfg.issuer.is_empty()
         || cfg.client_id.is_empty()
         || cfg.public_url.is_empty()
@@ -219,6 +227,7 @@ async fn start(State(state): State<AppState>, parts: Parts) -> Result<Response, 
         v: random_token(32)?,
         e: state.engine().env().now() + STATE_TTL,
         u: setup,
+        w: switch,
     };
     let challenge = B64.encode(Sha256::digest(pending.v.as_bytes()));
     let Ok(mut url) = url::Url::parse(&p.authorization_endpoint) else {
@@ -394,7 +403,8 @@ async fn complete(
         let text = q.get("error_description").unwrap_or(e);
         return Ok(Err(OidcError::Provider(clean(text, 200))));
     }
-    if (cfg.mode != Some(AuthMode::Oidc) && !(pending.u && cfg.mode.is_none()))
+    let switch = pending.w && cfg.mode.is_some() && state.auth().oidc_switch_open(now);
+    if (cfg.mode != Some(AuthMode::Oidc) && !(pending.u && cfg.mode.is_none()) && !switch)
         || cfg.issuer.is_empty()
         || cfg.client_id.is_empty()
     {
@@ -424,6 +434,8 @@ async fn complete(
     }
     if pending.u {
         finish_oidc_setup(state, &user).await?;
+    } else if switch && cfg.mode != Some(AuthMode::Oidc) {
+        finish_oidc_switch(state, &user).await?;
     }
     let https = cfg.https() || net::is_https(&parts.headers);
     let old = cookie_value(&parts.headers, COOKIE);
@@ -448,30 +460,6 @@ async fn complete(
     r.headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(Ok(r))
-}
-
-/// Switches to OIDC sign-in at the end of setup. Local shim until the setup module provides
-/// `finish_oidc_setup`.
-async fn finish_oidc_setup(state: &AppState, user: &str) -> Result<(), WebError> {
-    let (user, now) = (user.to_owned(), state.engine().env().now());
-    let done = state
-        .db()
-        .write(move |tx| {
-            if settings::get_strict(tx, &keys::AUTH_MODE)?.is_some() {
-                return Ok(false);
-            }
-            settings::put(tx, &keys::AUTH_MODE, &Some(AuthMode::Oidc))?;
-            let detail = json!({"mode": "oidc", "user": user});
-            audit::record(tx, now, &user, "setup.auth", Some(&detail))?;
-            Ok(true)
-        })
-        .await?;
-    if done {
-        state.auth().clear_oidc_setup();
-        Ok(())
-    } else {
-        Err(WebError::status(StatusCode::CONFLICT, "Setup is already done"))
-    }
 }
 
 /// Where to send the browser after our session ended: the provider's `end_session_endpoint` with the

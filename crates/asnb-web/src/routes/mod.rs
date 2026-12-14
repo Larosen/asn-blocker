@@ -7,6 +7,7 @@ use axum::http::request::Parts;
 use crate::auth::peer_addr;
 use crate::{AppState, WebError, net};
 
+pub mod access;
 pub mod events;
 pub mod login;
 pub mod ranges;
@@ -17,6 +18,7 @@ pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .merge(login::routes())
         .merge(setup::routes())
+        .merge(access::routes())
         .merge(events::routes())
         .merge(ranges::routes())
         .merge(transfer::routes())

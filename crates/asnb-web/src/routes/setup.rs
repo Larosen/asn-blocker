@@ -65,12 +65,12 @@ const RESERVED: [&str; 33] = [
     "x-forwarded-server",
 ];
 
-fn reserved(name: &str) -> bool {
+pub(super) fn reserved(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     RESERVED.contains(&n.as_str()) || n.starts_with("sec-") || n.starts_with("if-")
 }
 
-fn unprocessable(message: impl Into<String>) -> WebError {
+pub(super) fn unprocessable(message: impl Into<String>) -> WebError {
     WebError::status(StatusCode::UNPROCESSABLE_ENTITY, message)
 }
 
@@ -102,6 +102,7 @@ struct SetupForm {
     trusted_proxies: String,
     username: String,
     password: String,
+    public_url: String,
     oidc_issuer: String,
     oidc_client_id: String,
     oidc_client_secret: String,
@@ -113,7 +114,7 @@ struct SetupForm {
     oidc_local_fallback: String,
 }
 
-fn lines(text: &str) -> Vec<String> {
+pub(super) fn lines(text: &str) -> Vec<String> {
     text.split(['\n', ','])
         .map(|s| clean(s.trim(), 200))
         .filter(|s| !s.is_empty())
@@ -142,11 +143,11 @@ async fn setup_page(State(state): State<AppState>, parts: Parts) -> Result<Respo
     Ok(([(header::SET_COOKIE, cookie)], Html(html)).into_response())
 }
 
-fn valid_header_name(name: &str) -> bool {
+pub(super) fn valid_header_name(name: &str) -> bool {
     (1..=64).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
-fn valid_username(name: &str) -> bool {
+pub(super) fn valid_username(name: &str) -> bool {
     (1..=64).contains(&name.chars().count())
         && name
             .chars()
@@ -160,7 +161,7 @@ fn too_many() -> WebError {
     )
 }
 
-fn check_password(pw: &str) -> Result<(), WebError> {
+pub(super) fn check_password(pw: &str) -> Result<(), WebError> {
     let n = pw.chars().count();
     if n < MIN_PASSWORD {
         return Err(unprocessable("Password: at least 12 characters"));
@@ -172,7 +173,7 @@ fn check_password(pw: &str) -> Result<(), WebError> {
 }
 
 /// Hashes `pw` inside a hashing slot.
-async fn hash_in_slot(state: &AppState, pw: String) -> Result<String, WebError> {
+pub(super) async fn hash_in_slot(state: &AppState, pw: String) -> Result<String, WebError> {
     let slot = state.auth().slots.try_take().ok_or_else(too_many)?;
     tokio::task::spawn_blocking(move || {
         let out = hash_password(&pw);
@@ -216,7 +217,7 @@ async fn setup_post(
     }
 }
 
-fn already_set() -> WebError {
+pub(super) fn already_set() -> WebError {
     WebError::status(StatusCode::CONFLICT, "Already set up")
 }
 
@@ -320,9 +321,28 @@ async fn setup_local(state: &AppState, parts: &Parts, f: SetupForm) -> Result<Re
     Ok(([(header::SET_COOKIE, cookie)], Redirect::to("/settings")).into_response())
 }
 
+/// A public URL as stored: an http(s) address without a trailing slash, or `None` when blank.
+pub(super) fn clean_public_url(text: &str) -> Result<Option<String>, WebError> {
+    let url = text.trim().trim_end_matches('/');
+    if url.is_empty() {
+        return Ok(None);
+    }
+    let ok = url
+        .split_once("://")
+        .is_some_and(|(scheme, rest)| matches!(scheme, "http" | "https") && !rest.is_empty() && !rest.contains(' '));
+    if !ok || url.chars().count() > 200 {
+        return Err(unprocessable(
+            "Public URL: an http(s) address such as https://asnb.example.org",
+        ));
+    }
+    Ok(Some(url.to_owned()))
+}
+
 /// Stores the OIDC settings and sends the browser through the sign-in. The mode stays unset until
 /// [`finish_oidc_setup`] runs after the first successful sign-in.
 async fn setup_oidc(state: &AppState, f: SetupForm) -> Result<Response, WebError> {
+    let public_url = clean_public_url(&f.public_url)?
+        .ok_or_else(|| unprocessable("Public URL is required for OpenID Connect (the redirect address)"))?;
     let issuer = f.oidc_issuer.trim().to_owned();
     let has_host = issuer
         .split_once("://")
@@ -375,6 +395,7 @@ async fn setup_oidc(state: &AppState, f: SetupForm) -> Result<Response, WebError
             if settings::get_strict(tx, &keys::AUTH_MODE)?.is_some() {
                 return Ok(false);
             }
+            settings::put(tx, &keys::PUBLIC_URL, &Some(public_url))?;
             settings::put(tx, &keys::OIDC_ISSUER, &Some(issuer))?;
             settings::put(tx, &keys::OIDC_CLIENT_ID, &client_id)?;
             settings::put(tx, &keys::OIDC_CLIENT_SECRET, &secret)?;
