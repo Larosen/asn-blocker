@@ -119,7 +119,7 @@ async fn guard_rejections_and_headers() {
         .unwrap();
     assert_eq!(r.status(), StatusCode::NOT_FOUND);
 
-    // Without setup, a page redirects to /setup; after setup it renders in the layout.
+    // Without setup, a page redirects to /setup.
     let r = app
         .clone()
         .oneshot(req(Method::GET, "/rules/networks", &[]))
@@ -135,10 +135,8 @@ async fn guard_rejections_and_headers() {
         .oneshot(req(Method::GET, "/rules/networks", &[]))
         .await
         .unwrap();
-    assert_eq!(r.status(), StatusCode::OK);
+    // After setup a page needs a session: an anonymous request goes to the login page.
+    assert_eq!(r.status(), StatusCode::SEE_OTHER);
+    assert_eq!(r.headers()[header::LOCATION], "/login");
     assert_headers(&r);
-    assert_eq!(r.headers()[header::CACHE_CONTROL], "no-store");
-    let html = body(r).await;
-    assert!(html.contains("This page arrives in the next step"));
-    assert!(html.contains("name=\"csrf-token\""));
 }
