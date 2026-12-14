@@ -90,3 +90,66 @@ async fn shutdown_ends_streams_and_closes_db() {
         .unwrap();
     assert!(!d.join("asn-blocker.db-wal").exists(), "no WAL left behind");
 }
+
+#[tokio::test]
+async fn demo_mode_serves_seeded_data() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let demo = Server::start_demo(d);
+    let http = client();
+    demo.wait_ready(&http).await;
+    db(d)
+        .execute(
+            "INSERT INTO sessions(token_hash, user, expires) VALUES(?, 'admin', 9e12)",
+            [PY_TOKEN_HASH],
+        )
+        .unwrap();
+    let cookie = format!("asnb_session={PY_TOKEN}");
+
+    let anon = http.get(demo.url("/__demo/state")).send().await.unwrap();
+    assert_ne!(anon.status(), 200, "the state needs a sign-in");
+    let text = http
+        .get(demo.url("/__demo/state"))
+        .header("Cookie", &cookie)
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    let state: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(state["running"], false, "{text}");
+    assert_eq!(state["last_run"]["kind"], "apply", "{text}");
+    assert_eq!(state["last_run"]["status"], "ok", "{text}");
+    assert!(
+        state["rev"].as_i64() > state["applied_rev"].as_i64(),
+        "an unapplied change is left: {text}"
+    );
+    let counts = &state["counts"];
+    assert_eq!(counts["rules"], 5, "{text}");
+    assert_eq!(counts["exemptions"], 2, "{text}");
+    assert_eq!(counts["vpn"], 3, "{text}");
+    assert_eq!(counts["protected"], 2, "{text}");
+    assert_eq!(counts["watched"], 1, "{text}");
+    assert_eq!(counts["asn_names"], 10, "{text}");
+    assert!(state["audit"].as_array().unwrap().len() <= 20);
+
+    // a normal serve has no such route, even for a signed-in user
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let server = Server::start(d);
+    server.wait_ready(&http).await;
+    db(d)
+        .execute_batch(&format!(
+            "UPDATE settings SET value = '\"local\"' WHERE key = 'auth_mode';
+             INSERT INTO sessions(token_hash, user, expires) VALUES('{PY_TOKEN_HASH}', 'admin', 9e12);"
+        ))
+        .unwrap();
+    let r = http
+        .get(server.url("/__demo/state"))
+        .header("Cookie", &cookie)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 404);
+}

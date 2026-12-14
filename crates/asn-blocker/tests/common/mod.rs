@@ -85,6 +85,21 @@ impl Server {
         Server { child, port, log }
     }
 
+    /// `asn-blocker demo` on a free port.
+    pub fn start_demo(dir: &Path) -> Server {
+        let port = free_port();
+        let log = dir.join("demo.log");
+        let out = std::fs::File::create(&log).unwrap();
+        let child = command(dir)
+            .args(["demo", "--port", &port.to_string(), "--data"])
+            .arg(dir)
+            .stdout(Stdio::from(out))
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        Server { child, port, log }
+    }
+
     pub fn url(&self, path: &str) -> String {
         format!("http://127.0.0.1:{}{path}", self.port)
     }

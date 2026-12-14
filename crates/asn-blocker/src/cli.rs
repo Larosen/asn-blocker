@@ -58,6 +58,16 @@ pub enum Command {
     },
     /// Check every external data source.
     CheckSources,
+    /// The real server over fixed fake data, for UI tests and screenshots.
+    #[cfg(feature = "demo")]
+    Demo {
+        #[arg(long)]
+        data: std::path::PathBuf,
+        #[arg(long)]
+        port: u16,
+        #[arg(long, value_enum, default_value = "local")]
+        auth: crate::demo::Auth,
+    },
 }
 
 fn fail(text: impl AsRef<str>) -> ExitCode {
@@ -86,6 +96,8 @@ pub async fn run(command: Command) -> ExitCode {
         Command::UntrustProxy { args } => untrust_proxy(&args).await,
         Command::Protect { args } => protect(&args).await,
         Command::CheckSources => check_sources().await,
+        #[cfg(feature = "demo")]
+        Command::Demo { data, port, auth } => return crate::demo::run(data, port, auth).await,
     };
     match result {
         Ok(code) => code,
