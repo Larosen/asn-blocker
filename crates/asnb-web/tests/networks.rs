@@ -149,7 +149,7 @@ async fn networks_escape_names_and_notes() {
     names(&w).await;
     let hits = w.get("/rules/networks/search?q=64500").await.text();
     assert!(!hits.contains("<script>"));
-    assert!(hits.contains("&lt;script&gt;"));
+    assert!(hits.contains("&#60;script&#62;") || hits.contains("&lt;script&gt;"));
     w.post("/rules/networks", "asn=64500&action=ban").await;
     let r = w.post("/rules/networks/64500", "note=%22%3E%3Cimg%20src%3Dx%3E").await;
     let html = r.text();
