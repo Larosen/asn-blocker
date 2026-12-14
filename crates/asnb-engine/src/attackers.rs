@@ -239,7 +239,7 @@ impl Lookups {
         }
     }
 
-    /// The time is up at this instant. The budget starts with the first use, so paging does not eat into it.
+    /// The time is up at this instant. The budget starts with the first lookup.
     fn deadline(&mut self) -> Instant {
         let budget = self.budget;
         *self.deadline.get_or_insert_with(|| Instant::now() + budget)
@@ -393,7 +393,9 @@ impl Engine {
             }));
         }
         if capped {
-            tracing::warn!("Attackers: stopped after {MAX_PAGES} pages of alerts; older ones are left for later");
+            tracing::warn!(
+                "Attackers: stopped after {MAX_PAGES} pages of alerts; older alerts in the window are not counted"
+            );
         }
 
         let hits: Vec<DayHit> = rows.into_values().collect();
@@ -544,8 +546,8 @@ impl Engine {
         Ok(n)
     }
 
-    /// Switches automatic rules on (`Some`) or off and sets their lifetime in days (one of [`AUTO_DAYS`]; the caller
-    /// checks), then acts on the current recommendations. Returns the number of rules added.
+    /// Switches automatic rules on (`Some`) or off and sets their lifetime in days (one of [`AUTO_DAYS`], otherwise
+    /// `EngineError::Invalid`), then acts on the current recommendations. Returns the number of rules added.
     pub async fn set_auto(&self, mode: Option<AttackersAuto>, days: u32, user: &str) -> Result<usize, EngineError> {
         if !AUTO_DAYS.contains(&days) {
             return Err(EngineError::Invalid(format!("days must be one of {AUTO_DAYS:?}")));
