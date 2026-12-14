@@ -7,7 +7,7 @@ fn foreign(id: i64, scenario: &str, origin: &str) -> FakeDecision {
     FakeDecision {
         id,
         value: format!("9.{id}.0.0/16"),
-        kind: DecisionType::Ban,
+        kind: Some(DecisionType::Ban),
         scenario: scenario.to_owned(),
         origin: origin.to_owned(),
         scope: "crowdsec".to_owned(),
@@ -27,7 +27,7 @@ async fn add_then_list_own_then_delete() {
     assert_eq!(own.len(), 2);
     assert_eq!((own[0].id, own[1].id), (1, 2));
     assert_eq!(own[0].value, "1.0.0.0/24");
-    assert_eq!(own[0].kind, DecisionType::Ban);
+    assert_eq!(own[0].kind, Some(DecisionType::Ban));
     assert_eq!(own[0].until, 1060.0);
     assert!(f.list_own("other").await.unwrap().is_empty());
 

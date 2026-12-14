@@ -46,7 +46,7 @@ async fn roundtrip() {
     let got: BTreeSet<&str> = cur.iter().map(|d| d.value.as_str()).collect();
     assert_eq!(got, values.iter().map(String::as_str).collect::<BTreeSet<_>>());
     let t = now();
-    assert!(cur.iter().all(|d| d.kind == DecisionType::Captcha && d.until > t));
+    assert!(cur.iter().all(|d| d.kind == Some(DecisionType::Captcha) && d.until > t));
 
     lapi.delete_ids(&[cur[0].id]).await.unwrap();
     assert_eq!(lapi.list_own(reason).await.unwrap().len(), 2);

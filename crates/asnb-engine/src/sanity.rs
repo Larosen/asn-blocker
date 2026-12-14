@@ -11,15 +11,15 @@ pub struct Caps {
     pub max_v6_units: u64,
 }
 
-/// The summary of the stopped run the user reviewed and confirmed. A missing `v4`/`v6` (old summaries) is 0 and is
-/// not compared.
+/// The summary of the stopped run the user reviewed and confirmed. A missing `v4`/`v6` (old summaries) is `None` and
+/// is not compared; `Some(0)` is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Confirmed {
     pub run_id: i64,
     pub ban: u64,
     pub captcha: u64,
-    pub v4: u64,
-    pub v6: u64,
+    pub v4: Option<u64>,
+    pub v6: Option<u64>,
 }
 
 const CONFIRM_TOLERANCE_PERCENT: u128 = 5;
@@ -84,8 +84,8 @@ pub fn check(
             }
         }
         for (label, now, then) in [("IPv4", v4, c.v4), ("IPv6", v6, c.v6)] {
-            let then = u128::from(then);
-            if then > 0 && drifted(now, then) {
+            let Some(then) = then.map(u128::from) else { continue };
+            if drifted(now, then) {
                 changed.push(format!(
                     "{label} address space changed from {} to {} since the run you confirmed",
                     commas(then),

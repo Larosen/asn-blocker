@@ -55,7 +55,8 @@ impl DecisionType {
 pub struct OwnDecision {
     pub id: i64,
     pub value: String,
-    pub kind: DecisionType,
+    /// `None`: a type this app does not write (it deletes such decisions as extra).
+    pub kind: Option<DecisionType>,
     /// Seconds since the epoch.
     pub until: f64,
 }
@@ -224,14 +225,9 @@ fn own_decision(d: &Value, now: f64, remaining: f64) -> Result<OwnDecision, Lapi
     let id = d.get("id").and_then(Value::as_i64).ok_or_else(|| missing("id"))?;
     let value = d.get("value").and_then(Value::as_str).ok_or_else(|| missing("value"))?;
     let kind = match d.get("type").and_then(Value::as_str).ok_or_else(|| missing("type"))? {
-        "ban" => DecisionType::Ban,
-        "captcha" => DecisionType::Captcha,
-        other => {
-            return Err(LapiError::Malformed(format!(
-                "LAPI decision with unknown type {}",
-                clean(other, 40)
-            )));
-        }
+        "ban" => Some(DecisionType::Ban),
+        "captcha" => Some(DecisionType::Captcha),
+        _ => None,
     };
     Ok(OwnDecision {
         id,

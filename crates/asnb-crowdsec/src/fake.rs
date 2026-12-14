@@ -16,7 +16,7 @@ const ORIGIN: &str = "cscli-import";
 pub struct FakeDecision {
     pub id: i64,
     pub value: String,
-    pub kind: DecisionType,
+    pub kind: Option<DecisionType>,
     pub scenario: String,
     pub origin: String,
     /// `source.scope` of the alert the decision came with; `"asn-blocker"` marks it as ours.
@@ -114,7 +114,7 @@ impl Lapi for FakeLapi {
                 let decision = FakeDecision {
                     id: s.last_id,
                     value: value.clone(),
-                    kind,
+                    kind: Some(kind),
                     scenario: reason.to_owned(),
                     origin: ORIGIN.to_owned(),
                     scope: OWN_SOURCE.to_owned(),

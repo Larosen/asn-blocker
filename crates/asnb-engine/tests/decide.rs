@@ -12,7 +12,7 @@ fn dec(id: i64, value: &str, until: f64) -> OwnDecision {
     OwnDecision {
         id,
         value: value.to_owned(),
-        kind: DecisionType::Ban,
+        kind: Some(DecisionType::Ban),
         until,
     }
 }
@@ -160,8 +160,8 @@ fn sanity_rules() {
         run_id: 7,
         ban: 2,
         captcha: 1,
-        v4: 196_608,
-        v6: 0,
+        v4: Some(196_608),
+        v6: None,
     };
     // Within tolerance: relative checks skipped (would otherwise fail on count and space)...
     assert!(check(&a, &big, 1, &c, true, Some(&conf)).is_empty());
@@ -174,8 +174,8 @@ fn sanity_rules() {
         run_id: 7,
         ban: 0,
         captcha: 0,
-        v4: 0,
-        v6: 0,
+        v4: None,
+        v6: None,
     };
     assert_eq!(
         check(&none, &a, 50, &c, true, Some(&conf0)),
@@ -186,8 +186,8 @@ fn sanity_rules() {
         run_id: 7,
         ban: 10,
         captcha: 1,
-        v4: 0,
-        v6: 0,
+        v4: None,
+        v6: None,
     };
     assert!(check(&a, &a, 50, &c, true, Some(&drift)).is_empty());
     assert_eq!(
@@ -202,8 +202,8 @@ fn sanity_rules() {
         run_id: 7,
         ban: 2,
         captcha: 1,
-        v4: 65_536,
-        v6: 0,
+        v4: Some(65_536),
+        v6: None,
     };
     assert_eq!(
         check(&a, &few, 10, &c, true, Some(&space)),

@@ -395,8 +395,8 @@ async fn list_own_filters_like_python() {
     assert_eq!(
         summary,
         [
-            (11, "1.0.0.0/24", DecisionType::Ban, T0 + 36_000.0),
-            (12, "2.0.0.0/24", DecisionType::Captcha, T0 + 3600.0),
+            (11, "1.0.0.0/24", Some(DecisionType::Ban), T0 + 36_000.0),
+            (12, "2.0.0.0/24", Some(DecisionType::Captcha), T0 + 3600.0),
         ]
     );
     let r = &m.others()[0];
