@@ -11,3 +11,4 @@ pub mod inputs;
 pub mod lookup;
 pub mod notify;
 pub mod sanity;
+pub mod selfprotect;

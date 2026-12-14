@@ -38,4 +38,7 @@ pub enum EngineError {
     Store(#[from] StoreError),
     #[error(transparent)]
     Source(#[from] SourceError),
+    /// An ASN protection was asked for an address that is not public.
+    #[error("{0} is not a public address")]
+    NotGlobal(std::net::IpAddr),
 }

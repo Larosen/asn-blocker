@@ -133,12 +133,12 @@ impl Env {
         }
     }
 
-    /// The active SSH sessions. The system environment has none yet (the reader of utmp comes with the self-protection
-    /// task); a manual one returns what [`Env::set_sessions`] set.
+    /// The active SSH sessions: read from the utmp and logind paths for the system environment, what
+    /// [`Env::set_sessions`] set for a manual one.
     pub fn sessions(&self) -> Vec<Session> {
         match &self.inner.manual {
             Some(m) => m.lock().unwrap_or_else(PoisonError::into_inner).sessions.clone(),
-            None => Vec::new(),
+            None => crate::selfprotect::sessions(self).0,
         }
     }
 
