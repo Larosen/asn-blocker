@@ -490,13 +490,12 @@ async fn no_access(
     names.dedup();
     names.truncate(60);
     let ip = peer.addr.to_string();
-    let who = name.clone().unwrap_or_else(|| ip.clone());
     let html = NoAccess {
-        peer_ip: ip,
+        peer_ip: ip.clone(),
         peer_name: name,
         trusted: peer.trusted,
         header_names: names.join(", "),
-        who: &who,
+        who: &ip,
     }
     .render()
     .map_err(|e| WebError::Internal(format!("template: {e}")))?;
