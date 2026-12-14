@@ -96,6 +96,7 @@ pub(crate) struct Inner {
     pub env: Env,
     pub events: Events,
     pub dedup: Deduper,
+    pub attackers: crate::attackers::State,
     pub user_agent: String,
     running: AtomicBool,
     /// Runs whose notifications are still going out.
@@ -175,6 +176,7 @@ impl Engine {
                 env: p.env,
                 events: p.events,
                 dedup: Deduper::new(),
+                attackers: crate::attackers::State::default(),
                 user_agent: p.user_agent,
                 running: AtomicBool::new(false),
                 announcing: AtomicUsize::new(0),

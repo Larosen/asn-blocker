@@ -41,6 +41,12 @@ pub enum EngineError {
     /// The desired state could not be computed.
     #[error(transparent)]
     Eval(#[from] EvalError),
+    /// CrowdSec could not be asked.
+    #[error(transparent)]
+    Lapi(#[from] asnb_crowdsec::LapiError),
+    /// No CrowdSec connection is saved.
+    #[error("CrowdSec connection is not set up yet")]
+    NotSetUp,
     /// An ASN protection was asked for an address that is not public.
     #[error("{0} is not a public address")]
     NotGlobal(std::net::IpAddr),

@@ -8,6 +8,7 @@ use futures_core::future::BoxFuture;
 
 use crate::LapiError;
 use crate::client::{Alert, AlertQuery, DecisionType, Lapi, MANUAL_ORIGINS, OWN_SOURCE, OwnDecision};
+use crate::duration::parse_rfc3339;
 
 const ORIGIN: &str = "cscli-import";
 
@@ -33,6 +34,7 @@ struct State {
     now: f64,
     fail: Option<LapiError>,
     calls: Vec<&'static str>,
+    queries: Vec<AlertQuery>,
 }
 
 #[derive(Default)]
@@ -84,6 +86,11 @@ impl FakeLapi {
     /// The time (seconds since the epoch) that `until` arithmetic and expiry use.
     pub fn set_now(&self, now: f64) {
         self.lock().now = now;
+    }
+
+    /// The queries `alerts` received so far, in order.
+    pub fn alert_queries(&self) -> Vec<AlertQuery> {
+        self.lock().queries.clone()
     }
 
     /// The names of the methods called so far, in order.
@@ -147,13 +154,27 @@ impl Lapi for FakeLapi {
         )
     }
 
-    /// Newest first, cut to `limit` (0 = all). `since` and `until` are not applied: the fake's alerts carry no clock.
+    /// Newest first (the last one pushed is the newest). An alert with a parseable `start_at` or `created_at` is kept
+    /// when its age at the fake's time is at most `since` and at least `until`; one without a time is always kept.
+    /// Then cut to `limit` (0 = all).
     fn alerts(&self, q: AlertQuery) -> BoxFuture<'_, Result<Vec<Alert>, LapiError>> {
-        ready(self.enter("alerts").map(|s| {
-            let newest_first = s.alerts.iter().rev().cloned();
+        ready(self.enter("alerts").map(|mut s| {
+            s.queries.push(q);
+            let now = s.now;
+            let kept = s.alerts.iter().rev().filter(|a| {
+                let stamp = [&a.start_at, &a.created_at]
+                    .into_iter()
+                    .flatten()
+                    .filter(|t| !t.is_empty())
+                    .find_map(|t| parse_rfc3339(t));
+                let Some(age) = stamp.map(|t| now - t) else {
+                    return true;
+                };
+                age <= q.since.as_secs_f64() && q.until.is_none_or(|u| age >= u.as_secs_f64())
+            });
             match q.limit {
-                0 => newest_first.collect(),
-                n => newest_first.take(n as usize).collect(),
+                0 => kept.cloned().collect(),
+                n => kept.take(n as usize).cloned().collect(),
             }
         }))
     }

@@ -113,3 +113,38 @@ async fn alerts_come_newest_first_up_to_the_limit_and_fail_next_fails_once() {
     f.test().await.unwrap();
     assert_eq!(f.calls(), ["alerts", "test", "test"]);
 }
+
+#[tokio::test]
+async fn alerts_honour_since_and_until_by_their_time() {
+    let f = FakeLapi::new();
+    f.set_now(1_800_000_000.0);
+    // 08:00:00 UTC is 1_800_000_000; ids 1..=3 are 3 h, 1 h and 10 min old, id 4 has no time
+    for (id, at) in [
+        (1, Some("2027-01-15T05:00:00Z")),
+        (2, Some("2027-01-15T07:00:00Z")),
+        (3, Some("2027-01-15T07:50:00Z")),
+        (4, None),
+    ] {
+        f.push_alert(Alert {
+            id: Some(id),
+            created_at: at.map(str::to_owned),
+            ..Alert::default()
+        });
+    }
+    let ids = |q: AlertQuery| {
+        let f = &f;
+        async move {
+            f.alerts(q)
+                .await
+                .unwrap()
+                .iter()
+                .filter_map(|a| a.id)
+                .collect::<Vec<_>>()
+        }
+    };
+    let hours = |h: u64| Duration::from_secs(h * 3600);
+    let q = |since, until| AlertQuery { since, until, limit: 0 };
+    assert_eq!(ids(q(hours(2), None)).await, [4, 3, 2]);
+    assert_eq!(ids(q(hours(4), Some(hours(1)))).await, [4, 2, 1]);
+    assert_eq!(f.alert_queries().len(), 2);
+}

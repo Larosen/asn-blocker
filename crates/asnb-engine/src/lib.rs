@@ -1,5 +1,6 @@
 //! Policy evaluation, runs and the scheduler.
 
+pub mod attackers;
 pub mod diff;
 pub mod engine;
 pub mod env;
