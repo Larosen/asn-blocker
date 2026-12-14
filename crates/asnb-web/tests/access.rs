@@ -198,7 +198,10 @@ async fn mode_switch_refuses_lockout() {
             ("oidc_client_secret".to_owned(), secret.to_owned()),
             ("oidc_allow_any".to_owned(), "on".to_owned()),
         ];
-        v.extend(extra.iter().map(|(k, x)| ((*k).to_owned(), (*x).to_owned())));
+        for (k, x) in extra {
+            v.retain(|(name, _)| name != k);
+            v.push(((*k).to_owned(), (*x).to_owned()));
+        }
         v
     };
     let send = |fields: Vec<(String, String)>| {
