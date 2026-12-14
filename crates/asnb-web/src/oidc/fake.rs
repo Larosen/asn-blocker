@@ -77,7 +77,8 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 impl FakeProvider {
     /// Starts the provider; its clock reads `now`. A `client_secret` that is empty makes a public client.
     pub async fn start(now: f64, client_id: &str, client_secret: &str) -> std::io::Result<FakeProvider> {
-        let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).map_err(|e| std::io::Error::other(e.to_string()))?;
+        let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
+            .map_err(|e| std::io::Error::other(e.to_string()))?;
         let raw = key.public_key_raw().to_vec();
         if raw.len() != 65 {
             return Err(std::io::Error::other("unexpected public key"));
