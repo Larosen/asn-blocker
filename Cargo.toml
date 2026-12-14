@@ -27,6 +27,7 @@ proptest = "1"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "gzip"] }
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "aws_lc_rs"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
+scrypt = { version = "0.12", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
 sha2 = "0.11"

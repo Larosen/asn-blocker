@@ -31,6 +31,7 @@ futures-core.workspace = true
 getrandom.workspace = true
 hmac.workspace = true
 include_dir.workspace = true
+scrypt.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

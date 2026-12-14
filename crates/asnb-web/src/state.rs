@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use asnb_engine::engine::Engine;
 use asnb_store::Db;
 
+use crate::auth::{HashSlots, Throttle};
 use crate::net::{DnsCache, RealResolver, Resolver};
 
 #[derive(Debug, Clone, Copy)]
@@ -26,8 +27,39 @@ struct Inner {
     db: Db,
     cfg: WebConfig,
     net: NetState,
+    auth: AuthRuntime,
     oidc: crate::oidc::Runtime,
     shutdown: tokio_util::sync::CancellationToken,
+}
+
+/// Runtime state of sign-in: the throttle and the hashing slots.
+#[derive(Default)]
+pub struct AuthRuntime {
+    pub throttle: Throttle,
+    pub slots: HashSlots,
+    oidc_setup_at: Mutex<Option<f64>>,
+}
+
+/// How long a started OIDC setup may take to finish.
+const OIDC_SETUP_WINDOW: f64 = 1800.0;
+
+impl AuthRuntime {
+    /// Notes that an OIDC setup was started at `now`.
+    pub fn start_oidc_setup(&self, now: f64) {
+        *self.oidc_setup_at.lock().unwrap_or_else(PoisonError::into_inner) = Some(now);
+    }
+
+    /// True while an OIDC setup started within the last 30 minutes is unfinished.
+    pub fn oidc_setup_open(&self, now: f64) -> bool {
+        self.oidc_setup_at
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_some_and(|at| now - at < OIDC_SETUP_WINDOW)
+    }
+
+    pub fn clear_oidc_setup(&self) {
+        *self.oidc_setup_at.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
 }
 
 /// Runtime state of the proxy and DNS handling.
@@ -68,6 +100,7 @@ impl AppState {
                 db,
                 cfg,
                 net,
+                auth: AuthRuntime::default(),
                 oidc: crate::oidc::Runtime::default(),
                 shutdown: tokio_util::sync::CancellationToken::new(),
             }),
@@ -76,6 +109,10 @@ impl AppState {
 
     pub fn net(&self) -> &NetState {
         &self.inner.net
+    }
+
+    pub fn auth(&self) -> &AuthRuntime {
+        &self.inner.auth
     }
 
     pub fn oidc(&self) -> &crate::oidc::Runtime {

@@ -1,13 +1,13 @@
 //! The layout around every page, and the routes of the pages. Phase 5 replaces the stub bodies.
 
 use askama::Template;
-use asnb_store::settings::{self, keys};
 use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::{HeaderValue, header};
-use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 
+use crate::auth::Identity;
 use crate::{AppState, WebError};
 
 /// The nav entry that is highlighted.
@@ -55,28 +55,38 @@ struct Stub<'a> {
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
-        .route("/", get(|s| page(s, "Overview", NavItem::Overview)))
-        .route("/rules/networks", get(|s| page(s, "Networks", NavItem::Networks)))
-        .route("/rules/allow", get(|s| page(s, "Allow & protect", NavItem::Allow)))
-        .route("/rules/allow/vpn", get(|s| page(s, "VPN providers", NavItem::Allow)))
-        .route("/attackers", get(|s| page(s, "Attackers", NavItem::Attackers)))
-        .route("/watched", get(|s| page(s, "Watched IPs", NavItem::Watched)))
-        .route("/runs", get(|s| page(s, "Runs", NavItem::Runs)))
-        .route("/runs/{id}", get(|s, _: Path<String>| page(s, "Run", NavItem::Runs)))
-        .route("/log", get(|s| page(s, "Log", NavItem::Log)))
-        .route("/settings", get(|s| page(s, "Settings", NavItem::Settings)))
+        .route("/", get(|s, i| page(s, i, "Overview", NavItem::Overview)))
+        .route("/rules/networks", get(|s, i| page(s, i, "Networks", NavItem::Networks)))
+        .route(
+            "/rules/allow",
+            get(|s, i| page(s, i, "Allow & protect", NavItem::Allow)),
+        )
+        .route(
+            "/rules/allow/vpn",
+            get(|s, i| page(s, i, "VPN providers", NavItem::Allow)),
+        )
+        .route("/attackers", get(|s, i| page(s, i, "Attackers", NavItem::Attackers)))
+        .route("/watched", get(|s, i| page(s, i, "Watched IPs", NavItem::Watched)))
+        .route("/runs", get(|s, i| page(s, i, "Runs", NavItem::Runs)))
+        .route(
+            "/runs/{id}",
+            get(|s, i, _: Path<String>| page(s, i, "Run", NavItem::Runs)),
+        )
+        .route("/log", get(|s, i| page(s, i, "Log", NavItem::Log)))
+        .route("/settings", get(|s, i| page(s, i, "Settings", NavItem::Settings)))
         .route(
             "/settings/{tab}",
-            get(|s, _: Path<String>| page(s, "Settings", NavItem::Settings)),
+            get(|s, i, _: Path<String>| page(s, i, "Settings", NavItem::Settings)),
         )
 }
 
-/// Renders a stub page; before setup everything goes to `/setup`.
-async fn page(State(state): State<AppState>, title: &'static str, nav: NavItem) -> Result<Response, WebError> {
-    let mode = state.db().read(|c| settings::get_strict(c, &keys::AUTH_MODE)).await?;
-    if mode.is_none() {
-        return Ok(Redirect::to("/setup").into_response());
-    }
+/// Renders a stub page. The `Identity` extractor sends anonymous requests to setup, sign-in or "No access".
+async fn page(
+    State(state): State<AppState>,
+    ident: Identity,
+    title: &'static str,
+    nav: NavItem,
+) -> Result<Response, WebError> {
     let body = Stub { name: title }
         .render()
         .map_err(|e| WebError::Internal(format!("template: {e}")))?;
@@ -84,7 +94,7 @@ async fn page(State(state): State<AppState>, title: &'static str, nav: NavItem) 
         title: title.to_owned(),
         nav,
         body,
-        csrf: String::new(),
+        csrf: crate::auth::csrf_token(&state, &ident).await?,
         version: state.cfg().version,
         demo: state.cfg().demo,
     };

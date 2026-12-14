@@ -28,7 +28,7 @@ pub fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
         .map(|(_, v)| v.to_owned())
 }
 
-fn session_cookie(value: &str, max_age: u64, https: bool) -> Result<HeaderValue, WebError> {
+pub(crate) fn session_cookie(value: &str, max_age: u64, https: bool) -> Result<HeaderValue, WebError> {
     let secure = if https { "; Secure" } else { "" };
     HeaderValue::from_str(&format!(
         "{COOKIE}={value}; HttpOnly; Max-Age={max_age}; Path=/; SameSite=Strict{secure}"
@@ -44,6 +44,18 @@ pub async fn sign_in(
     mode: AuthMode,
     old_cookie: Option<&str>,
     https: bool,
+) -> Result<HeaderValue, WebError> {
+    sign_in_audited(state, user, mode, old_cookie, https, None).await
+}
+
+/// [`sign_in`] that also writes one audit row (`action`, detail) in the same transaction.
+pub async fn sign_in_audited(
+    state: &AppState,
+    user: &str,
+    mode: AuthMode,
+    old_cookie: Option<&str>,
+    https: bool,
+    audit: Option<(&'static str, serde_json::Value)>,
 ) -> Result<HeaderValue, WebError> {
     if mode == AuthMode::Proxy {
         return Err(WebError::status(
@@ -62,7 +74,11 @@ pub async fn sign_in(
             if let Some(old) = old {
                 sessions::delete(tx, &old)?;
             }
-            sessions::create(tx, &hash, &user, now, SESSION_TTL)
+            sessions::create(tx, &hash, &user, now, SESSION_TTL)?;
+            if let Some((action, detail)) = audit {
+                asnb_store::audit::record(tx, now, &user, action, Some(&detail))?;
+            }
+            Ok(())
         })
         .await?;
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
