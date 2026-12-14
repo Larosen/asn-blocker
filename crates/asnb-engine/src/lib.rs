@@ -16,6 +16,6 @@ pub mod notify;
 pub mod preview;
 pub mod routing;
 mod run;
-pub mod scheduler;
 pub mod sanity;
+pub mod scheduler;
 pub mod selfprotect;
