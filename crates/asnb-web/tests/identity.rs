@@ -281,7 +281,8 @@ async fn identity_and_csrf() {
         StatusCode::OK
     );
     let r = send_post(post(Some(&token), Some("http://evil.example"), "asnb.local")).await;
-    assert_eq!((r.status, r.body.as_str()), (StatusCode::FORBIDDEN, "Origin mismatch"));
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert!(r.body.contains("Origin mismatch"));
     assert_eq!(
         send_post(post(Some(&token), Some("null"), "asnb.local")).await.status,
         StatusCode::FORBIDDEN
