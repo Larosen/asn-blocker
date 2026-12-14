@@ -2,6 +2,7 @@
 mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::future::Future;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -68,6 +69,10 @@ impl Lapi for Hooked {
     fn alerts(&self, q: AlertQuery) -> BoxFuture<'_, Result<Vec<Alert>, LapiError>> {
         self.pre("alerts");
         self.inner.alerts(q)
+    }
+    fn foreign_ids<'a>(&'a self, reason: &'a str) -> BoxFuture<'a, Result<Vec<i64>, LapiError>> {
+        self.pre("foreign_ids");
+        self.inner.foreign_ids(reason)
     }
     fn delete_by_scenario<'a>(
         &'a self,
@@ -320,7 +325,8 @@ async fn apply_lifecycle() {
     assert_eq!(first.run.status, RunStatus::Ok, "{:?}", first.log);
     assert!(log_has(&first, "Adopted 2 decisions from the Docker-socket mode"));
     let calls = t.lapi.calls();
-    assert!(index_of(&calls, "add") < index_of(&calls, "delete_by_scenario"));
+    assert!(index_of(&calls, "add") < index_of(&calls, "foreign_ids"));
+    assert!(index_of(&calls, "foreign_ids") < index_of(&calls, "delete_ids"));
     assert!(t.lapi.decisions().iter().all(|d| d.origin != "cscli"));
     let rows = t.f.db.read(|c| audit::list(c, 10, None)).await.unwrap();
     let adopt = rows.iter().find(|r| r.action == "crowdsec.adopt").unwrap();
@@ -465,6 +471,16 @@ async fn apply_lifecycle() {
     // a partial push fails the run; the next apply heals it
     let ids: Vec<i64> = t.lapi.decisions().iter().map(|d| d.id).collect();
     t.lapi.delete_ids(&ids).await.unwrap();
+    // a stale decision that the run would delete once the additions are through
+    t.lapi.push_decision(FakeDecision {
+        id: 9200,
+        value: "97.0.0.0/24".to_owned(),
+        kind: Some(DecisionType::Ban),
+        scenario: BAN.to_owned(),
+        origin: "cscli-import".to_owned(),
+        scope: "asn-blocker".to_owned(),
+        until: t.f.env.now() + 1e6,
+    });
     // two lifetimes for the first two ranges make two additions
     t.f.env.push_random(&[0.0, 0.99]);
     let mut adds = 0;
@@ -483,9 +499,14 @@ async fn apply_lifecycle() {
     assert_eq!(r.run.status, RunStatus::Failed);
     assert!(log_has(&r, "ERROR: LAPI not reachable: connect"), "{:?}", r.log);
     assert!(!t.values(BAN).is_empty());
+    assert!(
+        t.values(BAN).contains("97.0.0.0/24"),
+        "no deletion before the additions are through"
+    );
     t.set_hook(|_, _| {});
     let r = t.run(RunKind::Apply).await;
     assert_eq!(r.run.status, RunStatus::Ok, "{:?}", r.log);
+    assert!(!t.values(BAN).contains("97.0.0.0/24"));
     let (ban, captcha) = t.applied().await;
     assert_eq!((t.values(BAN), t.values(CAPTCHA)), (ban, captcha));
 
@@ -672,6 +693,10 @@ async fn plan_and_preview_without_lapi() {
 #[tokio::test]
 async fn apply_the_preview() {
     let t = fixture().await;
+    t.f.db
+        .write(|tx| settings::put(tx, &keys::SANITY_PERCENT, &100))
+        .await
+        .unwrap();
     // a plan and an apply within an hour share the VPN list
     let p1 = t.run(RunKind::Plan).await;
     assert_eq!(p1.run.status, RunStatus::Ok);
@@ -702,6 +727,29 @@ async fn apply_the_preview() {
         t.engine.explain(ip("11.0.1.1")).await.unwrap().status,
         Some(asnb_store::policies::Block::Ban)
     );
+
+    // an SSH session that opened after the plan is not exempt in it: the plan is outdated
+    let p_s = t.run(RunKind::Plan).await;
+    t.f.env.set_sessions(vec![Session {
+        ip: ip("11.0.9.9"),
+        user: "root".to_owned(),
+        line: "pts/0".to_owned(),
+        since: 0,
+    }]);
+    let e = t
+        .engine
+        .start_run(RunKind::Apply, "admin", None, Some(p_s.run.id))
+        .await;
+    assert!(matches!(e, Err(StartError::PlanOutdated)), "{e:?}");
+    let p_s = t.run(RunKind::Plan).await;
+    let a = t
+        .engine
+        .start_run(RunKind::Apply, "admin", None, Some(p_s.run.id))
+        .await
+        .unwrap();
+    t.engine.wait_idle().await;
+    assert_eq!(t.detail(a).await.run.status, RunStatus::Ok);
+    t.f.env.set_sessions(Vec::new());
 
     // a changed configuration, or an older plan, is refused
     let p3 = t.run(RunKind::Plan).await;
@@ -810,4 +858,23 @@ async fn check_ip() {
     );
     assert_eq!(t.f.sources.calls().len(), calls, "no network");
     assert_eq!(t.lapi.calls().len(), lapi_calls, "no CrowdSec");
+}
+
+#[tokio::test]
+async fn abandoned_start_does_not_lock() {
+    let t = fixture().await;
+    // the caller gives up while the run is being accepted
+    let mut fut = Box::pin(t.engine.start_run(RunKind::Plan, "admin", None, None));
+    std::future::poll_fn(|cx| {
+        let _ = fut.as_mut().poll(cx);
+        std::task::Poll::Ready(())
+    })
+    .await;
+    drop(fut);
+    t.engine.wait_idle().await;
+    assert!(!t.engine.is_running());
+    // the run was not left behind, and a new one starts
+    let all = t.f.db.read(|c| runs::list(c, 10)).await.unwrap();
+    assert!(all.iter().all(|r| r.status != RunStatus::Running), "{all:?}");
+    assert_eq!(t.run(RunKind::Plan).await.run.status, RunStatus::Ok);
 }

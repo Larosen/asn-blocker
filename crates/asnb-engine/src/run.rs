@@ -32,9 +32,6 @@ const TYPES: [(&str, Block, DecisionType); 2] = [
 ];
 /// Deletions between two progress updates.
 const DELETE_BATCH: usize = 200;
-/// Origin of the decisions that people (and the Docker-socket mode) added with `cscli`. `cscli-import` is also what
-/// this app writes, so it cannot be told apart by origin and is left to expire.
-const ADOPTED_ORIGINS: [&str; 1] = ["cscli"];
 
 pub(crate) fn texts(nets: &[IpNet]) -> Vec<String> {
     nets.iter().map(ToString::to_string).collect()
@@ -55,7 +52,20 @@ pub(crate) fn rules_exist(i: &Inputs) -> bool {
     })
 }
 
+/// A stable text for the set of SSH sessions (their addresses), kept in plan summaries.
+pub(crate) fn session_key(sessions: &[crate::inputs::Session]) -> String {
+    let mut ips: Vec<String> = sessions.iter().map(|s| s.ip.to_string()).collect();
+    ips.sort_unstable();
+    ips.dedup();
+    // FNV-1a
+    let hash = ips.join(",").bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("{hash:016x}")
+}
+
 /// The settings of the sanity check.
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Safety {
     percent: u32,
     caps: Caps,
@@ -82,6 +92,15 @@ impl Safety {
     ) -> Vec<String> {
         check(desired, prev, self.percent, &self.caps, rules_exist, confirmed)
     }
+}
+
+/// What a finished run still has to announce.
+pub(crate) struct Aftermath {
+    run_id: i64,
+    kind: RunKind,
+    status: RunStatus,
+    notice: String,
+    watch_notice: Option<String>,
 }
 
 /// How a run ends early.
@@ -220,7 +239,9 @@ impl Ctx {
 }
 
 impl Engine {
-    pub(crate) async fn run_job(&self, job: Job) {
+    /// Runs the job and records it. What is left to announce is returned, so that the caller can release the run lock
+    /// first.
+    pub(crate) async fn run_job(&self, job: Job) -> Aftermath {
         let cx = Ctx {
             engine: self.clone(),
             run_id: job.run_id,
@@ -229,6 +250,7 @@ impl Engine {
         };
         let mut st = State::default();
         let outcome = cx.pipeline(&job, &mut st).await;
+        let mut notice = String::new();
         let status = match outcome {
             Ok(()) => {
                 log_or_warn(cx.log("Done").await);
@@ -240,27 +262,16 @@ impl Engine {
                 }
                 log_or_warn(cx.log("CrowdSec unchanged – confirm in the UI to apply anyway.").await);
                 st.summary.insert("stopped".to_owned(), json!(reasons));
-                self.notify_end(&cx, RunStatus::Blocked, &reasons.join("; ")).await;
+                notice = reasons.join("; ");
                 RunStatus::Blocked
             }
             Err(Stop::Failed(m)) => {
                 log_or_warn(cx.log(&format!("ERROR: {m}")).await);
-                self.notify_end(&cx, RunStatus::Failed, &m).await;
+                notice = m;
                 RunStatus::Failed
             }
         };
-        if status == RunStatus::Ok && cx.kind == RunKind::Apply {
-            self.notify_end(&cx, RunStatus::Ok, "").await;
-            if let Some(text) = st.watch_notice.take() {
-                self.send(
-                    &cx,
-                    "asn-blocker: watch IP affected",
-                    format!("Affected by the current rules: {text}"),
-                    Level::Warning,
-                )
-                .await;
-            }
-        }
+        let watch_notice = st.watch_notice.take();
         let (id, now) = (cx.run_id, self.inner.env.now());
         let summary = Value::Object(st.summary);
         let plan = st
@@ -280,11 +291,33 @@ impl Engine {
         if let Err(e) = done {
             tracing::error!(run_id = id, "could not finish the run: {e}");
         }
+        Aftermath {
+            run_id: id,
+            kind: cx.kind,
+            status,
+            notice,
+            watch_notice: watch_notice.filter(|_| status == RunStatus::Ok && cx.kind == RunKind::Apply),
+        }
+    }
+
+    /// The notifications of a finished run.
+    pub(crate) async fn announce(&self, a: Aftermath) {
+        self.notify_end(&a, &a.notice).await;
+        if let Some(text) = &a.watch_notice {
+            self.send(
+                &a,
+                "asn-blocker: watch IP affected",
+                format!("Affected by the current rules: {text}"),
+                Level::Warning,
+            )
+            .await;
+        }
     }
 
     /// Notifications of an apply run, deduplicated: a failure that repeats stays quiet for 24 h, and a run that does
     /// not fail the same way clears the state (D-11.13).
-    async fn notify_end(&self, cx: &Ctx, status: RunStatus, text: &str) {
+    async fn notify_end(&self, cx: &Aftermath, text: &str) {
+        let status = cx.status;
         if cx.kind != RunKind::Apply {
             return;
         }
@@ -312,7 +345,7 @@ impl Engine {
         }
     }
 
-    async fn send(&self, cx: &Ctx, title: &str, message: String, level: Level) {
+    async fn send(&self, cx: &Aftermath, title: &str, message: String, level: Level) {
         let cfg = match self.inner.db.read(NotifyConfig::load).await {
             Ok(Some(cfg)) => cfg,
             Ok(None) => return,
@@ -363,7 +396,7 @@ impl Ctx {
         }
         let eval = evaluated?;
         let desired = match &job.plan {
-            Some((id, ranges)) => {
+            Some((id, _, ranges)) => {
                 self.log(&format!("Applying the stored plan of run #{id}")).await?;
                 ranges.clone()
             }
@@ -371,7 +404,11 @@ impl Ctx {
         };
         self.phase(Phase::Plan, None).await?;
         let (v4, v6) = space(&desired);
-        st.summary.insert("rev".to_owned(), json!(cfg.rev));
+        // the revision the ranges are for: a stored plan's own, not the one loaded now
+        let rev = job.plan.as_ref().map_or(cfg.rev, |p| p.1);
+        st.summary.insert("rev".to_owned(), json!(rev));
+        st.summary
+            .insert("sessions".to_owned(), json!(session_key(&inputs.sessions)));
         st.summary.insert("ban".to_owned(), json!(desired.ban.len()));
         st.summary.insert("captcha".to_owned(), json!(desired.captcha.len()));
         st.summary.insert("v4".to_owned(), json!(v4));
@@ -548,10 +585,16 @@ impl Ctx {
         }
         let mut adopted = None;
         if cfg.adopt {
-            let mut n = 0;
+            let mut ids = Vec::new();
             for reason in REASONS {
-                n += lapi.delete_by_scenario(reason, &ADOPTED_ORIGINS).await?;
+                ids.extend(lapi.foreign_ids(reason).await?);
             }
+            ids.sort_unstable();
+            ids.dedup();
+            if !ids.is_empty() {
+                lapi.delete_ids(&ids).await?;
+            }
+            let n = ids.len();
             self.log(&format!(
                 "Adopted {n} decision{} from the Docker-socket mode",
                 if n == 1 { "" } else { "s" }
@@ -592,7 +635,7 @@ impl Ctx {
                 .cloned()
                 .collect()
         };
-        let (rev, user, now) = (cfg.rev, self.user.clone(), inner.env.now());
+        let (user, now) = (self.user.clone(), inner.env.now());
         inner
             .db
             .write(move |tx| {

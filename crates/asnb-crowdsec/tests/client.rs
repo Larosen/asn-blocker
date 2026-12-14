@@ -407,6 +407,22 @@ async fn list_own_filters_like_python() {
 }
 
 #[tokio::test]
+async fn foreign_ids_are_other_tools_manual_decisions() {
+    let d = |id: i64, origin: &str, scenario: &str, duration: &str| json!({"id": id, "value": "1.0.0.0/24", "type": "ban", "origin": origin, "scenario": scenario, "duration": duration});
+    let body = json!([
+        {"source": {"scope": "crowdsec"}, "decisions": [
+            d(1, "cscli", "r", "1h"), d(2, "cscli-import", "r", "1h"), d(3, "crowdsec", "r", "1h"),
+            d(4, "cscli", "other", "1h"), d(5, "cscli", "r", "-1s"),
+        ]},
+        {"source": {"scope": "asn-blocker"}, "decisions": [d(6, "cscli-import", "r", "1h")]},
+        {"decisions": null},
+    ]);
+    let m = lapi(move |_, _| json_reply(200, body.clone())).await;
+    assert_eq!(client(&m).foreign_ids("r").await.unwrap(), [1, 2]);
+    assert!(m.others()[0].query.split('&').any(|p| p == "scenario=r"));
+}
+
+#[tokio::test]
 async fn list_own_treats_null_and_empty_bodies_as_empty() {
     for body in ["null", ""] {
         let m = lapi(move |_, _| Reply {

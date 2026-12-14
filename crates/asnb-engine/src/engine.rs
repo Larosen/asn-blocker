@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::net::IpAddr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use asnb_crowdsec::{Lapi, LapiError};
 use asnb_net::{IpNet, containing, is_global_addr, parse_lenient, unmap};
@@ -83,7 +83,8 @@ pub(crate) struct Job {
     /// The stopped run the user confirmed, with its summary.
     pub confirmed: Option<(i64, Value)>,
     /// The stored plan of a preview that is applied as it is.
-    pub plan: Option<(i64, runs::Ranges)>,
+    /// Run id, the config rev it was computed for, and its ranges.
+    pub plan: Option<(i64, i64, runs::Ranges)>,
 }
 
 pub(crate) struct Inner {
@@ -97,8 +98,19 @@ pub(crate) struct Inner {
     pub dedup: Deduper,
     pub user_agent: String,
     running: AtomicBool,
+    /// Runs whose notifications are still going out.
+    announcing: AtomicUsize,
     idle: Notify,
     pub preview: tokio::sync::Mutex<Option<PreviewEntry>>,
+}
+
+/// Holds the run lock; releases it when dropped, wherever the holder ends.
+struct RunLock(Engine);
+
+impl Drop for RunLock {
+    fn drop(&mut self) {
+        self.0.release();
+    }
 }
 
 #[derive(Clone)]
@@ -165,6 +177,7 @@ impl Engine {
                 dedup: Deduper::new(),
                 user_agent: p.user_agent,
                 running: AtomicBool::new(false),
+                announcing: AtomicUsize::new(0),
                 idle: Notify::new(),
                 preview: tokio::sync::Mutex::new(None),
             }),
@@ -204,13 +217,13 @@ impl Engine {
         self.inner.running.load(Ordering::Acquire)
     }
 
-    /// Waits until no run is in progress.
+    /// Waits until no run is in progress and its notifications are out.
     pub async fn wait_idle(&self) {
         loop {
             let notified = self.inner.idle.notified();
             tokio::pin!(notified);
             notified.as_mut().enable();
-            if !self.is_running() {
+            if !self.is_running() && self.inner.announcing.load(Ordering::Acquire) == 0 {
                 return;
             }
             notified.await;
@@ -258,31 +271,49 @@ impl Engine {
         {
             return Err(StartError::Busy);
         }
-        let job = match self.accept(kind, user, confirm, from_plan).await {
-            Ok(job) => job,
-            Err(e) => {
-                self.release();
-                return Err(e);
-            }
-        };
-        let id = job.run_id;
-        self.inner.events.run_state(Some(RunState {
-            id,
-            kind,
-            phase: runs::Phase::Sources,
-            progress: Some(0.0),
-        }));
-        let engine = self.clone();
+        let lock = RunLock(self.clone());
+        // The rest runs in its own task: a caller that gives up (its future is dropped) neither leaves the lock set
+        // nor leaves a run row that nobody works on.
+        let (engine, user) = (self.clone(), user.to_owned());
         tokio::spawn(async move {
+            let job = engine.accept(kind, &user, confirm, from_plan).await?;
+            let id = job.run_id;
+            engine.inner.events.run_state(Some(RunState {
+                id,
+                kind,
+                phase: runs::Phase::Sources,
+                progress: Some(0.0),
+            }));
             let worker = engine.clone();
-            let done = tokio::spawn(async move { worker.run_job(job).await }).await;
-            if let Err(e) = done {
-                engine.abandon(id, &e.to_string()).await;
-            }
-            engine.inner.events.run_state(None);
-            engine.release();
-        });
-        Ok(id)
+            tokio::spawn(async move {
+                let _lock = lock;
+                let inner = worker.clone();
+                let done = tokio::spawn(async move { inner.run_job(job).await }).await;
+                let aftermath = match done {
+                    Ok(a) => Some(a),
+                    Err(e) => {
+                        worker.abandon(id, &e.to_string()).await;
+                        None
+                    }
+                };
+                worker.inner.events.run_state(None);
+                // the run is over: a slow notifier does not keep it "running"
+                worker.inner.announcing.fetch_add(1, Ordering::AcqRel);
+                drop(_lock);
+                if let Some(a) = aftermath {
+                    worker.announce(a).await;
+                }
+                worker.inner.announcing.fetch_sub(1, Ordering::AcqRel);
+                worker.inner.idle.notify_waiters();
+            });
+            Ok(id)
+        })
+        .await
+        .unwrap_or_else(|e| {
+            Err(StartError::Store(StoreError::Invalid(format!(
+                "start task failed: {e}"
+            ))))
+        })
     }
 
     async fn accept(
@@ -294,6 +325,7 @@ impl Engine {
     ) -> Result<Job, StartError> {
         let (user, now) = (user.to_owned(), self.inner.env.now());
         let apply = kind == runs::RunKind::Apply;
+        let sessions = crate::run::session_key(&self.inner.env.sessions());
         self.inner
             .db
             .write(move |tx| {
@@ -313,12 +345,15 @@ impl Engine {
                 if let Some(id) = from_plan.filter(|_| apply) {
                     let rev = settings::get(tx, &keys::CONFIG_REV)?;
                     let run = runs::get(tx, id)?.map(|d| d.run);
-                    let planned_at = run
+                    let summary = run
                         .filter(|r| r.kind == runs::RunKind::Plan && r.status == runs::RunStatus::Ok)
-                        .and_then(|r| r.summary)
-                        .and_then(|s| s.get("rev").and_then(Value::as_i64));
-                    match (planned_at == Some(rev), runs::load_plan(tx, id)?) {
-                        (true, Some(ranges)) => plan = Some((id, ranges)),
+                        .and_then(|r| r.summary);
+                    let planned_at = summary.as_ref().and_then(|s| s.get("rev").and_then(Value::as_i64));
+                    // an SSH session that opened since is not exempt in the plan
+                    let same_sessions = summary.as_ref().and_then(|s| s.get("sessions").and_then(Value::as_str))
+                        == Some(sessions.as_str());
+                    match (planned_at == Some(rev) && same_sessions, runs::load_plan(tx, id)?) {
+                        (true, Some(ranges)) => plan = Some((id, rev, ranges)),
                         _ => return Ok(Err(StartError::PlanOutdated)),
                     }
                 }

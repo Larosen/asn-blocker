@@ -42,6 +42,7 @@ struct Key {
     last_apply: Option<i64>,
     sessions: Vec<Session>,
     active_policies: u64,
+    safety: Safety,
 }
 
 pub(crate) struct PreviewEntry {
@@ -68,7 +69,7 @@ impl Engine {
         let mut slot = self.inner.preview.lock().await;
         let now = self.inner.env.now();
         let sessions = self.inner.env.sessions();
-        let (rev, routes_updated, last_apply, active_policies) = self
+        let (rev, routes_updated, last_apply, active_policies, safety) = self
             .inner
             .db
             .read(move |c| {
@@ -81,6 +82,7 @@ impl Engine {
                     settings::get(c, &keys::ROUTES_UPDATED)?,
                     runs::last_apply(c, true)?.map(|r| r.id),
                     count(c, &f)?,
+                    Safety::load(c)?,
                 ))
             })
             .await?;
@@ -90,6 +92,7 @@ impl Engine {
             last_apply,
             sessions,
             active_policies,
+            safety: safety.clone(),
         };
         if let Some(e) = slot.as_ref()
             && e.key == key
@@ -104,11 +107,7 @@ impl Engine {
             captcha: texts(&eval.ranges.captcha),
         };
         let exist = rules_exist(&inputs);
-        let (applied, safety) = self
-            .inner
-            .db
-            .read(|c| Ok((runs::applied(c)?, Safety::load(c)?)))
-            .await?;
+        let applied = self.inner.db.read(runs::applied).await?;
         let preview = Preview {
             rev,
             ban: counts(&desired.ban, &applied.ban),

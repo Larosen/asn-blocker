@@ -105,6 +105,9 @@ pub trait Lapi: Send + Sync {
     fn delete_ids<'a>(&'a self, ids: &'a [i64]) -> BoxFuture<'a, Result<(), LapiError>>;
     /// Recent alerts, newest first (D-4.5); entries that do not look like alerts are skipped.
     fn alerts(&self, q: AlertQuery) -> BoxFuture<'_, Result<Vec<Alert>, LapiError>>;
+    /// Ids of the active decisions of `reason` that someone else created: their alert's scope is not this app's and
+    /// their origin is one of [`MANUAL_ORIGINS`] (the adoption of spec §7.5). Own decisions are never listed.
+    fn foreign_ids<'a>(&'a self, reason: &'a str) -> BoxFuture<'a, Result<Vec<i64>, LapiError>>;
     /// Deletes decisions of `scenario` with one of the `origins`; returns how many (D-4.6, adoption of spec §7.5).
     fn delete_by_scenario<'a>(
         &'a self,
@@ -449,6 +452,35 @@ impl LapiClient {
         Ok(out)
     }
 
+    async fn foreign_decisions(&self, reason: &str) -> Result<Vec<i64>, LapiError> {
+        let query = [("scenario", reason), ("has_active_decision", "true"), ("limit", "0")];
+        let answer = self.request(Method::GET, "/alerts", &query, None).await?;
+        let alerts = match &answer {
+            None | Some(Value::Null) => return Ok(Vec::new()),
+            Some(Value::Array(a)) => a,
+            Some(_) => return Err(LapiError::Malformed("LAPI alerts answer is not a list".to_owned())),
+        };
+        let mut out = Vec::new();
+        for alert in alerts {
+            if alert.pointer("/source/scope").and_then(Value::as_str) == Some(OWN_SOURCE) {
+                continue;
+            }
+            let decisions = alert.get("decisions").and_then(Value::as_array);
+            for d in decisions.into_iter().flatten() {
+                let origin = d.get("origin").and_then(Value::as_str).unwrap_or_default();
+                let remaining = go_duration(d.get("duration").and_then(Value::as_str).unwrap_or_default());
+                if d.get("scenario").and_then(Value::as_str) == Some(reason)
+                    && MANUAL_ORIGINS.contains(&origin)
+                    && remaining > 0.0
+                    && let Some(id) = d.get("id").and_then(Value::as_i64)
+                {
+                    out.push(id);
+                }
+            }
+        }
+        Ok(out)
+    }
+
     async fn delete_all(&self, ids: &[i64]) -> Result<(), LapiError> {
         let next = Mutex::new(ids.iter());
         type Worker<'a> = Pin<Box<dyn std::future::Future<Output = Result<(), LapiError>> + Send + 'a>>;
@@ -576,6 +608,10 @@ impl Lapi for LapiClient {
 
     fn alerts(&self, q: AlertQuery) -> BoxFuture<'_, Result<Vec<Alert>, LapiError>> {
         Box::pin(self.recent_alerts(q))
+    }
+
+    fn foreign_ids<'a>(&'a self, reason: &'a str) -> BoxFuture<'a, Result<Vec<i64>, LapiError>> {
+        Box::pin(self.foreign_decisions(reason))
     }
 
     fn delete_by_scenario<'a>(

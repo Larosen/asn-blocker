@@ -7,7 +7,7 @@ use std::time::Duration;
 use futures_core::future::BoxFuture;
 
 use crate::LapiError;
-use crate::client::{Alert, AlertQuery, DecisionType, Lapi, OWN_SOURCE, OwnDecision};
+use crate::client::{Alert, AlertQuery, DecisionType, Lapi, MANUAL_ORIGINS, OWN_SOURCE, OwnDecision};
 
 const ORIGIN: &str = "cscli-import";
 
@@ -155,6 +155,17 @@ impl Lapi for FakeLapi {
                 0 => newest_first.collect(),
                 n => newest_first.take(n as usize).collect(),
             }
+        }))
+    }
+
+    fn foreign_ids<'a>(&'a self, reason: &'a str) -> BoxFuture<'a, Result<Vec<i64>, LapiError>> {
+        ready(self.enter("foreign_ids").map(|s| {
+            s.decisions
+                .iter()
+                .filter(|d| d.scope != OWN_SOURCE && d.scenario == reason && d.until > s.now)
+                .filter(|d| MANUAL_ORIGINS.contains(&d.origin.as_str()))
+                .map(|d| d.id)
+                .collect()
         }))
     }
 
