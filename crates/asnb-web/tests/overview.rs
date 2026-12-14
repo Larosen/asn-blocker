@@ -90,6 +90,6 @@ async fn overview_renders_numbers_and_attention() {
     assert!(html.contains("0.4 %"), "{html}");
     assert!(html.contains("16.8 M addresses blocked"));
     assert!(html.contains("Rules changed"));
-    assert!(html.contains("&lt;b&gt;down&lt;/b&gt;"));
+    assert!(html.contains("&#60;b&#62;down&#60;/b&#62;") || html.contains("&lt;b&gt;down&lt;/b&gt;"));
     assert!(!html.contains("<b>down</b>"));
 }
