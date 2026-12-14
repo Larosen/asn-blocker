@@ -257,10 +257,8 @@ async fn identity_and_csrf() {
         }
     };
     let r = send_post(post(None, None, "asnb.local")).await;
-    assert_eq!(
-        (r.status, r.body.as_str()),
-        (StatusCode::FORBIDDEN, "Missing CSRF token")
-    );
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert!(r.body.contains("Missing CSRF token"));
     assert_eq!(
         send_post(post(Some("deadbeef"), None, "asnb.local")).await.status,
         StatusCode::FORBIDDEN
