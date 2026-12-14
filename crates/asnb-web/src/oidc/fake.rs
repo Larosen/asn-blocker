@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use axum::Router;
-use axum::extract::{Form, State};
+use axum::extract::{Form, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -107,6 +107,7 @@ impl FakeProvider {
         *lock(&inner.base) = format!("http://{}", listener.local_addr()?);
         let app = Router::new()
             .route("/.well-known/openid-configuration", get(discovery))
+            .route("/authorize", get(authorize))
             .route("/jwks", get(jwks))
             .route("/token", post(token))
             .route("/userinfo", get(userinfo))
@@ -175,6 +176,34 @@ async fn discovery(State(s): State<Arc<Inner>>) -> Response {
         doc["end_session_endpoint"] = json!(format!("{base}/logout"));
     }
     axum::Json(doc).into_response()
+}
+
+/// Demo mode: the browser's visit at the provider, approved at once with the default claims.
+async fn authorize(State(s): State<Arc<Inner>>, Query(q): Query<HashMap<String, String>>) -> Response {
+    let (Some(redirect), Some(state), Some(nonce), Some(challenge)) = (
+        q.get("redirect_uri"),
+        q.get("state"),
+        q.get("nonce"),
+        q.get("code_challenge"),
+    ) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let code = format!("code-{}", s.counter.fetch_add(1, Ordering::SeqCst));
+    lock(&s.codes).insert(
+        code.clone(),
+        Issued {
+            claims: json!({}),
+            signing: Signing::Es256,
+            nonce: nonce.clone(),
+            challenge: challenge.clone(),
+        },
+    );
+    let sep = if redirect.contains('?') { '&' } else { '?' };
+    let to = format!(
+        "{redirect}{sep}code={code}&state={}",
+        url::form_urlencoded::byte_serialize(state.as_bytes()).collect::<String>()
+    );
+    ([(axum::http::header::LOCATION, to)], StatusCode::SEE_OTHER).into_response()
 }
 
 async fn jwks(State(s): State<Arc<Inner>>) -> Response {

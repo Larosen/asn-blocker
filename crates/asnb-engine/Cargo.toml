@@ -9,6 +9,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Test-only switches (the routing plausibility check).
+test-support = []
+
 [dependencies]
 asnb-crowdsec = { path = "../asnb-crowdsec" }
 asnb-net.workspace = true
@@ -27,6 +31,7 @@ tracing.workspace = true
 webpki-root-certs.workspace = true
 
 [dev-dependencies]
+asnb-engine = { path = ".", features = ["test-support"] }
 axum.workspace = true
 ipnet.workspace = true
 tempfile.workspace = true

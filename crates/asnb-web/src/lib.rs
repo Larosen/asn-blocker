@@ -29,8 +29,14 @@ pub fn router(state: AppState) -> Router {
 
 /// [`router`] with extra routes inside the guard (for tests that need a failing route).
 pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
+    let demo = if state.cfg().demo {
+        routes::demo::routes()
+    } else {
+        Router::new()
+    };
     Router::new()
         .route("/healthz", get(healthz))
+        .merge(demo)
         .merge(shell::routes())
         .merge(routes::routes())
         .merge(oidc::routes())

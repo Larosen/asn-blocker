@@ -58,7 +58,7 @@ impl Engine {
     }
 
     /// Replaces the plausibility check of the next loads. For tests: the real thresholds need a million lines.
-    #[doc(hidden)]
+    #[cfg(feature = "test-support")]
     pub fn set_routing_plausibility(&self, f: fn(u64, u64) -> Result<(), String>) {
         *self.inner.bg.plausible.lock().unwrap_or_else(PoisonError::into_inner) = f;
     }

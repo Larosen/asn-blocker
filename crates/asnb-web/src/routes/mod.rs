@@ -8,6 +8,7 @@ use crate::auth::peer_addr;
 use crate::{AppState, WebError, net};
 
 pub mod access;
+pub mod demo;
 pub mod events;
 pub mod login;
 pub mod ranges;

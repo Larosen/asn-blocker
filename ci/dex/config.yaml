@@ -1,0 +1,25 @@
+# Dex for the `oidc` CI job: one confidential client and two local users. Not for production.
+issuer: http://127.0.0.1:5556/dex
+storage:
+  type: memory
+web:
+  http: 0.0.0.0:5556
+oauth2:
+  skipApprovalScreen: true
+enablePasswordDB: true
+staticClients:
+  - id: asn-blocker
+    name: asn-blocker
+    secret: dex-ci-client-secret
+    redirectURIs:
+      - http://app.test/auth/oidc/callback
+# Both passwords are "password". Local users have no groups, so the test allows alice by name.
+staticPasswords:
+  - email: alice@example.org
+    username: alice
+    userID: 08a8684b-db88-4b73-90a9-3cd1661f5466
+    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+  - email: bob@example.org
+    username: bob
+    userID: 3b9a1e2c-6a4f-4d0e-9c52-1f7d3b6a8e90
+    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
