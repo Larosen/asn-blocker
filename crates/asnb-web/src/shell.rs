@@ -1,4 +1,4 @@
-//! The layout around every page, and the routes of the pages. Phase 5 replaces the stub bodies.
+//! The layout around every page, and the routes of the pages that are still stubs.
 
 use askama::Template;
 use axum::Router;
@@ -31,6 +31,8 @@ pub struct Page {
     pub nav: NavItem,
     pub body: String,
     pub csrf: String,
+    pub user: String,
+    pub sign_out: bool,
     pub version: &'static str,
     pub demo: bool,
 }
@@ -55,8 +57,6 @@ struct Stub<'a> {
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
-        .route("/", get(|s, i| page(s, i, "Overview", NavItem::Overview)))
-        .route("/rules/networks", get(|s, i| page(s, i, "Networks", NavItem::Networks)))
         .route(
             "/rules/allow",
             get(|s, i| page(s, i, "Allow & protect", NavItem::Allow)),
@@ -90,11 +90,24 @@ async fn page(
     let body = Stub { name: title }
         .render()
         .map_err(|e| WebError::Internal(format!("template: {e}")))?;
+    render_page(&state, &ident, title, nav, body).await
+}
+
+/// The one way a page is rendered: the layout around `body`, the CSRF token, `no-store`.
+pub(crate) async fn render_page(
+    state: &AppState,
+    ident: &Identity,
+    title: &str,
+    nav: NavItem,
+    body: String,
+) -> Result<Response, WebError> {
     let page = Page {
         title: title.to_owned(),
         nav,
         body,
-        csrf: crate::auth::csrf_token(&state, &ident).await?,
+        csrf: crate::auth::csrf_token(state, ident).await?,
+        user: ident.user.clone(),
+        sign_out: ident.session_hash.is_some(),
         version: state.cfg().version,
         demo: state.cfg().demo,
     };

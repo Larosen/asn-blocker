@@ -54,3 +54,104 @@ pub fn fixture_with(resolver: Arc<dyn asnb_web::net::Resolver>) -> Fixture {
     );
     Fixture { dir, db, env, state }
 }
+
+/// A signed-in client: proxy mode with `alice` behind the trusted peer 10.0.0.1.
+pub struct Web {
+    pub f: Fixture,
+    app: axum::Router,
+}
+
+pub struct Reply {
+    pub status: axum::http::StatusCode,
+    pub headers: axum::http::HeaderMap,
+    pub bytes: Vec<u8>,
+}
+
+impl Reply {
+    pub fn text(&self) -> String {
+        String::from_utf8_lossy(&self.bytes).into_owned()
+    }
+}
+
+async fn csrf_route(
+    axum::extract::State(s): axum::extract::State<AppState>,
+    id: asnb_web::auth::Identity,
+) -> Result<String, asnb_web::WebError> {
+    asnb_web::auth::csrf_token(&s, &id).await
+}
+
+impl Web {
+    pub async fn new() -> Web {
+        use asnb_store::settings::{self, AuthMode, keys};
+        let f = fixture();
+        let app = asnb_web::router_with(
+            f.state.clone(),
+            axum::Router::new().route("/csrf", axum::routing::get(csrf_route)),
+        );
+        let w = Web { f, app };
+        w.f.db
+            .write(|tx| {
+                settings::put(tx, &keys::AUTH_MODE, &Some(AuthMode::Proxy))?;
+                settings::put(tx, &keys::TRUSTED_PROXIES, &vec!["10.0.0.0/8".to_owned()])?;
+                settings::put(tx, &keys::SERVER_SECRET, &Some("server-secret".to_owned()))?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        w
+    }
+
+    pub async fn send(&self, method: &str, uri: &str, headers: &[(&str, &str)], body: String) -> Reply {
+        use tower::ServiceExt;
+        let mut b = axum::http::Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("remote-user", "alice");
+        for (k, v) in headers {
+            b = b.header(*k, *v);
+        }
+        let mut req = b.body(axum::body::Body::from(body)).unwrap();
+        req.extensions_mut().insert(axum::extract::ConnectInfo(
+            "10.0.0.1:4000".parse::<std::net::SocketAddr>().unwrap(),
+        ));
+        let (p, b) = self.app.clone().oneshot(req).await.unwrap().into_parts();
+        Reply {
+            status: p.status,
+            headers: p.headers,
+            bytes: axum::body::to_bytes(b, usize::MAX).await.unwrap().to_vec(),
+        }
+    }
+
+    pub async fn get(&self, uri: &str) -> Reply {
+        self.send("GET", uri, &[], String::new()).await
+    }
+
+    /// An htmx POST of a urlencoded form, with the CSRF token.
+    pub async fn post(&self, uri: &str, form: &str) -> Reply {
+        let token = self.get("/csrf").await.text();
+        self.send(
+            "POST",
+            uri,
+            &[
+                ("content-type", "application/x-www-form-urlencoded"),
+                ("hx-request", "true"),
+                ("x-csrf-token", &token),
+            ],
+            form.to_owned(),
+        )
+        .await
+    }
+
+    pub async fn audit_count(&self, action: &'static str) -> usize {
+        self.f
+            .db
+            .read(move |c| {
+                Ok(asnb_store::audit::list(c, 1000, None)?
+                    .iter()
+                    .filter(|r| r.action == action)
+                    .count())
+            })
+            .await
+            .unwrap()
+    }
+}

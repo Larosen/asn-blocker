@@ -30,6 +30,7 @@ struct Inner {
     auth: AuthRuntime,
     oidc: crate::oidc::Runtime,
     shutdown: tokio_util::sync::CancellationToken,
+    map: tokio::sync::Mutex<Option<std::sync::Arc<crate::pages::map::MapData>>>,
 }
 
 /// Runtime state of sign-in: the throttle and the hashing slots.
@@ -121,6 +122,7 @@ impl AppState {
                 auth: AuthRuntime::default(),
                 oidc: crate::oidc::Runtime::default(),
                 shutdown: tokio_util::sync::CancellationToken::new(),
+                map: tokio::sync::Mutex::new(None),
             }),
         }
     }
@@ -140,6 +142,11 @@ impl AppState {
     /// Cancelled on shutdown: open event streams end at once.
     pub fn shutdown(&self) -> &tokio_util::sync::CancellationToken {
         &self.inner.shutdown
+    }
+
+    /// The cached coverage grid of the applied state.
+    pub(crate) fn map_cache(&self) -> &tokio::sync::Mutex<Option<Arc<crate::pages::map::MapData>>> {
+        &self.inner.map
     }
 
     pub fn engine(&self) -> &Engine {

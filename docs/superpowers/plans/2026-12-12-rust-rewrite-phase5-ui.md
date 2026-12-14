@@ -75,7 +75,7 @@ Everything in the roadmap's Global Constraints and in phase 4's, plus:
   - `crates/asnb-web/templates/layout.html`
   - `crates/asnb-web/src/shell.rs`
   - `crates/asnb-web/templates/apply_bar.html`
-- Test: `crates/asnb-web/tests/guard.rs` (extend: the layout links the new scripts and has a sign-out form)
+- Test: `crates/asnb-web/tests/overview.rs` (the layout links the scripts, which are served)
 
 **Interfaces:**
 - Produces:
@@ -84,7 +84,7 @@ Everything in the roadmap's Global Constraints and in phase 4's, plus:
   - `theme.js` (blocking, in `<head>`): sets `data-theme` from `localStorage["asnb-theme"]` before first paint; a `<select id="theme">` in the header changes and stores it.
   - Busy state is CSS only: htmx puts `.htmx-request` on the element, `base.css` shows the spinner and pins the width (`includeIndicatorStyles` stays false).
 
-- [ ] **Step 1: Extend `guard.rs` test** with the assertions above; **Step 2:** implement; **Step 3:** `cargo check --all-targets`; **Step 4:** commit `asnb-web: design tokens, theme switch, toasts`.
+- [ ] **Step 1: Assert in `overview_renders_numbers_and_attention`** that the layout links and serves the scripts; **Step 2:** implement; **Step 3:** `cargo check --all-targets`; **Step 4:** commit `asnb-web: design tokens, theme switch, toasts`.
 
 ### Task 2: Overview page and the map (prototype)
 

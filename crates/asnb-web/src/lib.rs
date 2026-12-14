@@ -5,6 +5,7 @@ mod error;
 mod guard;
 pub mod net;
 pub mod oidc;
+mod pages;
 mod routes;
 pub mod shell;
 mod state;
@@ -37,6 +38,7 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
     Router::new()
         .route("/healthz", get(healthz))
         .merge(demo)
+        .merge(pages::routes())
         .merge(shell::routes())
         .merge(routes::routes())
         .merge(oidc::routes())

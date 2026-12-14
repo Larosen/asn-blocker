@@ -214,6 +214,8 @@ async fn account_page(State(state): State<AppState>, ident: Identity) -> Result<
         nav: NavItem::Settings,
         body,
         csrf,
+        user: ident.user.clone(),
+        sign_out: ident.session_hash.is_some(),
         version: state.cfg().version,
         demo: state.cfg().demo,
     };

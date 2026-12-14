@@ -6,13 +6,15 @@
 <meta name="csrf-token" content="{{ csrf }}">
 <title>{{ title }} · asn-blocker</title>
 <link rel="stylesheet" href="/static/css/base.css">
+<script src="/static/js/theme.js"></script>
 <script src="/static/vendor/htmx.min.js" defer></script>
 <script src="/static/vendor/htmx-ext-sse.js" defer></script>
 <script src="/static/vendor/htmx-ext-preload.js" defer></script>
 <script src="/static/vendor/idiomorph-ext.min.js" defer></script>
 <script src="/static/js/csrf.js" defer></script>
+<script src="/static/js/toast.js" defer></script>
 </head>
-<body hx-ext="preload">
+<body hx-ext="preload,morph">
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
 <a class="brand" href="/">asn-blocker</a>
@@ -20,6 +22,17 @@
 <input type="search" name="ip" placeholder="Check IP" aria-label="Check IP" autocomplete="off">
 </form>
 {% if demo %}<span class="badge">Demo</span>{% endif %}
+<div class="tools">
+<label class="theme"><span class="sr">Theme</span>
+<select id="theme" name="theme">
+<option value="auto">Auto</option>
+<option value="light">Light</option>
+<option value="dark">Dark</option>
+<option value="oled">OLED</option>
+</select></label>
+<span class="user">{{ user }}</span>
+{% if sign_out %}<form method="post" action="/logout"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn ghost" type="submit">Sign out</button></form>{% endif %}
+</div>
 </header>
 <nav class="side" aria-label="Main">
 <a href="/"{{ self.cur(NavItem::Overview)|safe }}>Overview</a>

@@ -1,0 +1,55 @@
+<h1>Overview</h1>
+{% if !attention.is_empty() %}
+<section aria-labelledby="attention-h">
+<h2 id="attention-h" class="sr">Needs attention</h2>
+<ul class="attention">
+{% for a in attention %}<li>{{ a.text }}{% if let Some(href) = a.href %}<a href="{{ href }}">{{ a.link }}</a>{% endif %}</li>
+{% endfor %}</ul>
+</section>
+{% endif %}
+<section class="hero box" aria-labelledby="map-h">
+<div class="atlas">
+<div class="ticks" aria-hidden="true"><span>0.0.0.0</span><span>255.255.255.255</span></div>
+<canvas id="map" width="256" height="256" tabindex="0" role="img" aria-label="IPv4 map. Each cell is one /16 network. Use the arrow keys to move." data-src="/overview/map.bin"></canvas>
+<p id="readout" class="readout" role="status" aria-live="polite"></p>
+</div>
+<div>
+<p class="eyebrow" id="map-h">IPv4 address space</p>
+<p class="big">{{ headline }}</p>
+<p>{{ summary }}</p>
+<dl class="figures">
+<div><dt>Blocked</dt><dd class="num">{{ ban_ranges }}<small>ranges active</small></dd></div>
+<div><dt>Captcha</dt><dd class="num">{{ captcha_ranges }}<small>ranges active</small></dd></div>
+<div><dt>Last run</dt><dd>{{ last }}<small>{{ last_sub }}</small></dd></div>
+<div><dt>Next run</dt><dd>{{ next }}<small>{{ next_sub }}</small></dd></div>
+</dl>
+<ul class="legend" aria-label="Legend">
+<li class="b"><i></i>Blocked</li><li class="c"><i></i>Captcha</li><li><i></i>Not blocked</li>
+</ul>
+</div>
+</section>
+<div class="cols">
+<section class="box" aria-labelledby="rules-h">
+<h2 id="rules-h">Rules</h2>
+<ul class="links">
+<li><a href="/rules/networks"><span>Network rules</span><span class="num">{{ rules }}</span></a></li>
+<li><a href="/rules/allow/vpn"><span>Exempt VPN countries</span><span class="num">{{ vpn }}</span></a></li>
+<li><a href="/rules/allow"><span>Other exemptions</span><span class="num">{{ exemptions }}</span></a></li>
+<li><span>ASN name list</span><span class="num">{{ names }}</span></li>
+</ul>
+</section>
+<section class="box" aria-labelledby="watch-h">
+<h2 id="watch-h">Watched IPs <a href="/watched">Manage</a></h2>
+{% if watched.is_empty() %}
+<p class="empty">Watched IPs are checked after every run. You get an alert if one would be blocked, for example your own mobile IP.</p>
+{% else %}
+<table>
+<thead><tr><th>IP</th><th>Note</th><th>Status</th></tr></thead>
+<tbody>
+{% for w in watched %}<tr><td class="num">{{ w.ip }}</td><td>{{ w.note }}</td><td><span class="tag {{ w.class }}">{{ w.label }}</span></td></tr>
+{% endfor %}</tbody>
+</table>
+{% endif %}
+</section>
+</div>
+<script src="/static/js/map.js" defer></script>

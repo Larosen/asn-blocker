@@ -436,6 +436,8 @@ async fn access_page(State(state): State<AppState>, ident: Identity) -> Result<R
         nav: NavItem::Settings,
         body: html,
         csrf,
+        user: ident.user.clone(),
+        sign_out: ident.session_hash.is_some(),
         version: state.cfg().version,
         demo: state.cfg().demo,
     };
