@@ -43,6 +43,11 @@ impl Fixture {
 /// An empty data directory with a manual clock at [`T0`], a routing table of three prefixes (AS64500: 1.0.0.0/24 and
 /// 1.0.1.0/24, AS64501: 2.0.0.0/16) that is not marked as updated yet, and fake sources answering `data`.
 pub fn fixture(data: FakeData) -> Fixture {
+    fixture_with(FakeSources::new(data))
+}
+
+/// [`fixture`] with prepared fake sources (for example with failing methods).
+pub fn fixture_with(sources: FakeSources) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let mut b = RoutesBuilder::begin(dir.path()).unwrap();
     for (p, asn) in [("1.0.0.0/24", 64500), ("1.0.1.0/24", 64500), ("2.0.0.0/16", 64501)] {
@@ -50,7 +55,7 @@ pub fn fixture(data: FakeData) -> Fixture {
     }
     b.finish(|_, _| Ok(())).unwrap();
     let db = Db::open(dir.path()).unwrap();
-    let sources = Arc::new(FakeSources::new(data));
+    let sources = Arc::new(sources);
     let env = Env::manual(T0);
     let lookup = Lookup::new(
         db.clone(),

@@ -2,6 +2,10 @@
 
 pub mod env;
 pub mod error;
+pub mod evaluate;
 pub mod events;
+pub mod explain;
+pub mod gather;
+pub mod inputs;
 pub mod lookup;
 pub mod notify;

@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::inputs::Session;
+
 /// Clock, randomness and the paths of the SSH-session files. Cloning shares the (manual) state.
 #[derive(Clone)]
 pub struct Env {
@@ -24,6 +26,7 @@ struct Inner {
 struct Manual {
     now: f64,
     random: VecDeque<f64>,
+    sessions: Vec<Session>,
 }
 
 impl Env {
@@ -39,6 +42,7 @@ impl Env {
             Some(Mutex::new(Manual {
                 now,
                 random: VecDeque::new(),
+                sessions: Vec::new(),
             })),
         )
     }
@@ -68,6 +72,7 @@ impl Env {
                     Mutex::new(Manual {
                         now: m.now,
                         random: m.random.clone(),
+                        sessions: m.sessions.clone(),
                     })
                 }),
             }),
@@ -125,6 +130,22 @@ impl Env {
                 .unwrap_or_else(PoisonError::into_inner)
                 .random
                 .extend(values.iter().copied());
+        }
+    }
+
+    /// The active SSH sessions. The system environment has none yet (the reader of utmp comes with the self-protection
+    /// task); a manual one returns what [`Env::set_sessions`] set.
+    pub fn sessions(&self) -> Vec<Session> {
+        match &self.inner.manual {
+            Some(m) => m.lock().unwrap_or_else(PoisonError::into_inner).sessions.clone(),
+            None => Vec::new(),
+        }
+    }
+
+    /// Manual environments only.
+    pub fn set_sessions(&self, sessions: Vec<Session>) {
+        if let Some(m) = &self.inner.manual {
+            m.lock().unwrap_or_else(PoisonError::into_inner).sessions = sessions;
         }
     }
 

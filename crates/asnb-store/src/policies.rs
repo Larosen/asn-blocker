@@ -8,6 +8,7 @@
 
 use rusqlite::types::Value;
 use rusqlite::{Connection, Row, Transaction, params_from_iter};
+use serde::{Deserialize, Serialize};
 
 use crate::StoreError;
 use crate::settings::bump_rev;
@@ -21,7 +22,8 @@ pub mod vpn;
 const COLUMNS: &str = "id, source, value, effect, locked, name, note, origin, created, updated, expires_at";
 
 /// What kind of network a policy names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Source {
     /// An AS number (`'24940'`).
     Asn,
@@ -59,7 +61,8 @@ impl Source {
 }
 
 /// What a policy does. Precedence per address: allow > cap > ban > captcha ([`Effect::rank`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Effect {
     Ban,
     Captcha,
@@ -132,7 +135,8 @@ impl From<Block> for Effect {
 }
 
 /// Where a policy came from. The API exposes it as the rule's "source".
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
 pub enum Origin {
     Manual,
     /// The prototype `config.json` import.
@@ -163,8 +167,20 @@ impl Origin {
     }
 }
 
+impl From<String> for Origin {
+    fn from(s: String) -> Origin {
+        Origin::parse(s)
+    }
+}
+
+impl From<Origin> for String {
+    fn from(o: Origin) -> String {
+        o.as_str().to_owned()
+    }
+}
+
 /// A stored policy.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Policy {
     pub id: i64,
     pub source: Source,

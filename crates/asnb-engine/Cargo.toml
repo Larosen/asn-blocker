@@ -10,6 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+asnb-net.workspace = true
 asnb-sources = { path = "../asnb-sources" }
 asnb-store = { path = "../asnb-store" }
 futures-core.workspace = true

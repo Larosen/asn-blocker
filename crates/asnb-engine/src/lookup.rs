@@ -37,7 +37,7 @@ pub enum Mode {
     LocalOnly,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct RoutingStatus {
     /// The table exists, has prefixes and is younger than three days.
     pub fresh: bool,
