@@ -233,6 +233,19 @@ fn get_strict_refuses_an_undecodable_value() {
 }
 
 #[test]
+fn auth_mode_oidc_round_trips() {
+    let (_d, db) = db();
+    db.blocking_write(|tx| put(tx, &keys::AUTH_MODE, &Some(AuthMode::Oidc)).map(|_| ()))
+        .unwrap();
+    let stored: String = db
+        .blocking_read(|c| Ok(c.query_row("SELECT value FROM settings WHERE key='auth_mode'", [], |r| r.get(0))?))
+        .unwrap();
+    assert_eq!(stored, r#""oidc""#);
+    let mode = db.blocking_read(|c| get_strict(c, &keys::AUTH_MODE)).unwrap();
+    assert_eq!(mode, Some(AuthMode::Oidc));
+}
+
+#[test]
 fn put_over_an_unparsable_stored_value_writes() {
     let (_dir, db) = db();
     raw(&db, "interval_hours", "not json");

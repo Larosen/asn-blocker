@@ -34,6 +34,7 @@ impl<T> Key<T> {
 pub enum AuthMode {
     Proxy,
     Local,
+    Oidc,
 }
 
 /// CrowdSec backend. `null` (not connected) is `None` of `Option<CrowdsecMode>`.

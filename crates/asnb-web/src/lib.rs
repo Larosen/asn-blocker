@@ -1,5 +1,6 @@
 //! HTTP server, sign-in and the web interface.
 
+pub mod auth;
 mod error;
 mod guard;
 pub mod net;

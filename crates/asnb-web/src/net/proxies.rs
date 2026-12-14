@@ -33,12 +33,7 @@ fn is_name(s: &str) -> bool {
     }
     let tail = |l: &str| l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
     labels.iter().enumerate().all(|(n, l)| {
-        let ok_len = if n == 0 {
-            (1..=63).contains(&l.len())
-        } else {
-            (1..=63).contains(&l.len())
-        };
-        ok_len && tail(l) && (n > 0 || l.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric))
+        (1..=63).contains(&l.len()) && tail(l) && (n > 0 || l.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric))
     })
 }
 
