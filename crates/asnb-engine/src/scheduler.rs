@@ -23,6 +23,7 @@ const DAY: f64 = 86_400.0;
 const PRUNE_EVERY: f64 = DAY;
 const ATTACKERS_EVERY: f64 = 3600.0;
 const ATTACKERS_RETRY: f64 = 900.0;
+const ATTACKERS_DEADLINE: Duration = Duration::from_secs(120);
 const ROUTING_EVERY: f64 = DAY;
 const ROUTING_RETRY: f64 = 3600.0;
 const NAMES_EVERY: f64 = 7.0 * DAY;
@@ -98,9 +99,17 @@ struct Cadence {
 }
 
 impl Engine {
-    /// Starts the timer task without attackers collection.
+    /// Starts the timer task. Attackers are collected with [`Engine::collect_attackers`].
     pub fn spawn_scheduler(&self) -> SchedulerHandle {
-        self.spawn_scheduler_with(Hooks::default())
+        let engine = self.clone();
+        let poll: AttackersPoll = Arc::new(move || {
+            let engine = engine.clone();
+            Box::pin(async move {
+                engine.collect_attackers().await.map_err(|e| e.to_string())?;
+                Ok(!engine.take_auto_added().is_empty())
+            })
+        });
+        self.spawn_scheduler_with(Hooks { attackers: Some(poll) })
     }
 
     pub fn spawn_scheduler_with(&self, hooks: Hooks) -> SchedulerHandle {
@@ -114,8 +123,23 @@ impl Engine {
                     Ok(Some(Cmd::Tick(reply))) => Some(reply),
                     Err(_) => None,
                 };
-                if let Err(e) = engine.tick(&hooks, &mut cadence).await {
-                    tracing::error!("Scheduler error: {e}");
+                // in its own task, so that a panic is logged and the timer goes on
+                let (e, h) = (engine.clone(), hooks.clone());
+                let tick = tokio::spawn(async move {
+                    let result = e.tick(&h, &mut cadence).await;
+                    (result, cadence)
+                });
+                match tick.await {
+                    Ok((result, c)) => {
+                        cadence = c;
+                        if let Err(e) = result {
+                            tracing::error!("Scheduler error: {e}");
+                        }
+                    }
+                    Err(e) => {
+                        tracing::error!("Scheduler tick failed: {e}");
+                        cadence = Cadence::default();
+                    }
                 }
                 if let Some(r) = reply {
                     let _ = r.send(());
@@ -156,16 +180,10 @@ impl Engine {
     async fn tick(&self, hooks: &Hooks, st: &mut Cadence) -> Result<(), StoreError> {
         let bg = &self.inner.bg;
         let now = self.inner.env.now();
+        // a rule that expires before the first manual apply must not make a run due after it
         if self.expire_rules(now).await? {
-            bg.release.store(true, Ordering::Release);
+            self.release_run().await?;
         }
-        self.start_due_run(now).await?;
-
-        if st.last_prune.is_none_or(|t| now - t > PRUNE_EVERY) {
-            self.inner.db.write(move |tx| prune::prune(tx, now)).await?;
-            st.last_prune = Some(now);
-        }
-
         let (mode, attackers_at, routes_at, routes_tried, names_at) = self
             .inner
             .db
@@ -180,28 +198,46 @@ impl Engine {
             })
             .await?;
 
-        let attackers_due = mode.is_some()
-            && now - attackers_at.unwrap_or(0.0) > ATTACKERS_EVERY
-            && st.last_attackers.is_none_or(|t| now - t > ATTACKERS_RETRY);
-        if let (true, Some(poll), Ok(guard)) = (attackers_due, &hooks.attackers, bg.attackers.clone().try_lock_owned())
-        {
-            st.last_attackers = Some(now);
-            self.spawn_attackers(guard, poll.clone());
-        }
-
+        // the load first: a stale table then makes the run wait for it
         if now - routes_at.unwrap_or(0.0) > ROUTING_EVERY && now - routes_tried.unwrap_or(0.0) > ROUTING_RETRY {
             match self.start_routing_refresh(None).await {
                 Ok(()) | Err(RefreshError::Running | RefreshError::TooSoon | RefreshError::Failed(_)) => {}
                 Err(RefreshError::Store(e)) => return Err(e),
             }
         }
+        self.start_due_run(now).await?;
 
-        if let (true, Ok(guard)) = (now - names_at > NAMES_EVERY, bg.names.clone().try_lock_owned()) {
+        if st.last_prune.is_none_or(|t| now - t > PRUNE_EVERY) {
+            self.inner.db.write(move |tx| prune::prune(tx, now)).await?;
+            st.last_prune = Some(now);
+        }
+
+        let attackers_due = mode.is_some()
+            && now - attackers_at.unwrap_or(0.0) > ATTACKERS_EVERY
+            && st.last_attackers.is_none_or(|t| now - t > ATTACKERS_RETRY);
+        if let (true, Some(poll)) = (attackers_due, &hooks.attackers)
+            && let Ok(guard) = bg.attackers.clone().try_lock_owned()
+        {
+            st.last_attackers = Some(now);
+            self.spawn_attackers(guard, poll.clone());
+        }
+
+        if now - names_at > NAMES_EVERY
+            && let Ok(guard) = bg.names.clone().try_lock_owned()
+        {
             let engine = self.clone();
             tokio::spawn(async move {
                 // logged and stored by the load
                 let _ = engine.load_names(guard).await;
             });
+        }
+        Ok(())
+    }
+
+    /// Makes a run due right away, if scheduled runs exist at all (a manual apply has happened).
+    async fn release_run(&self) -> Result<(), StoreError> {
+        if self.next_run().await?.is_some() {
+            self.inner.bg.release.store(true, Ordering::Release);
         }
         Ok(())
     }
@@ -264,9 +300,16 @@ impl Engine {
         let engine = self.clone();
         tokio::spawn(async move {
             let _guard = guard;
-            let result = poll().await;
+            let result = match tokio::time::timeout(ATTACKERS_DEADLINE, poll()).await {
+                Ok(r) => r,
+                Err(_) => Err("collection timed out".to_owned()),
+            };
             match &result {
-                Ok(true) => engine.inner.bg.release.store(true, Ordering::Release),
+                Ok(true) => {
+                    if let Err(e) = engine.release_run().await {
+                        tracing::error!("Scheduler error: {e}");
+                    }
+                }
                 Ok(false) => {}
                 Err(e) => tracing::warn!("Attackers: {e}"),
             }

@@ -216,7 +216,10 @@ impl T {
 
     /// Moves the clock and ticks; loads the tick started finish before this returns.
     async fn tick_after(&self, h: &asnb_engine::scheduler::SchedulerHandle, seconds: f64) {
-        self.tick_nowait(h, seconds).await;
+        // the table counts as just updated: no routing load is due
+        self.f.env.advance(seconds);
+        self.f.table_updated(0.0).await;
+        self.tick_nowait(h, 0.0).await;
         self.engine.wait_loads().await;
     }
 
@@ -309,7 +312,13 @@ async fn scheduler_cadence() {
         .write(|tx| asnb_store::cache::put(tx, "old", &1, T0 - 8.0 * DAY))
         .await
         .unwrap();
+    // a rule that expires before the first manual apply must not make a run due after it
+    t.f.db
+        .write(|tx| upsert(tx, &[pol(Source::Asn, "64502", Effect::Captcha, Some(T0 + 30.0))], T0))
+        .await
+        .unwrap();
     assert_eq!(t.tick_run(&h, 60.0).await, 0);
+    assert_eq!(t.count("SELECT count(*) FROM policies WHERE value='64502'").await, 0);
     assert_eq!(t.count("SELECT count(*) FROM cache WHERE key='old'").await, 1);
     assert_eq!(polls.count(), 1, "the first tick collects attackers");
     assert_eq!(t.tick_run(&h, DAY).await, 0);
@@ -382,7 +391,7 @@ async fn scheduler_cadence() {
     assert_eq!(
         t.count("SELECT count(*) FROM audit_log WHERE action='asn.expired'")
             .await,
-        0
+        1
     );
     assert_eq!(t.tick_run(&h, 60.0).await, 1);
     let row = t.f.db.read(|c| audit::list(c, 50, None)).await.unwrap();
@@ -453,13 +462,13 @@ async fn routing_load_and_runs() {
     t.engine.wait_idle().await;
     assert!(id > 0);
     // the table is 2 days old: usable, but a new one is due; the download never finishes
+    t.f.env.advance(2.0 * DAY);
     t.f.table_updated(2.0 * DAY).await;
     t.f.db
-        .write(|tx| settings::put(tx, &keys::ROUTES_TRIED, &Some(T0 - 2.0 * DAY)))
+        .write(|tx| settings::put(tx, &keys::ROUTES_TRIED, &Some(T0)))
         .await
         .unwrap();
     let gate = t.src.arm_gate();
-    t.f.env.advance(2.0 * DAY);
     assert_eq!(t.tick_run_nowait(&h, 0.0).await, 1, "the due run starts");
     t.f.env.advance(1.0);
     assert!(matches!(
@@ -670,6 +679,20 @@ async fn routing_refresh() {
         "{e}"
     );
 
+    // a line over 64 KiB fails the load; the old table stays
+    t.f.env.advance(601.0);
+    let mut huge = table(3000, 300, &extra);
+    huge.push(format!("{}{}", jsonl("31.0.0.0/16", 65200, 100), " ".repeat(70 * 1024)));
+    *t.src.table.lock().unwrap() = huge;
+    let e = t.engine.refresh_routing(Some("admin")).await.unwrap_err();
+    assert!(
+        matches!(&e, RefreshError::Failed(m) if m.contains("longer than 64 KiB")),
+        "{e}"
+    );
+    assert_eq!(info("20.5.0.1").await.asns, [65005]);
+    assert!(info("31.0.0.1").await.asns.is_empty());
+    assert_eq!(leftovers(), 0);
+
     // a load in progress: a manual refresh gets Running, then the load completes
     t.f.env.advance(601.0);
     *t.src.table.lock().unwrap() = table(3000, 300, &extra);
@@ -685,7 +708,12 @@ async fn routing_refresh() {
     assert_eq!(info("5.9.0.1").await.asns, [24940, 64998]);
     assert_eq!(
         loads(&mut rx),
-        [(Load::Routing, true), (Load::Routing, false), (Load::Routing, true)]
+        [
+            (Load::Routing, true),
+            (Load::Routing, false),
+            (Load::Routing, false),
+            (Load::Routing, true)
+        ]
     );
 }
 

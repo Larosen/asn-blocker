@@ -19,6 +19,8 @@ use crate::events::{Event, Load};
 /// A manual refresh within this many seconds of the last try is refused.
 const MIN_GAP: f64 = 600.0;
 const RAW_FILE: &str = "routes.jsonl.part";
+/// A longer line is not a table line: the load fails instead of buffering it.
+const MAX_LINE: usize = 64 * 1024;
 
 /// Why a refresh did not happen or did not succeed. The texts are shown to the user.
 #[derive(Debug, thiserror::Error)]
@@ -126,6 +128,8 @@ impl Engine {
     async fn download_and_build(&self) -> Result<(u64, u64), String> {
         let dir = self.inner.bg.routes.data_dir().to_owned();
         let raw = dir.join(RAW_FILE);
+        // a leftover of a load that was cut off
+        let _ = tokio::fs::remove_file(&raw).await;
         let built = match self.inner.sources.download_routing_table(&raw).await {
             Ok(_) => {
                 let check = *self.inner.bg.plausible.lock().unwrap_or_else(PoisonError::into_inner);
@@ -146,9 +150,12 @@ impl Engine {
 }
 
 fn build(dir: &Path, raw: &Path, check: Plausible) -> Result<(u64, u64), StoreError> {
-    let io_err = |source| StoreError::Io {
-        path: raw.to_owned(),
-        source,
+    let io_err = |source: io::Error| match source.kind() {
+        io::ErrorKind::InvalidData => StoreError::Invalid(source.to_string()),
+        _ => StoreError::Io {
+            path: raw.to_owned(),
+            source,
+        },
     };
     let mut builder = RoutesBuilder::begin(dir)?;
     let mut lines = Lines::new(File::open(raw).map_err(io_err)?);
@@ -166,6 +173,8 @@ struct Lines<R> {
     reader: R,
     buf: Vec<u8>,
     start: usize,
+    /// Bytes after `start` that are known to hold no line break.
+    scanned: usize,
     eof: bool,
 }
 
@@ -175,17 +184,34 @@ impl<R: Read> Lines<R> {
             reader,
             buf: Vec::new(),
             start: 0,
+            scanned: 0,
             eof: false,
         }
     }
 
     fn next_line(&mut self) -> io::Result<Option<String>> {
+        let too_long = || {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "a line of the routing table is longer than 64 KiB",
+            )
+        };
         loop {
             let pending = &self.buf[self.start..];
-            if let Some((end, next)) = find_break(pending, self.eof) {
-                let line = String::from_utf8_lossy(&pending[..end]).into_owned();
-                self.start += next;
-                return Ok(Some(line));
+            match find_break(pending, self.scanned, self.eof) {
+                Ok((end, next)) => {
+                    if end > MAX_LINE {
+                        return Err(too_long());
+                    }
+                    let line = String::from_utf8_lossy(&pending[..end]).into_owned();
+                    self.start += next;
+                    self.scanned = 0;
+                    return Ok(Some(line));
+                }
+                Err(scanned) => self.scanned = scanned,
+            }
+            if pending.len() > MAX_LINE + 2 {
+                return Err(too_long());
             }
             if self.eof {
                 if pending.is_empty() {
@@ -193,6 +219,7 @@ impl<R: Read> Lines<R> {
                 }
                 let line = String::from_utf8_lossy(pending).into_owned();
                 self.start = self.buf.len();
+                self.scanned = 0;
                 return Ok(Some(line));
             }
             self.buf.drain(..self.start);
@@ -208,32 +235,33 @@ impl<R: Read> Lines<R> {
     }
 }
 
-/// The first line break in `s`: where the line ends and where the next one starts. `None`: no break yet, or one that
-/// may continue in the next chunk.
-fn find_break(s: &[u8], eof: bool) -> Option<(usize, usize)> {
-    for (i, &b) in s.iter().enumerate() {
+/// The first line break in `s`, scanning from `from` (bytes before it are known to hold none): where the line ends and
+/// where the next one starts. `Err(n)`: no break yet; the next scan can start at `n` (a break that may continue in
+/// the next chunk is not passed).
+fn find_break(s: &[u8], from: usize, eof: bool) -> Result<(usize, usize), usize> {
+    for (i, &b) in s.iter().enumerate().skip(from) {
         match b {
-            b'\n' | 0x0b | 0x0c | 0x1c..=0x1e => return Some((i, i + 1)),
+            b'\n' | 0x0b | 0x0c | 0x1c..=0x1e => return Ok((i, i + 1)),
             b'\r' => match s.get(i + 1) {
-                Some(b'\n') => return Some((i, i + 2)),
-                Some(_) => return Some((i, i + 1)),
-                None if eof => return Some((i, i + 1)),
-                None => return None,
+                Some(b'\n') => return Ok((i, i + 2)),
+                Some(_) => return Ok((i, i + 1)),
+                None if eof => return Ok((i, i + 1)),
+                None => return Err(i),
             },
             // U+0085 is C2 85
             0xc2 => match s.get(i + 1) {
-                Some(0x85) => return Some((i, i + 2)),
-                None if !eof => return None,
+                Some(0x85) => return Ok((i, i + 2)),
+                None if !eof => return Err(i),
                 _ => {}
             },
             // U+2028 and U+2029 are E2 80 A8 and E2 80 A9
             0xe2 => match (s.get(i + 1), s.get(i + 2)) {
-                (Some(0x80), Some(0xa8 | 0xa9)) => return Some((i, i + 3)),
-                (None, _) | (Some(0x80), None) if !eof => return None,
+                (Some(0x80), Some(0xa8 | 0xa9)) => return Ok((i, i + 3)),
+                (None, _) | (Some(0x80), None) if !eof => return Err(i),
                 _ => {}
             },
             _ => {}
         }
     }
-    None
+    Err(s.len())
 }
