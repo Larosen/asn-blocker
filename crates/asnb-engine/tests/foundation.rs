@@ -31,7 +31,11 @@ async fn env_and_events() {
     // POSIX offsets are seconds west of UTC
     assert_eq!(env.clone().with_tz(Some("CET-1")).local_hms(5.0), "01:00:05");
     assert_eq!(env.clone().with_tz(Some("<-03>3")).local_hms(5.0), "21:00:05");
-    assert_eq!(env.clone().with_tz(Some("Europe/Berlin")).local_hms(5.0), "00:00:05");
+    // named zones come from the bundled database, with daylight-saving time
+    let berlin = env.clone().with_tz(Some("Europe/Berlin"));
+    assert_eq!(berlin.local_hms(5.0), "01:00:05");
+    assert_eq!(berlin.local_hms(1_720_000_000.0), "11:46:40");
+    assert_eq!(env.clone().with_tz(Some("Not/AZone")).local_hms(5.0), "00:00:05");
     assert_eq!(env.random(), 0.5);
     env.push_random(&[0.1, 0.9]);
     env.push_random(&[0.3]);

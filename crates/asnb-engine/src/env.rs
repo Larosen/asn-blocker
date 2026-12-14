@@ -17,8 +17,8 @@ pub struct Env {
 struct Inner {
     utmp: PathBuf,
     sessions: PathBuf,
-    /// Seconds east of UTC, from `TZ`, read once.
-    offset: i64,
+    /// The local time zone, from `TZ`, read once.
+    zone: Zone,
     /// `None`: the system clock.
     manual: Option<Mutex<Manual>>,
 }
@@ -54,13 +54,14 @@ impl Env {
             inner: Arc::new(Inner {
                 utmp,
                 sessions,
-                offset: tz_offset(std::env::var("TZ").ok().as_deref()),
+                zone: Zone::parse(std::env::var("TZ").ok().as_deref()),
                 manual,
             }),
         }
     }
 
-    /// The same environment with the time zone of `tz` (a `TZ` value) instead of the process's. For tests. A manual
+    /// The same environment with the time zone of `tz` (a `TZ` value: an IANA name or a POSIX offset) instead of the
+    /// process's. For tests. A manual
     /// clock and its random queue are copied, not shared: later changes to either copy do not reach the other.
     #[doc(hidden)]
     pub fn with_tz(self, tz: Option<&str>) -> Env {
@@ -68,7 +69,7 @@ impl Env {
             inner: Arc::new(Inner {
                 utmp: self.inner.utmp.clone(),
                 sessions: self.inner.sessions.clone(),
-                offset: tz_offset(tz),
+                zone: Zone::parse(tz),
                 manual: self.inner.manual.as_ref().map(|m| {
                     let m = m.lock().unwrap_or_else(PoisonError::into_inner);
                     Mutex::new(Manual {
@@ -169,7 +170,8 @@ impl Env {
 
     /// `HH:MM:SS` of `t` in the local time zone (the offset `TZ` gave at start).
     pub fn local_hms(&self, t: f64) -> String {
-        let s = (t.floor() as i64).saturating_add(self.inner.offset).rem_euclid(86_400);
+        let t = t.floor() as i64;
+        let s = t.saturating_add(self.inner.zone.offset_at(t)).rem_euclid(86_400);
         format!("{:02}:{:02}:{:02}", s / 3600, s % 3600 / 60, s % 60)
     }
 
@@ -182,8 +184,35 @@ impl Env {
     }
 }
 
-/// Seconds east of UTC for a POSIX `TZ` value such as `UTC`, `CET-1` or `<-03>3`. A zone that needs the zone database
-/// (`Europe/Berlin`) or has daylight-saving rules is not understood and counts as UTC.
+/// The local time zone.
+enum Zone {
+    /// Seconds east of UTC (a POSIX `TZ` value).
+    Fixed(i64),
+    /// An IANA name, resolved with the bundled zone database.
+    Named(jiff::tz::TimeZone),
+}
+
+impl Zone {
+    /// An IANA name (`Europe/Berlin`, also with a leading `:`) first, else a POSIX offset; anything else is UTC.
+    fn parse(tz: Option<&str>) -> Zone {
+        if let Some(name) = tz.map(|t| t.trim().trim_start_matches(':')).filter(|n| !n.is_empty())
+            && let Ok(zone) = jiff::tz::TimeZone::get(name)
+        {
+            return Zone::Named(zone);
+        }
+        Zone::Fixed(tz_offset(tz))
+    }
+
+    fn offset_at(&self, t: i64) -> i64 {
+        match self {
+            Zone::Fixed(o) => *o,
+            Zone::Named(z) => jiff::Timestamp::from_second(t).map_or(0, |ts| i64::from(z.to_offset(ts).seconds())),
+        }
+    }
+}
+
+/// Seconds east of UTC for a POSIX `TZ` value such as `UTC`, `CET-1` or `<-03>3`. A zone with daylight-saving rules
+/// is not understood and counts as UTC; names are handled by [`Zone::parse`].
 fn tz_offset(tz: Option<&str>) -> i64 {
     let Some(tz) = tz.map(str::trim) else { return 0 };
     let rest = if let Some(r) = tz.strip_prefix('<') {

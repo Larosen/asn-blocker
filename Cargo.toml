@@ -21,6 +21,7 @@ futures-core = "0.3"
 getrandom = "0.4"
 hmac = "0.13"
 include_dir = "0.7"
+jiff = { version = "1", default-features = false, features = ["std", "tzdb-bundle-always"] }
 jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 ipnet = "2"
 proptest = "1"
@@ -38,6 +39,7 @@ tokio-rustls = "0.26"
 tokio-util = "0.7"
 tower-http = { version = "0.6", default-features = false, features = ["catch-panic"] }
 tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "env-filter", "json", "registry"] }
 url = "2"
 webpki-root-certs = "1"
 zip = { version = "9", default-features = false }

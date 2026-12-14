@@ -22,7 +22,7 @@ use serde::{Serialize, Serializer};
 use serde_json::json;
 use tokio::time::{Instant, timeout_at};
 
-use crate::engine::{Engine, LapiConfig};
+use crate::engine::{Engine, SCHEDULER_USER, load_lapi};
 use crate::error::{EngineError, LookupError};
 use crate::events::Event;
 use crate::lookup::Mode;
@@ -250,15 +250,22 @@ impl Lookups {
 impl Engine {
     /// Adds the alerts since the last collection to the history. Returns the number of counted alerts; 0 while a
     /// collection is already running.
-    pub async fn collect_attackers(&self) -> Result<u64, EngineError> {
-        self.collect_attackers_within(LOOKUP_BUDGET).await
+    pub async fn collect_attackers(&self, user: &str) -> Result<u64, EngineError> {
+        self.collect_attackers_within(user, LOOKUP_BUDGET).await
     }
 
     /// [`Engine::collect_attackers`] with `budget` as the time for ASN lookups.
-    pub async fn collect_attackers_within(&self, budget: Duration) -> Result<u64, EngineError> {
+    pub async fn collect_attackers_within(&self, user: &str, budget: Duration) -> Result<u64, EngineError> {
         let Ok(_guard) = self.inner.attackers.collecting.try_lock() else {
             return Ok(0);
         };
+        if user != SCHEDULER_USER {
+            let (now, user) = (self.inner.env.now(), user.to_owned());
+            self.inner
+                .db
+                .write(move |tx| audit::record(tx, now, &user, "attackers.refresh", None))
+                .await?;
+        }
         let mut lookups = Lookups::new(budget);
         let counted = match self.collect_inner(&mut lookups).await {
             Ok(n) => n,
@@ -292,11 +299,7 @@ impl Engine {
             .read(|c| {
                 Ok((
                     settings::get(c, &keys::CROWDSEC_MODE)?,
-                    LapiConfig {
-                        url: settings::get(c, &keys::LAPI_URL)?,
-                        machine_id: settings::get(c, &keys::LAPI_MACHINE_ID)?,
-                        password: settings::get(c, &keys::LAPI_PASSWORD)?,
-                    },
+                    load_lapi(c)?,
                     settings::get(c, &keys::ATTACKERS_LAST_ID)?,
                     settings::get(c, &keys::ATTACKERS_UPDATED)?,
                 ))

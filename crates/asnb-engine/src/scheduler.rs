@@ -105,7 +105,10 @@ impl Engine {
         let poll: AttackersPoll = Arc::new(move || {
             let engine = engine.clone();
             Box::pin(async move {
-                engine.collect_attackers().await.map_err(|e| e.to_string())?;
+                engine
+                    .collect_attackers(crate::engine::SCHEDULER_USER)
+                    .await
+                    .map_err(|e| e.to_string())?;
                 Ok(!engine.take_auto_added().is_empty())
             })
         });

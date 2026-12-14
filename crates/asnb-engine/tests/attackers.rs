@@ -188,7 +188,7 @@ async fn collection_counts_only_local_detections() {
     l.push_alert(t.alert("10.0.0.1", "crowdsecurity/ssh-bf", "24940", "H", "Ip"));
     l.push_alert(t.alert("5.9.0.8", "crowdsecurity/../x", "24940", "H", "Ip"));
 
-    assert_eq!(t.engine.collect_attackers().await.unwrap(), 2);
+    assert_eq!(t.engine.collect_attackers("admin").await.unwrap(), 2);
     let ips: Vec<_> = t.history().await.into_iter().map(|r| r.0).collect();
     assert_eq!(ips, ["5.9.0.1", "5.9.0.2"]);
     let q = l.alert_queries();
@@ -199,10 +199,10 @@ async fn collection_counts_only_local_detections() {
     );
 
     // incremental: the same alerts count nothing, a new one is merged into its row
-    assert_eq!(t.engine.collect_attackers().await.unwrap(), 0);
+    assert_eq!(t.engine.collect_attackers("admin").await.unwrap(), 0);
     let hostile = format!("EVIL\u{7}\u{202e}{}", "a".repeat(200));
     l.push_alert(t.alert("5.9.0.1", "crowdsecurity/http-bad-user-agent", "24940", &hostile, "Ip"));
-    assert_eq!(t.engine.collect_attackers().await.unwrap(), 1);
+    assert_eq!(t.engine.collect_attackers("admin").await.unwrap(), 1);
     let rows = t.history().await;
     assert_eq!((rows[0].0.as_str(), rows[0].2), ("5.9.0.1", 2));
     assert!(rows[0].3.contains("crowdsecurity/ssh-bf") && rows[0].3.contains("crowdsecurity/http-bad-user-agent"));
@@ -228,33 +228,45 @@ async fn collection_counts_only_local_detections() {
     // a missing ASN is looked up once per IP
     l.push_alert(t.alert("8.8.4.4", "crowdsecurity/ssh-bf", "", "", "Ip"));
     l.push_alert(t.alert("8.8.4.4", "crowdsecurity/ssh-bf", "", "", "Ip"));
-    assert_eq!(t.engine.collect_attackers().await.unwrap(), 2);
+    assert_eq!(t.engine.collect_attackers("admin").await.unwrap(), 2);
     assert_eq!(t.f.calls("network_info"), 1);
     let row = t.history().await.into_iter().find(|r| r.0 == "8.8.4.4").unwrap();
     assert_eq!((row.1, row.2), (Some(14061), 2));
 
     // D-11.18: no time for lookups leaves the ASN empty; a later alert of the same IP and day fills it
     l.push_alert(t.alert("9.9.9.9", "crowdsecurity/ssh-bf", "", "", "Ip"));
-    assert_eq!(t.engine.collect_attackers_within(Duration::ZERO).await.unwrap(), 1);
+    assert_eq!(
+        t.engine
+            .collect_attackers_within("admin", Duration::ZERO)
+            .await
+            .unwrap(),
+        1
+    );
     assert_eq!(t.f.calls("network_info"), 1);
     l.push_alert(t.alert("9.9.9.9", "crowdsecurity/ssh-bf", "19281", "QUAD9", "Ip"));
-    assert_eq!(t.engine.collect_attackers().await.unwrap(), 1);
+    assert_eq!(t.engine.collect_attackers("admin").await.unwrap(), 1);
     let row = t.history().await.into_iter().find(|r| r.0 == "9.9.9.9").unwrap();
     assert_eq!((row.1, row.2), (Some(19281), 2));
 
     // a budget that ran out is made up for by the next collection, without new alerts
     l.push_alert(t.alert("9.9.9.8", "crowdsecurity/ssh-bf", "", "", "Ip"));
-    assert_eq!(t.engine.collect_attackers_within(Duration::ZERO).await.unwrap(), 1);
+    assert_eq!(
+        t.engine
+            .collect_attackers_within("admin", Duration::ZERO)
+            .await
+            .unwrap(),
+        1
+    );
     let row = t.history().await.into_iter().find(|r| r.0 == "9.9.9.8").unwrap();
     assert_eq!(row.1, None);
-    assert_eq!(t.engine.collect_attackers().await.unwrap(), 0);
+    assert_eq!(t.engine.collect_attackers("admin").await.unwrap(), 0);
     let row = t.history().await.into_iter().find(|r| r.0 == "9.9.9.8").unwrap();
     assert_eq!(row.1, Some(16509));
     assert_eq!(t.f.calls("network_info"), 2);
 
     // a CrowdSec error is kept for the report and returned
     l.fail_next(asnb_crowdsec::LapiError::LoginFailed(401));
-    let e = t.engine.collect_attackers().await.unwrap_err();
+    let e = t.engine.collect_attackers("admin").await.unwrap_err();
     assert_eq!(
         e.to_string(),
         "LAPI login failed (HTTP 401) – check machine ID and password"
@@ -288,7 +300,7 @@ async fn collection_pages_and_survives_reset() {
             created_at: Some(stamp),
         });
     }
-    assert_eq!(t.engine.collect_attackers().await.unwrap(), 12_000);
+    assert_eq!(t.engine.collect_attackers("admin").await.unwrap(), 12_000);
     let q = t.lapi.alert_queries();
     assert!(q.len() >= 3 && q[0].until.is_none() && q[1].until.is_some());
     assert_eq!(t.history().await.len(), 12_000);
@@ -297,7 +309,7 @@ async fn collection_pages_and_survives_reset() {
 
     // nothing new: the first page already reaches the stored id
     let before = t.lapi.alert_queries().len();
-    assert_eq!(t.engine.collect_attackers().await.unwrap(), 0);
+    assert_eq!(t.engine.collect_attackers("admin").await.unwrap(), 0);
     assert_eq!(t.lapi.alert_queries().len(), before + 1);
 
     // CrowdSec started its ids over: the stored id is above every alert. Only alerts newer than the last collection
@@ -311,7 +323,7 @@ async fn collection_pages_and_survives_reset() {
     for i in 1..=3 {
         t.push(&format!("6.6.6.{i}"), "24940", "HETZNER-AS");
     }
-    assert_eq!(t.engine.collect_attackers().await.unwrap(), 3);
+    assert_eq!(t.engine.collect_attackers("admin").await.unwrap(), 3);
     let last = t.setting(|c| settings::get(c, &keys::ATTACKERS_LAST_ID).unwrap()).await;
     assert_eq!(last, 12_003);
     let sum: i64 = t.history().await.iter().map(|r| r.2).sum();
@@ -326,7 +338,7 @@ async fn collection_pages_and_survives_reset() {
         })
         .await
         .unwrap();
-    assert_eq!(t.engine.collect_attackers().await.unwrap(), 12_003);
+    assert_eq!(t.engine.collect_attackers("admin").await.unwrap(), 12_003);
 }
 
 #[tokio::test]
@@ -380,7 +392,7 @@ async fn report_and_recommend() {
     ] {
         t.attack(asn, name, n);
     }
-    t.engine.collect_attackers().await.unwrap();
+    t.engine.collect_attackers("admin").await.unwrap();
 
     let rep = t.engine.attackers_report(7).await.unwrap();
     let rec: BTreeMap<u32, _> = rep.rows.iter().map(|r| (r.asn, r.recommendation.clone())).collect();
@@ -419,7 +431,7 @@ async fn report_and_recommend() {
     // protection against bans and transit networks get captcha at most
     t.attack(8075, "MICROSOFT", 6);
     t.attack(1299, "TELIA", 5);
-    t.engine.collect_attackers().await.unwrap();
+    t.engine.collect_attackers("admin").await.unwrap();
     let rep = t.engine.attackers_report(7).await.unwrap();
     let by: BTreeMap<u32, _> = rep.rows.iter().map(|r| (r.asn, r)).collect();
     assert!(
@@ -527,7 +539,7 @@ async fn auto_rules_and_notifications() {
     // off by default; no notification without a URL; a finished collection tells the UI
     let changes = t.engine.events().subscribe();
     let before = *changes.borrow();
-    t.engine.collect_attackers().await.unwrap();
+    t.engine.collect_attackers("admin").await.unwrap();
     assert!(*changes.borrow() > before, "the history write bumps the UI revision");
     assert!(t.f.db.read(rules::list).await.unwrap().is_empty());
     assert!(t.engine.take_auto_added().is_empty());
@@ -539,8 +551,8 @@ async fn auto_rules_and_notifications() {
 
     // with a URL, the network that qualifies is reported once
     t.use_notifications().await;
-    t.engine.collect_attackers().await.unwrap();
-    t.engine.collect_attackers().await.unwrap();
+    t.engine.collect_attackers("admin").await.unwrap();
+    t.engine.collect_attackers("admin").await.unwrap();
     let sent = t.notifier.sent();
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].title, "asn-blocker: 1 network keep attacking");
@@ -557,7 +569,7 @@ async fn auto_rules_and_notifications() {
     ));
     let (added, collected) = tokio::join!(
         t.engine.set_auto(Some(AttackersAuto::Recommended), 30, "admin"),
-        t.engine.collect_attackers()
+        t.engine.collect_attackers("admin")
     );
     assert!(added.unwrap() <= 1);
     collected.unwrap();
@@ -615,7 +627,7 @@ async fn auto_rules_and_notifications() {
         "no recent attacks"
     );
     t.attack(24940, "HETZNER-AS", 6);
-    t.engine.collect_attackers().await.unwrap();
+    t.engine.collect_attackers("admin").await.unwrap();
     let list = t.f.db.read(rules::list).await.unwrap();
     assert_eq!((list[0].asn, list[0].action), (24940, Block::Captcha));
     assert_eq!(list[0].expires_at, Some(t.f.env.now() + 7.0 * 86_400.0));
@@ -627,7 +639,7 @@ async fn auto_rules_and_notifications() {
         t.attack(*asn, name, 5);
     }
     let mut events = t.engine.events().broadcast();
-    t.engine.collect_attackers().await.unwrap();
+    t.engine.collect_attackers("admin").await.unwrap();
     assert_eq!(t.engine.take_auto_added().len(), 10);
     // the automatic rules were announced with the revision they produced
     let rev = t.setting(|c| settings::get(c, &keys::CONFIG_REV).unwrap()).await;

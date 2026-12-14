@@ -50,6 +50,15 @@ impl fmt::Debug for LapiConfig {
     }
 }
 
+/// The saved LAPI connection settings.
+pub(crate) fn load_lapi(c: &rusqlite::Connection) -> Result<LapiConfig, StoreError> {
+    Ok(LapiConfig {
+        url: settings::get(c, &keys::LAPI_URL)?,
+        machine_id: settings::get(c, &keys::LAPI_MACHINE_ID)?,
+        password: settings::get(c, &keys::LAPI_PASSWORD)?,
+    })
+}
+
 /// Builds the CrowdSec client for the saved connection.
 pub type LapiFactory = Arc<dyn Fn(&LapiConfig) -> Result<Arc<dyn Lapi>, LapiError> + Send + Sync>;
 

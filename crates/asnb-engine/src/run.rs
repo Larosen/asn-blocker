@@ -15,7 +15,7 @@ use rusqlite::Connection;
 use serde_json::{Map, Value, json};
 
 use crate::diff::{diff, lifetimes};
-use crate::engine::{Engine, Job, LapiConfig};
+use crate::engine::{Engine, Job, LapiConfig, load_lapi};
 use crate::error::EngineError;
 use crate::evaluate::{self, evaluate};
 use crate::events::{Event, RunState};
@@ -159,11 +159,7 @@ struct RunConfig {
 fn load_config(c: &Connection) -> Result<RunConfig, StoreError> {
     Ok(RunConfig {
         mode: settings::get(c, &keys::CROWDSEC_MODE)?,
-        lapi: LapiConfig {
-            url: settings::get(c, &keys::LAPI_URL)?,
-            machine_id: settings::get(c, &keys::LAPI_MACHINE_ID)?,
-            password: settings::get(c, &keys::LAPI_PASSWORD)?,
-        },
+        lapi: load_lapi(c)?,
         interval_hours: settings::get(c, &keys::INTERVAL_HOURS)?,
         decision_hours: settings::get(c, &keys::DECISION_HOURS)?,
         adopt: settings::get(c, &keys::ADOPT_CSCLI_DECISIONS)?,

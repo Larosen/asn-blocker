@@ -2,12 +2,12 @@
 
 use asnb_net::clean;
 use asnb_sources::SourceError;
-use asnb_store::StoreError;
 use asnb_store::asn_names::{self, AsnName};
 use asnb_store::settings::{self, keys};
+use asnb_store::{StoreError, audit};
 use tokio::sync::OwnedMutexGuard;
 
-use crate::engine::Engine;
+use crate::engine::{Engine, SCHEDULER_USER};
 use crate::events::{Event, Load};
 
 /// After a failure the list is due again in a day: it counts as updated 6 days ago.
@@ -26,7 +26,7 @@ pub enum NamesError {
 
 impl Engine {
     /// Downloads `asns.csv` and replaces the list. Returns the number of entries.
-    pub async fn refresh_asn_names(&self) -> Result<usize, NamesError> {
+    pub async fn refresh_asn_names(&self, user: &str) -> Result<usize, NamesError> {
         let guard = self
             .inner
             .bg
@@ -34,6 +34,13 @@ impl Engine {
             .clone()
             .try_lock_owned()
             .map_err(|_| NamesError::Running)?;
+        if user != SCHEDULER_USER {
+            let (now, user) = (self.inner.env.now(), user.to_owned());
+            self.inner
+                .db
+                .write(move |tx| audit::record(tx, now, &user, "names.refresh", None))
+                .await?;
+        }
         self.load_names(guard).await
     }
 
