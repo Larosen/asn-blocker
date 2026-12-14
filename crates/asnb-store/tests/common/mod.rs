@@ -96,6 +96,7 @@ pub fn capture_warnings<T>(f: impl FnOnce() -> T) -> (T, Vec<String>) {
         fn enter(&self, _: &span::Id) {}
         fn exit(&self, _: &span::Id) {}
     }
+    keep_callsites_interested();
     let lines = Arc::new(Mutex::new(Vec::new()));
     // Parallel test threads without a subscriber can cache a callsite as "never interested"; rebuild the cache
     // once this thread's subscriber is set, or the warning is lost (seen as a flaky CI failure).
@@ -105,4 +106,29 @@ pub fn capture_warnings<T>(f: impl FnOnce() -> T) -> (T, Vec<String>) {
     });
     let lines = lines.lock().unwrap().clone();
     (out, lines)
+}
+
+/// Installs a global subscriber that accepts everything and records nothing. Without one, a thread that hits a
+/// callsite first can cache it as "never interested" for every other thread, and a later per-thread capture misses it.
+pub fn keep_callsites_interested() {
+    use std::sync::Once;
+    use tracing::{Event, Metadata, span};
+    struct Noop;
+    impl tracing::Subscriber for Noop {
+        fn enabled(&self, _: &Metadata<'_>) -> bool {
+            true
+        }
+        fn new_span(&self, _: &span::Attributes<'_>) -> span::Id {
+            span::Id::from_u64(1)
+        }
+        fn record(&self, _: &span::Id, _: &span::Record<'_>) {}
+        fn record_follows_from(&self, _: &span::Id, _: &span::Id) {}
+        fn event(&self, _: &Event<'_>) {}
+        fn enter(&self, _: &span::Id) {}
+        fn exit(&self, _: &span::Id) {}
+    }
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let _ = tracing::subscriber::set_global_default(Noop);
+    });
 }

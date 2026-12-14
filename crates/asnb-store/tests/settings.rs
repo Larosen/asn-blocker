@@ -1,5 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod common;
+
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -188,6 +190,7 @@ fn undecodable_value_is_logged_without_its_text() {
     // kind of error only. sanity_percent is not used by another test of this binary: the warning comes once per key.
     let (_d, db) = db();
     raw(&db, "sanity_percent", r#""hunter2-secret""#);
+    common::keep_callsites_interested();
     let capture = Capture::default();
     let value = tracing::subscriber::with_default(capture.clone(), || {
         tracing::callsite::rebuild_interest_cache(); // see common::capture_warnings
