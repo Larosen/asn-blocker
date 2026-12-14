@@ -138,18 +138,22 @@ pub async fn protect_ip(
     let (removed, downgraded, names) = parts
         .db
         .write(move |tx| {
-            protection::add(tx, &Target::Ip(ip), &note, ProtectMode::Exempt, now)?;
+            let mut changed = protection::add_quiet(tx, &Target::Ip(ip), &note, ProtectMode::Exempt, now)?;
             let (mut removed, mut downgraded) = (Vec::new(), Vec::new());
             if let Some(mode) = with_asn {
                 let asn_note = format!("{note} ({ip})");
                 for a in &origins_tx {
-                    protection::add(tx, &Target::Asn(*a), &asn_note, mode, now)?;
+                    changed |= protection::add_quiet(tx, &Target::Asn(*a), &asn_note, mode, now)?;
                 }
-                let changed = rules::apply_protection(tx, &origins_tx, mode, now)?;
+                let touched = rules::apply_protection_quiet(tx, &origins_tx, mode, now)?;
+                changed |= !touched.is_empty();
                 match mode {
-                    ProtectMode::Exempt => removed = changed,
-                    ProtectMode::Captcha => downgraded = changed,
+                    ProtectMode::Exempt => removed = touched,
+                    ProtectMode::Captcha => downgraded = touched,
                 }
+            }
+            if changed {
+                asnb_store::settings::bump_rev(tx)?;
             }
             let detail = serde_json::json!({
                 "ip": ip.to_string(),

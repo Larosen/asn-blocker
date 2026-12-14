@@ -143,6 +143,21 @@ pub fn add(
     mode: ProtectMode,
     now: f64,
 ) -> Result<bool, StoreError> {
+    let changed = add_quiet(tx, target, note, mode, now)?;
+    if changed {
+        bump_rev(tx)?;
+    }
+    Ok(changed)
+}
+
+/// [`add`] without bumping `config_rev`: the caller bumps once for several changes.
+pub fn add_quiet(
+    tx: &Transaction<'_>,
+    target: &Protected,
+    note: &str,
+    mode: ProtectMode,
+    now: f64,
+) -> Result<bool, StoreError> {
     let effect = match target {
         Protected::Asn(_) => mode.effect(),
         Protected::Ip(_) => Effect::Allow,
@@ -177,9 +192,6 @@ fn replace(tx: &Transaction<'_>, target: &Protected, effect: Effect, note: &str,
         expires_at: None,
     };
     changed |= super::upsert_raw(tx, &[row], now)?.changed() > 0;
-    if changed {
-        bump_rev(tx)?;
-    }
     Ok(changed)
 }
 
@@ -196,7 +208,9 @@ pub fn set_mode(tx: &Transaction<'_>, asn: u32, mode: ProtectMode, now: f64) -> 
     if current.effect == mode.effect() {
         return Ok(Some(false));
     }
-    replace(tx, &Protected::Asn(asn), mode.effect(), &current.note, now)?;
+    if replace(tx, &Protected::Asn(asn), mode.effect(), &current.note, now)? {
+        bump_rev(tx)?;
+    }
     Ok(Some(true))
 }
 

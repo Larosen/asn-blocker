@@ -421,3 +421,32 @@ async fn protect_ip_is_one_transaction() {
     assert!(json["protected"][1].get("name").is_none());
     assert_eq!(json["protected"][1]["mode"], "exempt");
 }
+
+#[tokio::test]
+async fn protect_ip_bumps_config_rev_once() {
+    let f = fixture(FakeData {
+        ip_info: [(
+            ip("1.0.0.7"),
+            IpInfo {
+                asns: vec![64500, 64501],
+                prefix: "1.0.0.0/24".into(),
+            },
+        )]
+        .into(),
+        ..FakeData::default()
+    });
+    seed(&f).await;
+    let rev = |f: &Fixture| {
+        let db = f.db.clone();
+        async move {
+            db.read(|c| asnb_store::settings::get(c, &asnb_store::settings::keys::CONFIG_REV))
+                .await
+                .unwrap()
+        }
+    };
+    let before = rev(&f).await;
+    protect_ip(&parts(&f), ip("1.0.0.7"), "home", Some(ProtectMode::Exempt), "admin")
+        .await
+        .unwrap();
+    assert_eq!(rev(&f).await, before + 1);
+}

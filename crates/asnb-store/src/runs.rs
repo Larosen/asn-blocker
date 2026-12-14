@@ -66,7 +66,7 @@ pub struct Ranges {
 }
 
 impl RunKind {
-    fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             RunKind::Plan => "plan",
             RunKind::Apply => "apply",
@@ -98,7 +98,7 @@ impl RunStatus {
 }
 
 impl Phase {
-    fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Phase::Sources => "sources",
             Phase::Plan => "plan",

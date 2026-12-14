@@ -23,7 +23,6 @@ pub enum Load {
     Routing,
     AsnNames,
     Attackers,
-    Vpn,
 }
 
 #[derive(Debug, Clone, PartialEq)]

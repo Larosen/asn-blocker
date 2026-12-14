@@ -7,11 +7,19 @@ use axum::http::request::Parts;
 use crate::auth::peer_addr;
 use crate::{AppState, WebError, net};
 
+pub mod events;
 pub mod login;
+pub mod ranges;
 pub mod setup;
+pub mod transfer;
 
 pub(crate) fn routes() -> Router<AppState> {
-    Router::new().merge(login::routes()).merge(setup::routes())
+    Router::new()
+        .merge(login::routes())
+        .merge(setup::routes())
+        .merge(events::routes())
+        .merge(ranges::routes())
+        .merge(transfer::routes())
 }
 
 /// The client address of a request, as text: the peer, or behind a trusted proxy the forwarded hop.

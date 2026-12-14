@@ -18,7 +18,8 @@ askama.workspace = true
 asnb-engine = { path = "../asnb-engine" }
 asnb-net.workspace = true
 asnb-store = { path = "../asnb-store" }
-axum = { workspace = true, features = ["form", "query", "json"] }
+axum = { workspace = true, features = ["form", "query", "json", "multipart"] }
+asnb-sources = { path = "../asnb-sources" }
 jsonwebtoken.workspace = true
 reqwest.workspace = true
 rcgen = { workspace = true, optional = true }
@@ -44,5 +45,6 @@ asnb-web = { path = ".", features = ["test-support"] }
 asnb-crowdsec = { path = "../asnb-crowdsec" }
 asnb-sources = { path = "../asnb-sources" }
 tempfile.workspace = true
+http-body-util = "0.1"
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "time", "test-util"] }
 tower = { version = "0.5", features = ["util"] }

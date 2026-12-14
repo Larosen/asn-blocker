@@ -139,6 +139,20 @@ pub fn apply_protection(
     mode: ProtectMode,
     now: f64,
 ) -> Result<Vec<u32>, StoreError> {
+    let changed = apply_protection_quiet(tx, asns, mode, now)?;
+    if !changed.is_empty() {
+        bump_rev(tx)?;
+    }
+    Ok(changed)
+}
+
+/// [`apply_protection`] without bumping `config_rev`: the caller bumps once for several changes.
+pub fn apply_protection_quiet(
+    tx: &Transaction<'_>,
+    asns: &[u32],
+    mode: ProtectMode,
+    now: f64,
+) -> Result<Vec<u32>, StoreError> {
     let mut changed = Vec::new();
     for &asn in asns {
         let value = asn.to_string();
@@ -164,9 +178,6 @@ pub fn apply_protection(
         if n > 0 {
             changed.push(asn);
         }
-    }
-    if !changed.is_empty() {
-        bump_rev(tx)?;
     }
     Ok(changed)
 }
