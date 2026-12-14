@@ -1,0 +1,206 @@
+{
+ "exempt": [
+  [
+   "11.0.1.0/24",
+   "Manual: partner"
+  ],
+  [
+   "0.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "10.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "100.64.0.0/10",
+   "Non-public range"
+  ],
+  [
+   "127.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "169.254.0.0/16",
+   "Non-public range"
+  ],
+  [
+   "172.16.0.0/12",
+   "Non-public range"
+  ],
+  [
+   "192.0.0.0/24",
+   "Non-public range"
+  ],
+  [
+   "192.0.2.0/24",
+   "Non-public range"
+  ],
+  [
+   "192.168.0.0/16",
+   "Non-public range"
+  ],
+  [
+   "198.18.0.0/15",
+   "Non-public range"
+  ],
+  [
+   "198.51.100.0/24",
+   "Non-public range"
+  ],
+  [
+   "203.0.113.0/24",
+   "Non-public range"
+  ],
+  [
+   "224.0.0.0/3",
+   "Non-public range"
+  ],
+  [
+   "::/8",
+   "Non-public range"
+  ],
+  [
+   "100::/64",
+   "Non-public range"
+  ],
+  [
+   "2001:db8::/32",
+   "Non-public range"
+  ],
+  [
+   "fc00::/7",
+   "Non-public range"
+  ],
+  [
+   "fe80::/10",
+   "Non-public range"
+  ],
+  [
+   "ff00::/8",
+   "Non-public range"
+  ],
+  [
+   "11.0.1.5/32",
+   "Self-protection: phone"
+  ]
+ ],
+ "explain": {
+  "11.0.1.5": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [],
+   "matches": [
+    [
+     "ip",
+     "11.0.1.5",
+     "allow",
+     true,
+     "11.0.1.5",
+     true
+    ],
+    [
+     "cidr",
+     "11.0.1.0/24",
+     "allow",
+     false,
+     "11.0.1.0/24",
+     false
+    ]
+   ]
+  },
+  "11.0.1.6": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [],
+   "matches": [
+    [
+     "cidr",
+     "11.0.1.0/24",
+     "allow",
+     false,
+     "11.0.1.0/24",
+     true
+    ]
+   ]
+  },
+  "11.0.2.1": {
+   "capped": false,
+   "decision": null,
+   "implicit": [],
+   "matches": []
+  }
+ },
+ "inputs": {
+  "asn_names": {},
+  "include_ipv6": false,
+  "now": 1765550000.0,
+  "policies": [
+   {
+    "created": 1765550000.0,
+    "effect": "allow",
+    "expires_at": null,
+    "id": 1,
+    "locked": false,
+    "name": "",
+    "note": "partner",
+    "origin": "manual",
+    "source": "cidr",
+    "updated": 1765550000.0,
+    "value": "11.0.1.0/24"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "allow",
+    "expires_at": null,
+    "id": 2,
+    "locked": true,
+    "name": "",
+    "note": "phone",
+    "origin": "manual",
+    "source": "ip",
+    "updated": 1765550000.0,
+    "value": "11.0.1.5"
+   }
+  ],
+  "prefixes": {
+   "1": [
+    "11.0.0.0/16"
+   ],
+   "2": [
+    "11.0.0.0/8",
+    "2a00:1::/32"
+   ],
+   "3": [
+    "11.0.7.0/24"
+   ],
+   "5": [
+    "11.5.0.0/16"
+   ],
+   "9": [
+    "11.9.0.0/16"
+   ]
+  },
+  "problems": [],
+  "routing": {
+   "fresh": true,
+   "prefixes": 1000000,
+   "updated": 1765532000.0
+  },
+  "sessions": [],
+  "spamhaus": null,
+  "vpn": {},
+  "vpn_modes": {}
+ },
+ "log": [
+  "Collecting exemptions",
+  "  Self-protection: 1 IPs, 0 ASNs never blocked, 0 ASNs at most captcha",
+  "Collecting ASN ranges \u2013 local routing table (1,000,000 prefixes, 5 h old)",
+  "Carving out exemptions",
+  "  ban: 0 ranges, captcha: 0 ranges, 20 exempt networks"
+ ],
+ "ranges": {
+  "ban": [],
+  "captcha": []
+ }
+}

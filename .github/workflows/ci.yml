@@ -32,14 +32,15 @@ jobs:
       - run: ruff check app tests
       - run: pytest -q
       # The Rust crates' fixtures must be exactly what the generators make with this Python code: the store's
-      # migrations, and the expected results of the source parsers (bgp.tools, RIPEstat, Spamhaus)
+      # migrations, the expected results of the source parsers (bgp.tools, RIPEstat, Spamhaus) and the engine's golden files
       # (intent-to-add: a file a generator writes but nobody committed shows up in the diff too)
       - name: Rust fixtures match their generators
         run: |
           python scripts/rewrite/make_store_fixtures.py crates/asnb-store/tests/fixtures
           python scripts/rewrite/make_source_fixtures.py crates/asnb-sources/tests/fixtures
-          git add --intent-to-add -- crates/asnb-store/tests/fixtures crates/asnb-sources/tests/fixtures
-          git diff --exit-code -- crates/asnb-store/tests/fixtures crates/asnb-sources/tests/fixtures
+          python scripts/rewrite/make_engine_golden.py crates/asnb-engine/tests/golden
+          git add --intent-to-add -- crates/asnb-store/tests/fixtures crates/asnb-sources/tests/fixtures crates/asnb-engine/tests/golden
+          git diff --exit-code -- crates/asnb-store/tests/fixtures crates/asnb-sources/tests/fixtures crates/asnb-engine/tests/golden
 
   # Rust rewrite: format, lints, tests and dependency policy (toolchain from rust-toolchain.toml)
   rust:

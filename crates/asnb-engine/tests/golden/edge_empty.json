@@ -1,0 +1,130 @@
+{
+ "exempt": [
+  [
+   "0.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "10.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "100.64.0.0/10",
+   "Non-public range"
+  ],
+  [
+   "127.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "169.254.0.0/16",
+   "Non-public range"
+  ],
+  [
+   "172.16.0.0/12",
+   "Non-public range"
+  ],
+  [
+   "192.0.0.0/24",
+   "Non-public range"
+  ],
+  [
+   "192.0.2.0/24",
+   "Non-public range"
+  ],
+  [
+   "192.168.0.0/16",
+   "Non-public range"
+  ],
+  [
+   "198.18.0.0/15",
+   "Non-public range"
+  ],
+  [
+   "198.51.100.0/24",
+   "Non-public range"
+  ],
+  [
+   "203.0.113.0/24",
+   "Non-public range"
+  ],
+  [
+   "224.0.0.0/3",
+   "Non-public range"
+  ],
+  [
+   "::/8",
+   "Non-public range"
+  ],
+  [
+   "100::/64",
+   "Non-public range"
+  ],
+  [
+   "2001:db8::/32",
+   "Non-public range"
+  ],
+  [
+   "fc00::/7",
+   "Non-public range"
+  ],
+  [
+   "fe80::/10",
+   "Non-public range"
+  ],
+  [
+   "ff00::/8",
+   "Non-public range"
+  ]
+ ],
+ "explain": {
+  "10.0.0.1": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [
+    "Non-public range"
+   ],
+   "matches": []
+  },
+  "2a00:1::1": {
+   "capped": false,
+   "decision": null,
+   "implicit": [],
+   "matches": []
+  },
+  "8.8.8.8": {
+   "capped": false,
+   "decision": null,
+   "implicit": [],
+   "matches": []
+  }
+ },
+ "inputs": {
+  "asn_names": {},
+  "include_ipv6": false,
+  "now": 1765550000.0,
+  "policies": [],
+  "prefixes": {},
+  "problems": [],
+  "routing": {
+   "fresh": false,
+   "prefixes": 0,
+   "updated": null
+  },
+  "sessions": [],
+  "spamhaus": null,
+  "vpn": {},
+  "vpn_modes": {}
+ },
+ "log": [
+  "Collecting exemptions",
+  "  Self-protection: 0 IPs, 0 ASNs never blocked, 0 ASNs at most captcha",
+  "Collecting ASN ranges \u2013 from RIPEstat (no current local routing table)",
+  "Carving out exemptions",
+  "  ban: 0 ranges, captcha: 0 ranges, 19 exempt networks"
+ ],
+ "ranges": {
+  "ban": [],
+  "captcha": []
+ }
+}

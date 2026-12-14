@@ -1,0 +1,464 @@
+{
+ "exempt": [
+  [
+   "11.0.7.7/32",
+   "VPN Mullvad SE"
+  ],
+  [
+   "11.0.5.0/24",
+   "VPN NordVPN DE"
+  ],
+  [
+   "11.0.5.0/24",
+   "VPN NordVPN DE"
+  ],
+  [
+   "11.0.6.0/24",
+   "VPN NordVPN NO"
+  ],
+  [
+   "2a05:1:2:3::/64",
+   "VPN NordVPN NO"
+  ],
+  [
+   "0.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "10.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "100.64.0.0/10",
+   "Non-public range"
+  ],
+  [
+   "127.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "169.254.0.0/16",
+   "Non-public range"
+  ],
+  [
+   "172.16.0.0/12",
+   "Non-public range"
+  ],
+  [
+   "192.0.0.0/24",
+   "Non-public range"
+  ],
+  [
+   "192.0.2.0/24",
+   "Non-public range"
+  ],
+  [
+   "192.168.0.0/16",
+   "Non-public range"
+  ],
+  [
+   "198.18.0.0/15",
+   "Non-public range"
+  ],
+  [
+   "198.51.100.0/24",
+   "Non-public range"
+  ],
+  [
+   "203.0.113.0/24",
+   "Non-public range"
+  ],
+  [
+   "224.0.0.0/3",
+   "Non-public range"
+  ],
+  [
+   "::/8",
+   "Non-public range"
+  ],
+  [
+   "100::/64",
+   "Non-public range"
+  ],
+  [
+   "2001:db8::/32",
+   "Non-public range"
+  ],
+  [
+   "fc00::/7",
+   "Non-public range"
+  ],
+  [
+   "fe80::/10",
+   "Non-public range"
+  ],
+  [
+   "ff00::/8",
+   "Non-public range"
+  ]
+ ],
+ "explain": {
+  "11.0.5.10": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [],
+   "matches": [
+    [
+     "vpn",
+     "nordvpn:DE",
+     "allow",
+     false,
+     "11.0.5.0/24",
+     true
+    ],
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "11.0.0.0/8",
+     false
+    ],
+    [
+     "cidr",
+     "11.0.0.0/16",
+     "ban",
+     false,
+     "11.0.0.0/16",
+     false
+    ]
+   ]
+  },
+  "11.0.5.77": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [],
+   "matches": [
+    [
+     "vpn",
+     "nordvpn:DE",
+     "allow",
+     false,
+     "11.0.5.0/24",
+     true
+    ],
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "11.0.0.0/8",
+     false
+    ],
+    [
+     "cidr",
+     "11.0.0.0/16",
+     "ban",
+     false,
+     "11.0.0.0/16",
+     false
+    ]
+   ]
+  },
+  "11.0.5.9": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [],
+   "matches": [
+    [
+     "vpn",
+     "nordvpn:DE",
+     "allow",
+     false,
+     "11.0.5.0/24",
+     true
+    ],
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "11.0.0.0/8",
+     false
+    ],
+    [
+     "cidr",
+     "11.0.0.0/16",
+     "ban",
+     false,
+     "11.0.0.0/16",
+     false
+    ]
+   ]
+  },
+  "11.0.6.9": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [],
+   "matches": [
+    [
+     "vpn",
+     "nordvpn:NO",
+     "allow",
+     false,
+     "11.0.6.0/24",
+     true
+    ],
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "11.0.0.0/8",
+     false
+    ],
+    [
+     "cidr",
+     "11.0.0.0/16",
+     "ban",
+     false,
+     "11.0.0.0/16",
+     false
+    ]
+   ]
+  },
+  "11.0.7.1": {
+   "capped": false,
+   "decision": "ban",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "11.0.0.0/8",
+     true
+    ],
+    [
+     "cidr",
+     "11.0.0.0/16",
+     "ban",
+     false,
+     "11.0.0.0/16",
+     false
+    ]
+   ]
+  },
+  "11.1.1.1": {
+   "capped": false,
+   "decision": "ban",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "11.0.0.0/8",
+     true
+    ]
+   ]
+  },
+  "2a05:1:2:3::5": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [],
+   "matches": [
+    [
+     "vpn",
+     "nordvpn:NO",
+     "allow",
+     false,
+     "2a05:1:2:3::/64",
+     true
+    ]
+   ]
+  },
+  "2a05:1:2:3:ffff::1": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [],
+   "matches": [
+    [
+     "vpn",
+     "nordvpn:NO",
+     "allow",
+     false,
+     "2a05:1:2:3::/64",
+     true
+    ]
+   ]
+  },
+  "40.0.1.1": {
+   "capped": false,
+   "decision": "ban",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "40.0.0.0/16",
+     true
+    ]
+   ]
+  }
+ },
+ "inputs": {
+  "asn_names": {
+   "1": "One"
+  },
+  "include_ipv6": true,
+  "now": 1765550000.0,
+  "policies": [
+   {
+    "created": 1765550000.0,
+    "effect": "ban",
+    "expires_at": null,
+    "id": 5,
+    "locked": false,
+    "name": "One",
+    "note": "",
+    "origin": "manual",
+    "source": "asn",
+    "updated": 1765550000.0,
+    "value": "1"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "ban",
+    "expires_at": null,
+    "id": 4,
+    "locked": false,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "cidr",
+    "updated": 1765550000.0,
+    "value": "11.0.0.0/16"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "allow",
+    "expires_at": null,
+    "id": 3,
+    "locked": false,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "vpn",
+    "updated": 1765550000.0,
+    "value": "mullvad:SE"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "allow",
+    "expires_at": null,
+    "id": 1,
+    "locked": false,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "vpn",
+    "updated": 1765550000.0,
+    "value": "nordvpn:DE"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "allow",
+    "expires_at": null,
+    "id": 2,
+    "locked": false,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "vpn",
+    "updated": 1765550000.0,
+    "value": "nordvpn:NO"
+   }
+  ],
+  "prefixes": {
+   "1": [
+    "11.0.0.0/8",
+    "40.0.0.0/16"
+   ]
+  },
+  "problems": [],
+  "routing": {
+   "fresh": true,
+   "prefixes": 1000000,
+   "updated": 1765532000.0
+  },
+  "sessions": [],
+  "spamhaus": null,
+  "vpn": {
+   "mullvad": {
+    "by_country": {
+     "SE": [
+      "11.0.7.7"
+     ]
+    },
+    "name": "Mullvad"
+   },
+   "nordvpn": {
+    "by_country": {
+     "DE": [
+      "11.0.5.200",
+      "11.0.5.9"
+     ],
+     "NO": [
+      "11.0.6.9",
+      "2a05:1:2:3::5"
+     ]
+    },
+    "name": "NordVPN"
+   }
+  },
+  "vpn_modes": {
+   "mullvad": "exact",
+   "nordvpn": "net"
+  }
+ },
+ "log": [
+  "Collecting exemptions",
+  "  Mullvad SE: 1 server IPs",
+  "  NordVPN DE: 2 server IPs (as network)",
+  "  NordVPN NO: 2 server IPs (as network)",
+  "  Self-protection: 0 IPs, 0 ASNs never blocked, 0 ASNs at most captcha",
+  "Collecting ASN ranges \u2013 local routing table (1,000,000 prefixes, 5 h old)",
+  "  AS1 One -> ban: 2 prefixes",
+  "Carving out exemptions",
+  "  ban: 24 ranges, captcha: 0 ranges, 23 exempt networks"
+ ],
+ "ranges": {
+  "ban": [
+   "11.0.0.0/22",
+   "11.0.4.0/24",
+   "11.0.7.0/30",
+   "11.0.7.4/31",
+   "11.0.7.6/32",
+   "11.0.7.8/29",
+   "11.0.7.16/28",
+   "11.0.7.32/27",
+   "11.0.7.64/26",
+   "11.0.7.128/25",
+   "11.0.8.0/21",
+   "11.0.16.0/20",
+   "11.0.32.0/19",
+   "11.0.64.0/18",
+   "11.0.128.0/17",
+   "11.1.0.0/16",
+   "11.2.0.0/15",
+   "11.4.0.0/14",
+   "11.8.0.0/13",
+   "11.16.0.0/12",
+   "11.32.0.0/11",
+   "11.64.0.0/10",
+   "11.128.0.0/9",
+   "40.0.0.0/16"
+  ],
+  "captcha": []
+ }
+}

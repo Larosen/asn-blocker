@@ -51,3 +51,27 @@ The clock is pinned, `DATA_DIR` is a temporary directory, the JSON is written wi
 the samples avoid anything whose Python result depends on the Python version, so re-running gives byte-identical files
 on any Python 3.13 or later. Nothing under `app/` or `tests/` is touched. The `test` job in
 `.github/workflows/ci.yml` re-runs both generators and fails if a committed file differs.
+
+## make_engine_golden.py
+
+Runs the current Python evaluator (`app.policy.evaluate` and `app.policy.explain`) on 24 cases and writes one JSON
+file per case under the output directory: `inputs` (the Rust `asnb_engine::inputs::Inputs`), `ranges`, `exempt`, `log`
+and `explain` per address. Policies go into a temporary database through `app.store.policies`; `app.sources`
+(prefixes, `ip_info`, Spamhaus, ASN names, VPN providers), `app.selfprotect.ssh_sessions` and `app.routing.fresh/status`
+are replaced by the case's own data. The cases are the fixtures of `tests/test_engine.py`, `tests/test_policy.py`,
+`tests/test_selfprotect.py`, the seed of `tests/ui/server.py`, and edge cases (Spamhaus with a capped ASN, IPv6, CIDR
+captcha inside a ban, MOAS, non-public CIDR rules, an empty configuration, VPN as networks, implausible prefixes,
+expiry).
+
+`crates/asnb-engine/tests/golden.rs` compares the Rust engine with these files. The only allowed differences are the
+intended ones listed in `crates/asnb-engine/tests/golden/MANIFEST.md`.
+
+Re-run (from the repository root, with the app's requirements installed):
+
+    python scripts/rewrite/make_engine_golden.py crates/asnb-engine/tests/golden
+
+`DATA_DIR` is a temporary directory, the clock is pinned, there is no randomness, and the JSON has sorted keys,
+`indent=1` and ASCII only, so re-running gives byte-identical files on any Python 3.13 or later (checked in CI, which
+uses Python 3.15). The generator removes the `*.json` files of the output directory first, so a deleted case leaves no
+stale file; `MANIFEST.md` is not touched. The `test` job in `.github/workflows/ci.yml` re-runs it and fails if a
+committed file differs.

@@ -1,0 +1,313 @@
+{
+ "exempt": [
+  [
+   "11.0.5.9/32",
+   "VPN NordVPN DE"
+  ],
+  [
+   "11.0.7.0/24",
+   "Exempt AS3"
+  ],
+  [
+   "0.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "10.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "100.64.0.0/10",
+   "Non-public range"
+  ],
+  [
+   "127.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "169.254.0.0/16",
+   "Non-public range"
+  ],
+  [
+   "172.16.0.0/12",
+   "Non-public range"
+  ],
+  [
+   "192.0.0.0/24",
+   "Non-public range"
+  ],
+  [
+   "192.0.2.0/24",
+   "Non-public range"
+  ],
+  [
+   "192.168.0.0/16",
+   "Non-public range"
+  ],
+  [
+   "198.18.0.0/15",
+   "Non-public range"
+  ],
+  [
+   "198.51.100.0/24",
+   "Non-public range"
+  ],
+  [
+   "203.0.113.0/24",
+   "Non-public range"
+  ],
+  [
+   "224.0.0.0/3",
+   "Non-public range"
+  ],
+  [
+   "::/8",
+   "Non-public range"
+  ],
+  [
+   "100::/64",
+   "Non-public range"
+  ],
+  [
+   "2001:db8::/32",
+   "Non-public range"
+  ],
+  [
+   "fc00::/7",
+   "Non-public range"
+  ],
+  [
+   "fe80::/10",
+   "Non-public range"
+  ],
+  [
+   "ff00::/8",
+   "Non-public range"
+  ],
+  [
+   "11.0.9.9/32",
+   "SSH session root@pts/0"
+  ]
+ ],
+ "explain": {
+  "10.1.2.3": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [
+    "Non-public range"
+   ],
+   "matches": []
+  },
+  "11.0.1.1": {
+   "capped": false,
+   "decision": "ban",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "11.0.0.0/16",
+     true
+    ]
+   ]
+  },
+  "11.0.5.9": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [],
+   "matches": [
+    [
+     "vpn",
+     "nordvpn:DE",
+     "allow",
+     false,
+     "11.0.5.9/32",
+     true
+    ],
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "11.0.0.0/16",
+     false
+    ]
+   ]
+  },
+  "11.0.7.1": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "3",
+     "allow",
+     false,
+     "11.0.7.0/24",
+     true
+    ],
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "11.0.0.0/16",
+     false
+    ]
+   ]
+  },
+  "11.0.9.9": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [
+    "SSH session root@pts/0"
+   ],
+   "matches": [
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "11.0.0.0/16",
+     true
+    ]
+   ]
+  }
+ },
+ "inputs": {
+  "asn_names": {
+   "1": "One"
+  },
+  "include_ipv6": false,
+  "now": 1765550000.0,
+  "policies": [
+   {
+    "created": 1765550000.0,
+    "effect": "ban",
+    "expires_at": null,
+    "id": 1,
+    "locked": false,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "asn",
+    "updated": 1765550000.0,
+    "value": "1"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "allow",
+    "expires_at": null,
+    "id": 2,
+    "locked": false,
+    "name": "",
+    "note": "cdn",
+    "origin": "manual",
+    "source": "asn",
+    "updated": 1765550000.0,
+    "value": "3"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "allow",
+    "expires_at": null,
+    "id": 3,
+    "locked": false,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "vpn",
+    "updated": 1765550000.0,
+    "value": "nordvpn:DE"
+   }
+  ],
+  "prefixes": {
+   "1": [
+    "11.0.0.0/16"
+   ],
+   "2": [
+    "11.0.0.0/8",
+    "2a00:1::/32"
+   ],
+   "3": [
+    "11.0.7.0/24"
+   ],
+   "5": [
+    "11.5.0.0/16"
+   ],
+   "9": [
+    "11.9.0.0/16"
+   ]
+  },
+  "problems": [],
+  "routing": {
+   "fresh": true,
+   "prefixes": 1000000,
+   "updated": 1765532000.0
+  },
+  "sessions": [
+   {
+    "ip": "11.0.9.9",
+    "line": "pts/0",
+    "since": 1700000000,
+    "user": "root"
+   }
+  ],
+  "spamhaus": null,
+  "vpn": {
+   "nordvpn": {
+    "by_country": {
+     "DE": [
+      "11.0.5.9"
+     ]
+    },
+    "name": "NordVPN"
+   }
+  },
+  "vpn_modes": {}
+ },
+ "log": [
+  "Collecting exemptions",
+  "  NordVPN DE: 1 server IPs",
+  "  Exempt AS3: 1 prefixes",
+  "  Self-protection: 1 IPs, 0 ASNs never blocked, 0 ASNs at most captcha",
+  "Collecting ASN ranges \u2013 local routing table (1,000,000 prefixes, 5 h old)",
+  "  AS1 One -> ban: 1 prefixes",
+  "Carving out exemptions",
+  "  ban: 26 ranges, captcha: 0 ranges, 22 exempt networks"
+ ],
+ "ranges": {
+  "ban": [
+   "11.0.0.0/22",
+   "11.0.4.0/24",
+   "11.0.5.0/29",
+   "11.0.5.8/32",
+   "11.0.5.10/31",
+   "11.0.5.12/30",
+   "11.0.5.16/28",
+   "11.0.5.32/27",
+   "11.0.5.64/26",
+   "11.0.5.128/25",
+   "11.0.6.0/24",
+   "11.0.8.0/24",
+   "11.0.9.0/29",
+   "11.0.9.8/32",
+   "11.0.9.10/31",
+   "11.0.9.12/30",
+   "11.0.9.16/28",
+   "11.0.9.32/27",
+   "11.0.9.64/26",
+   "11.0.9.128/25",
+   "11.0.10.0/23",
+   "11.0.12.0/22",
+   "11.0.16.0/20",
+   "11.0.32.0/19",
+   "11.0.64.0/18",
+   "11.0.128.0/17"
+  ],
+  "captcha": []
+ }
+}
