@@ -4,6 +4,7 @@ pub mod auth;
 mod error;
 mod guard;
 pub mod net;
+pub mod oidc;
 pub mod shell;
 mod state;
 mod static_files;
@@ -29,6 +30,7 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
     Router::new()
         .route("/healthz", get(healthz))
         .merge(shell::routes())
+        .merge(oidc::routes())
         .merge(static_files::routes())
         .merge(extra)
         .layer(axum::extract::DefaultBodyLimit::max(guard::MAX_BODY))

@@ -11,7 +11,7 @@ workspace = true
 
 [features]
 # Fake resolver and similar helpers, also used by demo mode.
-test-support = []
+test-support = ["dep:rcgen"]
 
 [dependencies]
 askama.workspace = true
@@ -19,6 +19,12 @@ asnb-engine = { path = "../asnb-engine" }
 asnb-net.workspace = true
 asnb-store = { path = "../asnb-store" }
 axum = { workspace = true, features = ["form", "query", "json"] }
+jsonwebtoken.workspace = true
+reqwest.workspace = true
+rcgen = { workspace = true, optional = true }
+url.workspace = true
+tokio-util.workspace = true
+webpki-root-certs.workspace = true
 base64.workspace = true
 dns-lookup.workspace = true
 futures-core.workspace = true
@@ -28,7 +34,7 @@ include_dir.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-tokio = { workspace = true, features = ["net", "time", "sync", "signal"] }
+tokio = { workspace = true, features = ["net", "time", "sync", "signal", "macros"] }
 tower-http.workspace = true
 tracing.workspace = true
 

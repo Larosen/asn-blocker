@@ -26,6 +26,8 @@ struct Inner {
     db: Db,
     cfg: WebConfig,
     net: NetState,
+    oidc: crate::oidc::Runtime,
+    shutdown: tokio_util::sync::CancellationToken,
 }
 
 /// Runtime state of the proxy and DNS handling.
@@ -61,12 +63,28 @@ impl AppState {
             tried: Mutex::new(HashMap::new()),
         };
         AppState {
-            inner: Arc::new(Inner { engine, db, cfg, net }),
+            inner: Arc::new(Inner {
+                engine,
+                db,
+                cfg,
+                net,
+                oidc: crate::oidc::Runtime::default(),
+                shutdown: tokio_util::sync::CancellationToken::new(),
+            }),
         }
     }
 
     pub fn net(&self) -> &NetState {
         &self.inner.net
+    }
+
+    pub fn oidc(&self) -> &crate::oidc::Runtime {
+        &self.inner.oidc
+    }
+
+    /// Cancelled on shutdown: open event streams end at once.
+    pub fn shutdown(&self) -> &tokio_util::sync::CancellationToken {
+        &self.inner.shutdown
     }
 
     pub fn engine(&self) -> &Engine {
