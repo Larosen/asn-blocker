@@ -20,6 +20,8 @@ asnb-net.workspace = true
 asnb-store = { path = "../asnb-store" }
 axum = { workspace = true, features = ["form", "query", "json"] }
 base64.workspace = true
+dns-lookup.workspace = true
+futures-core.workspace = true
 getrandom.workspace = true
 hmac.workspace = true
 include_dir.workspace = true
@@ -31,6 +33,7 @@ tower-http.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+asnb-web = { path = ".", features = ["test-support"] }
 asnb-crowdsec = { path = "../asnb-crowdsec" }
 asnb-sources = { path = "../asnb-sources" }
 tempfile.workspace = true

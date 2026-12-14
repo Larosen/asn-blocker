@@ -24,6 +24,11 @@ pub struct Fixture {
 
 /// A temp database, an engine over the fakes with a manual clock at [`T0`], and the web state around them.
 pub fn fixture() -> Fixture {
+    fixture_with(Arc::new(asnb_web::net::RealResolver))
+}
+
+/// [`fixture`] with the given DNS resolver.
+pub fn fixture_with(resolver: Arc<dyn asnb_web::net::Resolver>) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let db = Db::open(dir.path()).unwrap();
     let env = Env::manual(T0);
@@ -38,13 +43,14 @@ pub fn fixture() -> Fixture {
         events: Events::new(),
         user_agent: "asn-blocker/test".to_owned(),
     });
-    let state = AppState::new(
+    let state = AppState::with_resolver(
         engine,
         db.clone(),
         WebConfig {
             demo: false,
             version: "test",
         },
+        resolver,
     );
     Fixture { dir, db, env, state }
 }

@@ -2,6 +2,7 @@
 
 mod error;
 mod guard;
+pub mod net;
 pub mod shell;
 mod state;
 mod static_files;
