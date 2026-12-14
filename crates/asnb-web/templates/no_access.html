@@ -1,0 +1,15 @@
+{% extends "plain_base.html" %}
+{% block title %}No access{% endblock %}
+{% block content %}
+<h1>No access</h1>
+<p>This instance expects authentication via the reverse proxy (SSO). The request did not come through a trusted proxy or lacked the user header.</p>
+<ul>
+<li>Request from <code>{{ peer_ip }}</code>{% if let Some(n) = peer_name %} (<code>{{ n }}</code>){% endif %}: {% if trusted %}trusted proxy{% else %}<strong>not a trusted proxy</strong>{% endif %}</li>
+<li>Headers received (names only): <code>{{ header_names }}</code></li>
+</ul>
+{% if !trusted %}
+<p>If {{ who }} is your reverse proxy (for example it got a new IP after its container was recreated), trust it:</p>
+<pre>docker exec asn-blocker asn-blocker trust-proxy {{ who }}</pre>
+{% endif %}
+<p>Start over: <code>docker exec asn-blocker asn-blocker reset-auth</code></p>
+{% endblock %}

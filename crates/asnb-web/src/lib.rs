@@ -19,6 +19,7 @@ use axum::routing::get;
 use tower_http::catch_panic::CatchPanicLayer;
 
 pub use error::WebError;
+pub use routes::setup::{finish_oidc_setup, oidc_setup_pending};
 pub use state::{AppState, WebConfig};
 
 /// The whole application: pages, static files and the guard around them.

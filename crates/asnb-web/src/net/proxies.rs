@@ -69,6 +69,11 @@ pub async fn load_trust(state: &AppState) -> Result<Trust, WebError> {
         .db()
         .read(|c| settings::get_strict(c, &keys::TRUSTED_PROXIES))
         .await?;
+    Ok(trust_from(state, entries).await)
+}
+
+/// The trust of an explicit entry list (setup checks the list it is about to store).
+pub async fn trust_from(state: &AppState, entries: Vec<String>) -> Trust {
     let mut nets = Vec::new();
     let mut addrs = Vec::new();
     for entry in entries {
@@ -80,7 +85,7 @@ pub async fn load_trust(state: &AppState) -> Result<Trust, WebError> {
             Err(e) => tracing::warn!(error = %asnb_net::clean(&e, 200), "ignoring a bad trusted proxy entry"),
         }
     }
-    Ok(Trust::new(nets, addrs))
+    Trust::new(nets, addrs)
 }
 
 /// The TCP peer of a request and whether it is a trusted proxy.

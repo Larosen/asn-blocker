@@ -1,0 +1,30 @@
+{% extends "plain_base.html" %}
+{% block title %}Setup{% endblock %}
+{% block content %}
+<h1>Set up sign-in</h1>
+<p>The setup token is in the container log (<code>docker logs asn-blocker</code>, search for "setup token").</p>
+<form method="post" action="/setup">
+<input type="hidden" name="_csrf" value="{{ csrf }}">
+<p><label>Setup token<br><input name="token" autocomplete="off" required></label></p>
+<fieldset>
+<legend>Sign-in mode</legend>
+<p><label><input type="radio" name="mode" value="proxy"> Reverse proxy (SSO header)</label></p>
+<p><label>User header<br><input name="user_header" value="Remote-User" maxlength="64"></label></p>
+<p><label>Trusted proxies (one per line: container name, IP or CIDR)<br><textarea name="trusted_proxies" rows="3">{{ peer_hint }}</textarea></label></p>
+<p><label><input type="radio" name="mode" value="local" checked> Local account</label></p>
+<p><label>Username<br><input name="username" value="admin" maxlength="64"></label></p>
+<p><label>Password (at least 12 characters)<br><input type="password" name="password" autocomplete="new-password"></label></p>
+<p><label><input type="radio" name="mode" value="oidc"> OpenID Connect</label></p>
+<p><label>Issuer URL<br><input name="oidc_issuer"></label></p>
+<p><label>Client ID<br><input name="oidc_client_id"></label></p>
+<p><label>Client secret<br><input type="password" name="oidc_client_secret" autocomplete="off"></label></p>
+<p><label>Scopes<br><input name="oidc_scopes" value="openid profile email"></label></p>
+<p><label>Allowed users (one per line)<br><textarea name="oidc_allowed_users" rows="2"></textarea></label></p>
+<p><label>Allowed groups (one per line)<br><textarea name="oidc_allowed_groups" rows="2"></textarea></label></p>
+<p><label>Groups claim<br><input name="oidc_groups_claim" value="groups"></label></p>
+<p><label><input type="checkbox" name="oidc_allow_any" value="on"> Any account at this provider may sign in</label></p>
+<p><label><input type="checkbox" name="oidc_local_fallback" value="on"> Keep local sign-in as a fallback (uses the username and password above)</label></p>
+</fieldset>
+<p><button type="submit">Save</button></p>
+</form>
+{% endblock %}

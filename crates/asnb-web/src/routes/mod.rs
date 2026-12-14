@@ -8,9 +8,10 @@ use crate::auth::peer_addr;
 use crate::{AppState, WebError, net};
 
 pub mod login;
+pub mod setup;
 
 pub(crate) fn routes() -> Router<AppState> {
-    Router::new().merge(login::routes())
+    Router::new().merge(login::routes()).merge(setup::routes())
 }
 
 /// The client address of a request, as text: the peer, or behind a trusted proxy the forwarded hop.
