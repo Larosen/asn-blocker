@@ -2,6 +2,9 @@
 version = 2
 yanked = "deny"
 unmaintained = "all"
+# basic-toml is only used by askama's compile-time macro to read askama.toml; it is not part of the binary. askama has
+# no release without it yet. Remove this entry when askama moves to another TOML parser.
+ignore = ["RUSTSEC-2026-0374"]
 
 [licenses]
 version = 2
