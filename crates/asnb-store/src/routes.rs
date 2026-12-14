@@ -167,6 +167,11 @@ impl Routes {
         }
     }
 
+    /// The directory that holds `routes.db`.
+    pub fn data_dir(&self) -> &Path {
+        self.path.parent().unwrap_or(Path::new("."))
+    }
+
     pub fn exists(&self) -> bool {
         self.path.exists()
     }

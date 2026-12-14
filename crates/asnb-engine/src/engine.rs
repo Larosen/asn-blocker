@@ -98,6 +98,7 @@ pub(crate) struct Inner {
     pub dedup: Deduper,
     pub attackers: crate::attackers::State,
     pub user_agent: String,
+    pub bg: crate::scheduler::Background,
     running: AtomicBool,
     /// Runs whose notifications are still going out.
     announcing: AtomicUsize,
@@ -165,6 +166,7 @@ pub struct CheckIp {
 
 impl Engine {
     pub fn new(p: EngineParts) -> Engine {
+        let bg = crate::scheduler::Background::new(p.routes.clone());
         let lookup = Lookup::new(p.db.clone(), p.routes, p.sources.clone(), p.env.clone());
         Engine {
             inner: Arc::new(Inner {
@@ -178,6 +180,7 @@ impl Engine {
                 dedup: Deduper::new(),
                 attackers: crate::attackers::State::default(),
                 user_agent: p.user_agent,
+                bg,
                 running: AtomicBool::new(false),
                 announcing: AtomicUsize::new(0),
                 idle: Notify::new(),
