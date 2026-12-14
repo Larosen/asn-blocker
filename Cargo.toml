@@ -11,11 +11,15 @@ publish = false
 
 [workspace.dependencies]
 asnb-net = { path = "crates/asnb-net" }
+askama = "0.16"
 axum = { version = "0.8", default-features = false, features = ["tokio", "http1"] }
+base64 = "0.23"
 clap = { version = "4", features = ["derive"] }
 flate2 = "1"
 futures-core = "0.3"
 getrandom = "0.4"
+hmac = "0.13"
+include_dir = "0.7"
 ipnet = "2"
 proptest = "1"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "gzip"] }
@@ -23,10 +27,12 @@ rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
+sha2 = "0.11"
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["rt"] }
 tokio-rustls = "0.26"
+tower-http = { version = "0.6", default-features = false, features = ["catch-panic"] }
 tracing = "0.1"
 webpki-root-certs = "1"
 zip = { version = "9", default-features = false }

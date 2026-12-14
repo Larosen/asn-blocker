@@ -8,3 +8,31 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[features]
+# Fake resolver and similar helpers, also used by demo mode.
+test-support = []
+
+[dependencies]
+askama.workspace = true
+asnb-engine = { path = "../asnb-engine" }
+asnb-net.workspace = true
+asnb-store = { path = "../asnb-store" }
+axum = { workspace = true, features = ["form", "query", "json"] }
+base64.workspace = true
+getrandom.workspace = true
+hmac.workspace = true
+include_dir.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["net", "time", "sync", "signal"] }
+tower-http.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+asnb-crowdsec = { path = "../asnb-crowdsec" }
+asnb-sources = { path = "../asnb-sources" }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "time", "test-util"] }
+tower = { version = "0.5", features = ["util"] }

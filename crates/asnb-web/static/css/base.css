@@ -1,0 +1,75 @@
+/* Design tokens and the layout shell. Pages add their own rules in phase 5. */
+:root {
+  color-scheme: light dark;
+  --bg: oklch(0.98 0.004 250);
+  --surface: oklch(1 0 0);
+  --text: oklch(0.25 0.01 250);
+  --muted: oklch(0.5 0.01 250);
+  --line: oklch(0.9 0.005 250);
+  --accent: oklch(0.55 0.15 250);
+  --block: oklch(0.55 0.2 25);
+  --captcha: oklch(0.7 0.15 75);
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --font: "Geist", system-ui, sans-serif;
+  --mono: "Geist Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: oklch(0.18 0.005 250);
+    --surface: oklch(0.22 0.005 250);
+    --text: oklch(0.93 0.005 250);
+    --muted: oklch(0.65 0.01 250);
+    --line: oklch(0.3 0.005 250);
+  }
+}
+@font-face {
+  font-family: "Geist";
+  src: url("/static/fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/static/fonts/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font: 14px/1.5 var(--font);
+  color: var(--text);
+  background: var(--bg);
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+}
+body.plain { display: block; }
+a { color: var(--accent); }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: var(--s2); top: var(--s2); background: var(--surface); padding: var(--s2); }
+.top {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  padding: var(--s2) var(--s4);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.brand { font-weight: 600; color: var(--text); text-decoration: none; }
+.check input { width: 220px; padding: var(--s1) var(--s2); }
+.badge { margin-left: auto; padding: 0 var(--s2); border: 1px solid var(--line); border-radius: 4px; }
+.side { padding: var(--s4); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--s1); }
+.side a { color: var(--text); text-decoration: none; padding: var(--s1) var(--s2); border-radius: 4px; }
+.side a[aria-current="page"] { background: var(--line); font-weight: 600; }
+.group { margin: var(--s3) 0 0; color: var(--muted); font-size: 12px; text-transform: uppercase; }
+.version { margin-top: auto; color: var(--muted); font-size: 12px; }
+main { padding: var(--s4); }
+.card { max-width: 480px; margin: 10vh auto; padding: var(--s4); background: var(--surface); border: 1px solid var(--line); }
+.muted { color: var(--muted); }
+.toasts { position: fixed; right: var(--s4); bottom: var(--s4); display: flex; flex-direction: column; gap: var(--s2); }

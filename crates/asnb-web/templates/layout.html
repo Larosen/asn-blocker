@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf-token" content="{{ csrf }}">
+<title>{{ title }} · asn-blocker</title>
+<link rel="stylesheet" href="/static/css/base.css">
+<script src="/static/vendor/htmx.min.js" defer></script>
+<script src="/static/vendor/htmx-ext-sse.js" defer></script>
+<script src="/static/vendor/htmx-ext-preload.js" defer></script>
+<script src="/static/vendor/idiomorph-ext.min.js" defer></script>
+<script src="/static/js/csrf.js" defer></script>
+</head>
+<body hx-ext="preload">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+<a class="brand" href="/">asn-blocker</a>
+<form class="check" role="search" action="/" method="get">
+<input type="search" name="ip" placeholder="Check IP" aria-label="Check IP" autocomplete="off">
+</form>
+{% if demo %}<span class="badge">Demo</span>{% endif %}
+</header>
+<nav class="side" aria-label="Main">
+<a href="/"{{ self.cur(NavItem::Overview)|safe }}>Overview</a>
+<p class="group">Rules</p>
+<a href="/rules/networks"{{ self.cur(NavItem::Networks)|safe }}>Networks</a>
+<a href="/rules/allow"{{ self.cur(NavItem::Allow)|safe }}>Allow &amp; protect</a>
+<p class="group">Monitor</p>
+<a href="/attackers"{{ self.cur(NavItem::Attackers)|safe }}>Attackers</a>
+<a href="/watched"{{ self.cur(NavItem::Watched)|safe }}>Watched IPs</a>
+<a href="/runs"{{ self.cur(NavItem::Runs)|safe }}>Runs</a>
+<a href="/log"{{ self.cur(NavItem::Log)|safe }}>Log</a>
+<p class="group">System</p>
+<a href="/settings"{{ self.cur(NavItem::Settings)|safe }}>Settings</a>
+<p class="version">v{{ version }}</p>
+</nav>
+<main id="main">
+{{ body|safe }}
+</main>
+<div id="apply-bar" hx-ext="sse" sse-connect="/events" sse-swap="apply-bar"></div>
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+</body>
+</html>
