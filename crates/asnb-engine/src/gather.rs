@@ -212,13 +212,19 @@ async fn gather_vpn(
                 list.entries.clone()
             };
             let ips = vpn::ips(parts.sources.as_ref(), provider, &entries, cc).await?;
+            let skipped = mode == Mode::LocalOnly
+                && list
+                    .entries
+                    .iter()
+                    .any(|e| e.cc.eq_ignore_ascii_case(cc) && e.value.trim().parse::<std::net::IpAddr>().is_err());
+            if skipped {
+                problems.push(format!(
+                    "{} {cc}: server addresses are hostnames and not resolved here",
+                    provider.name
+                ));
+            }
             if ips.is_empty() {
-                let listed = list.entries.iter().any(|e| e.cc.eq_ignore_ascii_case(cc));
-                if mode == Mode::LocalOnly && listed {
-                    problems.push(format!(
-                        "{} {cc}: server addresses are hostnames and not resolved here",
-                        provider.name
-                    ));
+                if skipped {
                     continue;
                 }
                 let text = format!(

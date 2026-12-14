@@ -555,6 +555,49 @@ async fn fail_closed_and_limits() {
         let err = evaluate(&i, &mut |_| {}).unwrap_err();
         assert_eq!(err, EvalError::NoPrefixes(text.to_owned()));
     }
+    // missing entries are errors too, unless gathering named them as problems
+    for (policy, text) in [
+        (
+            pol(1, Source::Asn, "3", Effect::Allow, false),
+            "Exempt AS3: no prefixes",
+        ),
+        (
+            pol(1, Source::Asn, "3", Effect::Allow, true),
+            "Self-protection AS3: no prefixes",
+        ),
+        (
+            pol(1, Source::Asn, "3", Effect::Cap, true),
+            "Self-protection AS3: no prefixes",
+        ),
+    ] {
+        let mut i = inputs(vec![policy]);
+        i.prefixes.remove(&3);
+        assert_eq!(
+            evaluate(&i, &mut |_| {}).unwrap_err(),
+            EvalError::NoPrefixes(text.to_owned())
+        );
+        i.problems.push("AS3: prefixes not loaded yet".to_owned());
+        assert!(evaluate(&i, &mut |_| {}).is_ok());
+    }
+    let mut i = inputs(vec![pol(5, Source::Vpn, "nordvpn:DE", Effect::Allow, false)]);
+    i.vpn.get_mut("nordvpn").unwrap().by_country.clear();
+    assert_eq!(
+        evaluate(&i, &mut |_| {}).unwrap_err().to_string(),
+        "NordVPN DE: no server IPs found – the provider no longer lists this country; remove it under VPN exemptions"
+    );
+    i.vpn.clear();
+    assert!(evaluate(&i, &mut |_| {}).is_err());
+    i.problems.push("NordVPN server list not loaded yet".to_owned());
+    assert!(evaluate(&i, &mut |_| {}).is_ok());
+    let mut i = inputs(vec![pol(5, Source::Vpn, "bogus:DE", Effect::Allow, false)]);
+    assert_eq!(
+        evaluate(&i, &mut |_| {}).unwrap_err().to_string(),
+        "Unknown VPN provider bogus – remove it under VPN exemptions"
+    );
+    i.problems
+        .push("Unknown VPN provider bogus – remove it under VPN exemptions".to_owned());
+    assert!(evaluate(&i, &mut |_| {}).is_ok());
+
     // ... but a block rule without prefixes just contributes nothing
     let mut i = inputs(vec![pol(1, Source::Asn, "7", Effect::Ban, false)]);
     i.prefixes.insert(7, Vec::new());
@@ -755,6 +798,27 @@ async fn local_only_explain_does_no_io() {
     assert!(local.problems.is_empty());
     assert_eq!(cached.spamhaus.as_ref().map(Vec::len), Some(1));
     let (e, _) = run(&local);
+    // a hostname among a country's servers is reported in local-only mode even when addresses exist
+    let mut mixed = nord_list_with_host();
+    mixed.entries.push(VpnEntry {
+        cc: "DE".to_owned(),
+        country: "Germany".to_owned(),
+        value: "de1.nordvpn.com".to_owned(),
+    });
+    let h = fixture_with(FakeSources::new(FakeData {
+        vpn: BTreeMap::from([("nordvpn".to_owned(), mixed)]),
+        ..FakeData::default()
+    }));
+    h.db.write(|tx| upsert(tx, &put_all(&[(Source::Vpn, "nordvpn:DE", Effect::Allow, false)]), T0))
+        .await
+        .unwrap();
+    gather(&parts_of(&h), Mode::Cached).await.unwrap();
+    let mixed_local = gather(&parts_of(&h), Mode::LocalOnly).await.unwrap();
+    assert_eq!(
+        mixed_local.problems,
+        ["NordVPN DE: server addresses are hostnames and not resolved here"]
+    );
+    assert_eq!(mixed_local.vpn["nordvpn"].by_country["DE"], ["30.0.0.9"]);
     for (s, want) in [
         ("20.0.0.1", Some(Decision::Allow)),
         ("21.0.0.1", Some(Decision::Ban)),
@@ -774,4 +838,15 @@ async fn local_only_explain_does_no_io() {
             .iter()
             .any(|c| c.kind == asnb_engine::evaluate::Kind::Spamhaus)
     );
+}
+
+fn nord_list_with_host() -> VpnList {
+    VpnList {
+        entries: vec![VpnEntry {
+            cc: "DE".to_owned(),
+            country: "Germany".to_owned(),
+            value: "30.0.0.9".to_owned(),
+        }],
+        source: None,
+    }
 }

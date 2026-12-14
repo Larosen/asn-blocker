@@ -213,6 +213,12 @@ fn with_note(base: &str, p: &Policy) -> String {
     }
 }
 
+/// Gathering reported this ASN as not loaded (the explain case).
+fn named(i: &Inputs, asn: u32) -> bool {
+    let prefix = format!("AS{asn}:");
+    i.problems.iter().any(|t| t.starts_with(&prefix))
+}
+
 fn show(n: &IpNet) -> String {
     if n.prefix_len() == n.max_prefix_len() {
         n.addr().to_string()
@@ -281,7 +287,19 @@ pub fn evaluate_with(i: &Inputs, log: &mut dyn FnMut(String), sub: &Subtract) ->
                 .get(provider)
                 .and_then(|v| v.by_country.get(cc).map(|ips| (v, ips)))
             else {
-                continue; // not loaded: explain says so in `problems`
+                // missing: only allowed when gathering said so (explain)
+                let known = asnb_sources::vpn::provider(provider);
+                let name = known.map_or(provider, |k| k.name);
+                if i.problems.iter().any(|t| t.contains(provider) || t.contains(name)) {
+                    continue;
+                }
+                return Err(EvalError::NoPrefixes(if known.is_none() {
+                    format!("Unknown VPN provider {provider} – remove it under VPN exemptions")
+                } else {
+                    format!(
+                        "{name} {cc}: no server IPs found – the provider no longer lists this country; remove it under VPN exemptions"
+                    )
+                }));
             };
             let nets = vpn_nets(ips, widen);
             log(format!(
@@ -308,7 +326,12 @@ pub fn evaluate_with(i: &Inputs, log: &mut dyn FnMut(String), sub: &Subtract) ->
     check_vpn_space(vpn_all)?;
 
     for (asn, p) in asn_policies(&[Effect::Allow], false) {
-        let Some(pfx) = i.prefixes.get(&asn) else { continue };
+        let Some(pfx) = i.prefixes.get(&asn) else {
+            if named(i, asn) {
+                continue;
+            }
+            return Err(EvalError::NoPrefixes(format!("Exempt AS{asn}: no prefixes")));
+        };
         if pfx.is_empty() {
             return Err(EvalError::NoPrefixes(format!("Exempt AS{asn}: no prefixes")));
         }
@@ -426,7 +449,12 @@ pub fn evaluate_with(i: &Inputs, log: &mut dyn FnMut(String), sub: &Subtract) ->
         .map(|(a, p)| (*a, *p, false))
         .chain(capped_asns.iter().map(|(a, p)| (*a, *p, true)));
     for (asn, p, is_capped) in both {
-        let Some(pfx) = i.prefixes.get(&asn) else { continue };
+        let Some(pfx) = i.prefixes.get(&asn) else {
+            if named(i, asn) {
+                continue;
+            }
+            return Err(EvalError::NoPrefixes(format!("Self-protection AS{asn}: no prefixes")));
+        };
         if pfx.is_empty() {
             return Err(EvalError::NoPrefixes(format!("Self-protection AS{asn}: no prefixes")));
         }
@@ -666,6 +694,9 @@ pub fn evaluate_with(i: &Inputs, log: &mut dyn FnMut(String), sub: &Subtract) ->
                 )));
             }
         }
+        return Err(EvalError::SelfProtectionViolated(
+            "Self-protection violated: a protected network would be hit – run aborted".to_owned(),
+        ));
     }
     Ok(Evaluation {
         ranges,
