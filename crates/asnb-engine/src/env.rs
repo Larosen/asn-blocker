@@ -27,6 +27,7 @@ struct Manual {
     now: f64,
     random: VecDeque<f64>,
     sessions: Vec<Session>,
+    sessions_status: String,
 }
 
 impl Env {
@@ -43,6 +44,7 @@ impl Env {
                 now,
                 random: VecDeque::new(),
                 sessions: Vec::new(),
+                sessions_status: "ok".to_owned(),
             })),
         )
     }
@@ -73,6 +75,7 @@ impl Env {
                         now: m.now,
                         random: m.random.clone(),
                         sessions: m.sessions.clone(),
+                        sessions_status: m.sessions_status.clone(),
                     })
                 }),
             }),
@@ -146,6 +149,21 @@ impl Env {
     pub fn set_sessions(&self, sessions: Vec<Session>) {
         if let Some(m) = &self.inner.manual {
             m.lock().unwrap_or_else(PoisonError::into_inner).sessions = sessions;
+        }
+    }
+
+    /// How reading the sessions went (`selfprotect::sessions`): `ok`, `not mounted` or `not readable: …`.
+    pub fn sessions_status(&self) -> String {
+        match &self.inner.manual {
+            Some(m) => m.lock().unwrap_or_else(PoisonError::into_inner).sessions_status.clone(),
+            None => crate::selfprotect::sessions(self).1,
+        }
+    }
+
+    /// Manual environments only.
+    pub fn set_sessions_status(&self, status: &str) {
+        if let Some(m) = &self.inner.manual {
+            m.lock().unwrap_or_else(PoisonError::into_inner).sessions_status = status.to_owned();
         }
     }
 

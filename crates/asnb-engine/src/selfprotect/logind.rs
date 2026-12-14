@@ -9,6 +9,7 @@ use std::path::Path;
 use asnb_net::{is_global_addr, unmap};
 
 use crate::inputs::Session;
+use crate::selfprotect::{MAX_SESSIONS, outside_text, read_capped};
 
 fn global_ip(host: &str) -> Option<IpAddr> {
     let h = host.trim();
@@ -29,18 +30,22 @@ fn parse_file(name: &str, text: &str) -> Option<Session> {
         .and_then(|v| v.parse::<u128>().ok())
         .map_or(0, |us| i64::try_from(us / 1_000_000).unwrap_or(i64::MAX));
     let line = match kv.get("TTY") {
-        Some(t) if !t.is_empty() => (*t).to_owned(),
-        _ => format!("session {name}"),
+        Some(t) if !t.is_empty() => outside_text(t),
+        _ => outside_text(&format!("session {name}")),
     };
     Some(Session {
         ip,
-        user: kv.get("USER").copied().unwrap_or("").to_owned(),
+        user: outside_text(kv.get("USER").copied().unwrap_or("")),
         line,
         since,
     })
 }
 
-/// Sessions in file-name order. A file that cannot be read (the session closed meanwhile) is skipped.
+/// More entries than this in the directory are not looked at.
+const MAX_ENTRIES: usize = 4096;
+
+/// Sessions in file-name order, at most [`MAX_SESSIONS`]. A file that cannot be read (the session closed meanwhile)
+/// is skipped; each file is read up to 1 MiB.
 pub fn parse_dir(path: &Path) -> Result<Vec<Session>, io::Error> {
     let mut names = Vec::new();
     for e in std::fs::read_dir(path)? {
@@ -51,11 +56,21 @@ pub fn parse_dir(path: &Path) -> Result<Vec<Session>, io::Error> {
         if let Some(n) = p.file_name().and_then(|n| n.to_str()) {
             names.push(n.to_owned());
         }
+        if names.len() == MAX_ENTRIES {
+            tracing::warn!(
+                "{}: more than {MAX_ENTRIES} entries, the rest is ignored",
+                path.display()
+            );
+            break;
+        }
     }
     names.sort();
     let mut out = Vec::new();
     for n in names {
-        let Ok(bytes) = std::fs::read(path.join(&n)) else {
+        if out.len() == MAX_SESSIONS {
+            break;
+        }
+        let Ok(bytes) = read_capped(&path.join(&n)) else {
             continue;
         };
         out.extend(parse_file(&n, &String::from_utf8_lossy(&bytes)));

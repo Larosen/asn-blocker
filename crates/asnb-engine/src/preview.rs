@@ -1,10 +1,10 @@
 //! The preview for the apply bar: the desired state from cached data against the last applied state (D-1.10).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use asnb_store::policies::{Filter, count};
 use asnb_store::runs;
-use asnb_store::settings::{self, keys};
+use asnb_store::settings::{self, VpnMode, keys};
 
 use crate::engine::Engine;
 use crate::error::EngineError;
@@ -43,6 +43,9 @@ struct Key {
     sessions: Vec<Session>,
     active_policies: u64,
     safety: Safety,
+    // settings that evaluation reads and that do not bump the revision
+    include_ipv6: bool,
+    vpn_modes: BTreeMap<String, VpnMode>,
 }
 
 pub(crate) struct PreviewEntry {
@@ -69,7 +72,7 @@ impl Engine {
         let mut slot = self.inner.preview.lock().await;
         let now = self.inner.env.now();
         let sessions = self.inner.env.sessions();
-        let (rev, routes_updated, last_apply, active_policies, safety) = self
+        let (rev, routes_updated, last_apply, active_policies, safety, include_ipv6, vpn_modes) = self
             .inner
             .db
             .read(move |c| {
@@ -83,6 +86,8 @@ impl Engine {
                     runs::last_apply(c, true)?.map(|r| r.id),
                     count(c, &f)?,
                     Safety::load(c)?,
+                    settings::get(c, &keys::INCLUDE_IPV6)?,
+                    settings::get(c, &keys::VPN_MODES)?,
                 ))
             })
             .await?;
@@ -93,6 +98,8 @@ impl Engine {
             sessions,
             active_policies,
             safety: safety.clone(),
+            include_ipv6,
+            vpn_modes,
         };
         if let Some(e) = slot.as_ref()
             && e.key == key

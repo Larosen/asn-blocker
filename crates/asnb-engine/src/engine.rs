@@ -27,7 +27,11 @@ use crate::gather::{Parts, gather};
 use crate::lookup::{Lookup, Mode};
 use crate::notify::{Deduper, Notifier};
 use crate::preview::PreviewEntry;
+use crate::run::Aftermath;
 use crate::selfprotect::{self, ProtectView, Protected};
+
+/// The user name of runs and audit rows that the scheduler causes.
+pub const SCHEDULER_USER: &str = "scheduler";
 
 /// The saved LAPI connection. `Debug` hides the password.
 #[derive(Clone, PartialEq, Eq)]
@@ -104,6 +108,23 @@ pub(crate) struct Inner {
     announcing: AtomicUsize,
     idle: Notify,
     pub preview: tokio::sync::Mutex<Option<PreviewEntry>>,
+}
+
+/// Counts a run whose notifications are going out; on drop (also in a panic) the count goes down and waiters wake.
+struct Announcing(Engine);
+
+impl Announcing {
+    fn new(engine: &Engine) -> Announcing {
+        engine.inner.announcing.fetch_add(1, Ordering::AcqRel);
+        Announcing(engine.clone())
+    }
+}
+
+impl Drop for Announcing {
+    fn drop(&mut self) {
+        self.0.inner.announcing.fetch_sub(1, Ordering::AcqRel);
+        self.0.inner.idle.notify_waiters();
+    }
 }
 
 /// Holds the run lock; releases it when dropped, wherever the holder ends.
@@ -296,20 +317,15 @@ impl Engine {
                 let done = tokio::spawn(async move { inner.run_job(job).await }).await;
                 let aftermath = match done {
                     Ok(a) => Some(a),
-                    Err(e) => {
-                        worker.abandon(id, &e.to_string()).await;
-                        None
-                    }
+                    Err(e) => worker.abandon(id, kind, &e.to_string()).await,
                 };
                 worker.inner.events.run_state(None);
                 // the run is over: a slow notifier does not keep it "running"
-                worker.inner.announcing.fetch_add(1, Ordering::AcqRel);
+                let _announcing = Announcing::new(&worker);
                 drop(_lock);
                 if let Some(a) = aftermath {
                     worker.announce(a).await;
                 }
-                worker.inner.announcing.fetch_sub(1, Ordering::AcqRel);
-                worker.inner.idle.notify_waiters();
             });
             Ok(id)
         })
@@ -349,6 +365,8 @@ impl Engine {
                 let mut plan = None;
                 if let Some(id) = from_plan.filter(|_| apply) {
                     let rev = settings::get(tx, &keys::CONFIG_REV)?;
+                    let include_ipv6 = settings::get(tx, &keys::INCLUDE_IPV6)?;
+                    let vpn_modes = settings::get(tx, &keys::VPN_MODES)?;
                     let run = runs::get(tx, id)?.map(|d| d.run);
                     let summary = run
                         .filter(|r| r.kind == runs::RunKind::Plan && r.status == runs::RunStatus::Ok)
@@ -357,13 +375,21 @@ impl Engine {
                     // an SSH session that opened since is not exempt in the plan
                     let same_sessions = summary.as_ref().and_then(|s| s.get("sessions").and_then(Value::as_str))
                         == Some(sessions.as_str());
-                    match (planned_at == Some(rev) && same_sessions, runs::load_plan(tx, id)?) {
+                    // settings that evaluation reads and that do not bump the revision
+                    let same_settings = summary.as_ref().is_some_and(|s| {
+                        s.get("include_ipv6").and_then(Value::as_bool) == Some(include_ipv6)
+                            && s.get("vpn_modes") == Some(&json!(vpn_modes))
+                    });
+                    match (
+                        planned_at == Some(rev) && same_sessions && same_settings,
+                        runs::load_plan(tx, id)?,
+                    ) {
                         (true, Some(ranges)) => plan = Some((id, rev, ranges)),
                         _ => return Ok(Err(StartError::PlanOutdated)),
                     }
                 }
                 let run_id = runs::create(tx, kind, &user, now)?;
-                if apply && user != "scheduler" {
+                if apply && user != SCHEDULER_USER {
                     let mut detail = serde_json::Map::new();
                     if let Some(c) = confirm {
                         detail.insert("confirmed_run".to_owned(), json!(c));
@@ -385,8 +411,8 @@ impl Engine {
             .await?
     }
 
-    /// The worker task died (a panic): the run ends as failed.
-    async fn abandon(&self, id: i64, why: &str) {
+    /// The worker task died (a panic): the run ends as failed. Returns what to announce, like a failed run.
+    async fn abandon(&self, id: i64, kind: runs::RunKind, why: &str) -> Option<Aftermath> {
         tracing::error!(run_id = id, "run task failed: {why}");
         let line = format!(
             "{} ERROR (unexpected): the run task stopped",
@@ -402,11 +428,22 @@ impl Engine {
                     runs::append_log(tx, id, &line)?;
                     runs::finish(tx, id, runs::RunStatus::Failed, &json!({}), now)?;
                 }
-                Ok(())
+                Ok(running)
             })
             .await;
-        if let Err(e) = result {
-            tracing::error!(run_id = id, "could not end the run: {e}");
+        match result {
+            Ok(true) => Some(Aftermath {
+                run_id: id,
+                kind,
+                status: runs::RunStatus::Failed,
+                notice: "unexpected error: the run task stopped".to_owned(),
+                watch_notice: None,
+            }),
+            Ok(false) => None,
+            Err(e) => {
+                tracing::error!(run_id = id, "could not end the run: {e}");
+                None
+            }
         }
     }
 

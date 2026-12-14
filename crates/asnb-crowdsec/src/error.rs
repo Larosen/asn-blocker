@@ -23,6 +23,9 @@ pub enum LapiError {
     },
     #[error("LAPI {method} {path}: invalid JSON response")]
     InvalidJson { method: String, path: String },
+    /// A response body larger than `limit` bytes.
+    #[error("LAPI response larger than {limit} bytes")]
+    BodyTooLarge { limit: usize },
     /// The client cannot be set up: an unusable base URL or a failed HTTP client build. Never contains the password
     /// or the userinfo of the URL.
     #[error("{0}")]

@@ -4,8 +4,10 @@
 pub mod logind;
 pub mod utmp;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+use std::io::{self, Read};
 use std::net::IpAddr;
+use std::path::Path;
 
 use asnb_net::{IpNet, is_global_addr, unmap};
 use asnb_store::asn_names;
@@ -22,13 +24,41 @@ use crate::gather::Parts;
 use crate::inputs::Session;
 use crate::lookup::Mode;
 
+/// At most this much of a session file is read.
+pub(crate) const MAX_FILE_BYTES: u64 = 1024 * 1024;
+/// At most this many sessions are kept.
+pub(crate) const MAX_SESSIONS: usize = 256;
+/// User and line texts are cut to this many characters.
+pub(crate) const MAX_TEXT: usize = 64;
+
+/// User and line names are outside text: control characters out, length capped.
+pub(crate) fn outside_text(s: &str) -> String {
+    asnb_net::clean(s, MAX_TEXT)
+}
+
+/// The first [`MAX_FILE_BYTES`] of a file; the rest is ignored with a warning.
+pub(crate) fn read_capped(path: &Path) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(MAX_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_FILE_BYTES {
+        bytes.truncate(usize::try_from(MAX_FILE_BYTES).unwrap_or(usize::MAX));
+        tracing::warn!(
+            "{}: larger than {MAX_FILE_BYTES} bytes, the rest is ignored",
+            path.display()
+        );
+    }
+    Ok(bytes)
+}
+
 /// Active remote sessions from utmp and logind, and a status: `ok` (at least one source was read), `not mounted` or
 /// `not readable: …`. The same address on the same line from both sources counts once.
 pub fn sessions(env: &Env) -> (Vec<Session>, String) {
     let (mut found, mut errors, mut read) = (Vec::new(), Vec::new(), false);
     // Docker creates an empty directory when the host has no utmp: that counts as not mounted
     if env.utmp_path().is_file() {
-        match std::fs::read(env.utmp_path()) {
+        match read_capped(env.utmp_path()) {
             Ok(bytes) => {
                 found.extend(utmp::parse(&bytes));
                 read = true;
@@ -46,8 +76,13 @@ pub fn sessions(env: &Env) -> (Vec<Session>, String) {
         }
     }
     let mut out: Vec<Session> = Vec::new();
+    let mut seen = HashSet::new();
     for s in found {
-        if !out.iter().any(|o| o.ip == s.ip && o.line == s.line) {
+        if out.len() == MAX_SESSIONS {
+            tracing::warn!("more than {MAX_SESSIONS} SSH sessions, the rest is ignored");
+            break;
+        }
+        if seen.insert((s.ip, s.line.clone())) {
             out.push(s);
         }
     }

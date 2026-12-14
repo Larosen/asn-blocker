@@ -25,6 +25,8 @@ const DEFAULT_LIFETIME: f64 = 3000.0;
 const RENEW_MARGIN: f64 = 60.0;
 const TIMEOUT: Duration = Duration::from_secs(120);
 const MESSAGE_LIMIT: usize = 200;
+/// A response body larger than this is refused.
+const MAX_BODY: usize = 256 * 1024 * 1024;
 /// Alerts created by this app carry `source.scope = "asn-blocker"`.
 pub const OWN_SOURCE: &str = "asn-blocker";
 /// The origin of decisions added by hand or by scripts via cscli; also the one this app writes.
@@ -128,6 +130,7 @@ pub struct LapiClient {
     machine_id: String,
     password: String,
     http: Client,
+    max_body: usize,
     clock: Clock,
     token: Mutex<Option<Token>>,
     /// Held while logging in, so parallel requests share one login.
@@ -273,6 +276,7 @@ impl LapiClient {
             machine_id: machine_id.to_owned(),
             password: password.to_owned(),
             http: build_http(TIMEOUT)?,
+            max_body: MAX_BODY,
             clock: Arc::new(system_now),
             token: Mutex::new(None),
             login_gate: tokio::sync::Mutex::new(()),
@@ -291,6 +295,13 @@ impl LapiClient {
     pub fn with_timeout(mut self, timeout: Duration) -> Result<Self, LapiError> {
         self.http = build_http(timeout)?;
         Ok(self)
+    }
+
+    /// Replaces the 256 MiB limit of a response body. For tests.
+    #[doc(hidden)]
+    pub fn with_max_body(mut self, bytes: usize) -> Self {
+        self.max_body = bytes;
+        self
     }
 
     /// `POST /alerts` with a caller-made body, authenticated like every request. For the live tests.
@@ -354,10 +365,7 @@ impl LapiClient {
         if status != 200 {
             return Err(LapiError::LoginFailed(status)); // the URL is user-configurable: never reflect the body
         }
-        let bytes = resp
-            .bytes()
-            .await
-            .map_err(|e| unreachable(&e, Some(&self.public_base)))?;
+        let bytes = read_body(resp, self.max_body, Some(&self.public_base)).await?;
         let answer: Value = serde_json::from_slice(&bytes).map_err(|_| LapiError::NoToken)?;
         let value = match answer.get("token").and_then(Value::as_str) {
             Some(t) if !t.is_empty() => t.to_owned(),
@@ -398,7 +406,7 @@ impl LapiClient {
                 rejected = Some(token);
                 continue;
             }
-            return finish(&method, path, resp).await;
+            return finish(&method, path, resp, self.max_body).await;
         }
     }
 
@@ -508,8 +516,16 @@ impl LapiClient {
         loop {
             let id = next.lock().unwrap_or_else(PoisonError::into_inner).next().copied();
             let Some(id) = id else { return Ok(()) };
-            self.request(Method::DELETE, &format!("/decisions/{id}"), &[], None)
-                .await?;
+            match self
+                .request(Method::DELETE, &format!("/decisions/{id}"), &[], None)
+                .await
+            {
+                // already gone: what the delete wanted
+                Err(LapiError::Status { code: 404, .. }) => {}
+                other => {
+                    other?;
+                }
+            }
         }
     }
 
@@ -551,10 +567,22 @@ impl LapiClient {
     }
 }
 
+/// The body in chunks; more than `limit` bytes is an error, and the rest is not read.
+async fn read_body(mut resp: Response, limit: usize, base: Option<&str>) -> Result<Vec<u8>, LapiError> {
+    let mut out = Vec::new();
+    while let Some(chunk) = resp.chunk().await.map_err(|e| unreachable(&e, base))? {
+        if out.len().saturating_add(chunk.len()) > limit {
+            return Err(LapiError::BodyTooLarge { limit });
+        }
+        out.extend_from_slice(&chunk);
+    }
+    Ok(out)
+}
+
 /// Status check and body parsing of one answer (the Python `_req`, after the status line).
-async fn finish(method: &Method, path: &str, resp: Response) -> Result<Option<Value>, LapiError> {
+async fn finish(method: &Method, path: &str, resp: Response, max_body: usize) -> Result<Option<Value>, LapiError> {
     let code = resp.status().as_u16();
-    let bytes = resp.bytes().await.map_err(|e| unreachable(&e, None))?;
+    let bytes = read_body(resp, max_body, None).await?;
     if code >= 300 {
         let message = match serde_json::from_slice::<Value>(&bytes)
             .ok()

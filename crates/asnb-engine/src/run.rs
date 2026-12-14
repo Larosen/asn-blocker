@@ -96,11 +96,11 @@ impl Safety {
 
 /// What a finished run still has to announce.
 pub(crate) struct Aftermath {
-    run_id: i64,
-    kind: RunKind,
-    status: RunStatus,
-    notice: String,
-    watch_notice: Option<String>,
+    pub(crate) run_id: i64,
+    pub(crate) kind: RunKind,
+    pub(crate) status: RunStatus,
+    pub(crate) notice: String,
+    pub(crate) watch_notice: Option<String>,
 }
 
 /// How a run ends early.
@@ -389,6 +389,10 @@ impl Ctx {
             Mode::Cached
         };
         let inputs = gather(&self.engine.parts(), mode).await?;
+        let ssh = inner.env.sessions_status();
+        if ssh != "ok" {
+            self.log(&format!("SSH sessions: {ssh}")).await?;
+        }
         let mut lines = Vec::new();
         let evaluated = evaluate(&inputs, &mut |l| lines.push(l));
         for l in &lines {
@@ -409,6 +413,8 @@ impl Ctx {
         st.summary.insert("rev".to_owned(), json!(rev));
         st.summary
             .insert("sessions".to_owned(), json!(session_key(&inputs.sessions)));
+        st.summary.insert("include_ipv6".to_owned(), json!(inputs.include_ipv6));
+        st.summary.insert("vpn_modes".to_owned(), json!(inputs.vpn_modes));
         st.summary.insert("ban".to_owned(), json!(desired.ban.len()));
         st.summary.insert("captcha".to_owned(), json!(desired.captcha.len()));
         st.summary.insert("v4".to_owned(), json!(v4));

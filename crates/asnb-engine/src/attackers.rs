@@ -24,6 +24,7 @@ use tokio::time::{Instant, timeout_at};
 
 use crate::engine::{Engine, LapiConfig};
 use crate::error::{EngineError, LookupError};
+use crate::events::Event;
 use crate::lookup::Mode;
 use crate::notify::{Level, Link, Message, NotifyConfig, send_logged};
 
@@ -411,6 +412,7 @@ impl Engine {
                 Ok(())
             })
             .await?;
+        inner.events.changed();
         if n_counted > 0 {
             tracing::info!("Attackers: {n_counted} new alerts from {ips} IPs");
         }
@@ -640,7 +642,7 @@ impl Engine {
             .map(|r| json!({"asn": r.asn, "action": r.action.as_str(), "expires_at": expires_at}))
             .collect();
         let (stored, ids) = (new_rules.clone(), new_rules.iter().map(|r| r.asn).collect::<Vec<_>>());
-        inner
+        let rev = inner
             .db
             .write(move |tx| {
                 rules::upsert(tx, &stored, now)?;
@@ -649,9 +651,10 @@ impl Engine {
                 notified.extend(stored.iter().map(|r| (r.asn.to_string(), now)));
                 settings::put(tx, &keys::ATTACKERS_NOTIFIED, &notified)?;
                 audit::record(tx, now, "automatic", "attackers.auto", Some(&json!(detail)))?;
-                Ok(())
+                settings::get(tx, &keys::CONFIG_REV)
             })
             .await?;
+        inner.events.emit(Event::ConfigChanged { rev });
         for r in &new_rules {
             tracing::info!(
                 "Attackers: AS{} {} -> {} automatically, for {days} days",
@@ -776,6 +779,14 @@ fn recommend(row: &Row, days: u32) -> Recommendation {
             Kind::Watch,
             None,
             format!("Consumer network – blocking it would hit real visitors; {why}"),
+        );
+    }
+    // without the names list the network may be an eyeball one: never recommend a ban on a guess
+    if class.is_empty() || class == "unknown" {
+        return rec(
+            Kind::Watch,
+            None,
+            format!("Network type unknown (names not loaded) – not recommended; {why}"),
         );
     }
     if row.ips < MIN_IPS {

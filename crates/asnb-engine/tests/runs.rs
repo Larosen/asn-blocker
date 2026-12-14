@@ -4,7 +4,7 @@ mod common;
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::net::IpAddr;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use asnb_crowdsec::{Alert, AlertQuery, DecisionType, FakeDecision, FakeLapi, Lapi, LapiError, OwnDecision};
@@ -39,7 +39,7 @@ struct Hooked {
 impl Hooked {
     fn pre(&self, name: &str) {
         self.inner.set_now(self.env.now());
-        (self.hook.lock().unwrap())(name, &self.inner);
+        (self.hook.lock().unwrap_or_else(PoisonError::into_inner))(name, &self.inner);
     }
 }
 
@@ -189,7 +189,7 @@ impl T {
     }
 
     fn set_hook(&self, h: impl FnMut(&str, &FakeLapi) + Send + 'static) {
-        *self.hook.lock().unwrap() = Box::new(h);
+        *self.hook.lock().unwrap_or_else(PoisonError::into_inner) = Box::new(h);
     }
 
     fn values(&self, reason: &str) -> BTreeSet<String> {
@@ -670,6 +670,17 @@ async fn plan_and_preview_without_lapi() {
     let p4 = t.engine.preview().await.unwrap();
     assert_ne!(p4.ban.total, p3.ban.total);
     assert_eq!(t.engine.preview().await.unwrap(), p4);
+    // include_ipv6 changes the result without bumping the revision: the cache must not hide it
+    let ipv6 = |on: bool| {
+        t.f.db
+            .write(move |tx| settings::put(tx, &keys::INCLUDE_IPV6, &on).map(drop))
+    };
+    ipv6(true).await.unwrap();
+    let p4v6 = t.engine.preview().await.unwrap();
+    assert_eq!(p4v6.rev, p4.rev);
+    assert!(p4v6.ban.total > p4.ban.total, "AS2's IPv6 network is banned now");
+    ipv6(false).await.unwrap();
+    assert_eq!(t.engine.preview().await.unwrap(), p4);
     // the cached lists age out
     let calls = t.f.calls("vpn_servers");
     t.f.env.advance(3700.0);
@@ -697,12 +708,20 @@ async fn apply_the_preview() {
         .write(|tx| settings::put(tx, &keys::SANITY_PERCENT, &100))
         .await
         .unwrap();
-    // a plan and an apply within an hour share the VPN list
+    // a plan and an apply within an hour share the VPN list; an unreadable SSH source is shown in the log
+    t.f.env.set_sessions_status("not mounted");
     let p1 = t.run(RunKind::Plan).await;
     assert_eq!(p1.run.status, RunStatus::Ok);
+    assert!(log_has(&p1, "SSH sessions: not mounted"));
+    t.f.env.set_sessions_status("ok");
     assert!(t.lapi.decisions().is_empty());
     assert_eq!(t.f.calls("vpn_servers"), 1);
-    assert_eq!(t.run(RunKind::Apply).await.run.status, RunStatus::Ok);
+    let first = t.run(RunKind::Apply).await;
+    assert_eq!(first.run.status, RunStatus::Ok);
+    assert!(
+        !log_has(&first, "SSH sessions"),
+        "nothing to report when the source is fine"
+    );
     assert_eq!(t.f.calls("vpn_servers"), 1);
 
     // the stored plan is pushed as it is
@@ -750,6 +769,23 @@ async fn apply_the_preview() {
     t.engine.wait_idle().await;
     assert_eq!(t.detail(a).await.run.status, RunStatus::Ok);
     t.f.env.set_sessions(Vec::new());
+
+    // include_ipv6 does not bump the revision, but a plan made without it is outdated
+    let p_v6 = t.run(RunKind::Plan).await;
+    assert_eq!(p_v6.run.summary.as_ref().unwrap()["include_ipv6"], json!(false));
+    t.f.db
+        .write(|tx| settings::put(tx, &keys::INCLUDE_IPV6, &true).map(drop))
+        .await
+        .unwrap();
+    let e = t
+        .engine
+        .start_run(RunKind::Apply, "admin", None, Some(p_v6.run.id))
+        .await;
+    assert!(matches!(e, Err(StartError::PlanOutdated)), "{e:?}");
+    t.f.db
+        .write(|tx| settings::put(tx, &keys::INCLUDE_IPV6, &false).map(drop))
+        .await
+        .unwrap();
 
     // a changed configuration, or an older plan, is refused
     let p3 = t.run(RunKind::Plan).await;
@@ -877,4 +913,22 @@ async fn abandoned_start_does_not_lock() {
     let all = t.f.db.read(|c| runs::list(c, 10)).await.unwrap();
     assert!(all.iter().all(|r| r.status != RunStatus::Running), "{all:?}");
     assert_eq!(t.run(RunKind::Plan).await.run.status, RunStatus::Ok);
+
+    // a run whose task panics ends as failed and notifies like a failed run: once, then deduplicated
+    t.set_hook(|name, _| {
+        assert!(name != "add", "the run task panics");
+    });
+    let r = t.run(RunKind::Apply).await;
+    assert_eq!(r.run.status, RunStatus::Failed);
+    assert!(log_has(&r, "ERROR (unexpected): the run task stopped"));
+    assert!(!t.engine.is_running());
+    assert_eq!(t.sent("asn-blocker: run failed"), 1);
+    assert!(
+        t.notifier
+            .sent()
+            .iter()
+            .any(|m| m.message.contains("unexpected error: the run task stopped"))
+    );
+    assert_eq!(t.run(RunKind::Apply).await.run.status, RunStatus::Failed);
+    assert_eq!(t.sent("asn-blocker: run failed"), 1, "the same failure stays quiet");
 }

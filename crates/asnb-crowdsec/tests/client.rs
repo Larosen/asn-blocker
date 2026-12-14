@@ -577,15 +577,27 @@ async fn delete_ids_runs_eight_at_a_time() {
 async fn delete_ids_propagates_the_first_error() {
     let m = lapi(|r, _| {
         if r.path.ends_with("/3") {
-            json_reply(404, json!({"message": "not found"}))
+            json_reply(500, json!({"message": "boom"}))
         } else {
             json_reply(200, json!({}))
         }
     })
     .await;
     let err = client(&m).delete_ids(&[1, 2, 3, 4]).await.unwrap_err();
-    assert_eq!(err.to_string(), "LAPI DELETE /decisions/3 -> HTTP 404: not found");
+    assert_eq!(err.to_string(), "LAPI DELETE /decisions/3 -> HTTP 500: boom");
     client(&m).delete_ids(&[]).await.unwrap();
+
+    // 404: the decision is already gone, which is what the delete wanted; the others still go
+    let m = lapi(|r, _| {
+        if r.path.ends_with("/3") {
+            json_reply(404, json!({"message": "not found"}))
+        } else {
+            json_reply(200, json!({}))
+        }
+    })
+    .await;
+    client(&m).delete_ids(&[1, 2, 3, 4]).await.unwrap();
+    assert_eq!(m.others().len(), 4);
 }
 
 #[tokio::test]
@@ -625,6 +637,22 @@ async fn alerts_are_read_leniently() {
     for p in ["since=168h", "until=90m", "include_capi=false", "limit=5000"] {
         assert!(parts.contains(&p), "{} lacks {p}", r.query);
     }
+
+    // a body over the limit is refused with a typed error; exactly the limit is fine
+    let q = || AlertQuery {
+        since: Duration::from_secs(3600),
+        until: None,
+        limit: 10,
+    };
+    let big = json!([1, null, "x".repeat(300), []]);
+    let len = big.to_string().len(); // the login answer is smaller
+    let m = lapi(move |_, _| json_reply(200, big.clone())).await;
+    assert!(client(&m).with_max_body(len).alerts(q()).await.unwrap().is_empty());
+    let err = client(&m).with_max_body(len - 1).alerts(q()).await.unwrap_err();
+    assert!(
+        matches!(err, LapiError::BodyTooLarge { limit } if limit == len - 1),
+        "{err:?}"
+    );
 }
 
 #[tokio::test]

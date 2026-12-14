@@ -171,6 +171,73 @@ fn session_sources() {
     assert_eq!(e.sessions(), s);
     // only logind readable
     assert_eq!(selfprotect::sessions(&env(&nope, &sdir)).1, "ok");
+
+    // garbage: nothing panics, whatever the bytes and wherever a record is cut
+    assert!(utmp::parse(&[0xff; 384 * 3 + 17]).is_empty());
+    assert!(utmp::parse(&[0; 384 * 3]).is_empty());
+    let mut hostile = record(7, "root", "pts/1", "", Some("88.198.50.23"));
+    for n in 0..=hostile.len() {
+        assert_eq!(utmp::parse(&hostile[..n]).len(), usize::from(n == 384));
+    }
+    hostile[8..40].fill(0xff);
+    hostile[44..76].fill(0xff);
+    let got = utmp::parse(&hostile);
+    assert_eq!(got.len(), 1);
+    assert!(got[0].user.chars().count() <= 65 && got[0].line.chars().count() <= 65);
+    let esc = record(7, "ro\x1bot", "pts/1", "", Some("88.198.50.23"));
+    assert_eq!(utmp::parse(&esc)[0].user, "ro?ot");
+
+    // an oversized file: only the first MiB is read, and at most 256 sessions are kept
+    let filler = record(8, "x", "y", "", None).repeat(2731); // just over 1 MiB
+    let far = [filler, record(7, "late", "pts/9", "", Some("88.198.50.23"))].concat();
+    std::fs::write(&upath, &far).unwrap();
+    assert_eq!(selfprotect::sessions(&env(&upath, &nope)), (vec![], "ok".to_owned()));
+    let many: Vec<u8> = (0..300u32)
+        .flat_map(|i| {
+            record(
+                7,
+                "u",
+                &format!("pts/{i}"),
+                "",
+                Some(&format!("88.198.{}.{}", i / 200, i % 200 + 1)),
+            )
+        })
+        .collect();
+    std::fs::write(&upath, &many).unwrap();
+    let (s, status) = selfprotect::sessions(&env(&upath, &nope));
+    assert_eq!((s.len(), status.as_str()), (256, "ok"));
+    assert_eq!(s[255].line, "pts/255");
+    let big = dir.path().join("big");
+    std::fs::create_dir(&big).unwrap();
+    for i in 0..300 {
+        logind_session(
+            &big,
+            &format!("s{i:03}"),
+            &[("REMOTE_HOST", "88.198.50.23"), ("TTY", &format!("pts/{i}"))],
+        );
+    }
+    assert_eq!(logind::parse_dir(&big).unwrap().len(), 256);
+    let junk = dir.path().join("junk");
+    std::fs::create_dir(&junk).unwrap();
+    std::fs::write(junk.join("1"), [0xff; 64]).unwrap();
+    std::fs::write(junk.join("2"), [0u8; 64]).unwrap();
+    let mut huge = b"REMOTE_HOST=88.198.50.23\n".to_vec();
+    huge.resize(2 * 1024 * 1024, b'x');
+    std::fs::write(junk.join("3"), &huge).unwrap();
+    assert_eq!(logind::parse_dir(&junk).unwrap().len(), 1);
+
+    // a hostile user name and tty from logind
+    let evil = dir.path().join("evil");
+    std::fs::create_dir(&evil).unwrap();
+    let user = format!("evil\x1b[31m\u{202e}{}", "x".repeat(100));
+    logind_session(
+        &evil,
+        "1",
+        &[("USER", &user), ("TTY", &user), ("REMOTE_HOST", "88.198.50.23")],
+    );
+    let e = logind::parse_dir(&evil).unwrap();
+    assert_eq!(e[0].user, format!("evil?[31m?{}\u{2026}", "x".repeat(54)));
+    assert_eq!((e[0].user.chars().count(), &e[0].line), (65, &e[0].user));
 }
 
 fn parts(f: &Fixture) -> Parts {

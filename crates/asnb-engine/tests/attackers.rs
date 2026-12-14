@@ -10,7 +10,7 @@ use std::time::Duration;
 use asnb_crowdsec::{Alert, AlertSource, FakeLapi, format_utc};
 use asnb_engine::attackers::{Kind, PAGE};
 use asnb_engine::engine::{Engine, EngineParts, LapiConfig};
-use asnb_engine::events::Events;
+use asnb_engine::events::{Event, Events};
 use asnb_engine::notify::fake::FakeNotifier;
 use asnb_engine::notify::{Level, Link};
 use asnb_sources::ripe::IpInfo;
@@ -482,7 +482,17 @@ async fn report_and_recommend() {
         .write(|tx| settings::put(tx, &keys::ATTACKERS_UPDATED, &Some(T0 + 1.0)).map(drop))
         .await
         .unwrap();
-    assert_eq!(t.engine.recommended_count().await.unwrap(), 5);
+    // a network without a class (names not loaded) is treated like an eyeball network: never a ban
+    assert_eq!(t.engine.recommended_count().await.unwrap(), 4);
+    let rep = t.engine.attackers_report(7).await.unwrap();
+    let new = rep.rows.iter().find(|r| r.asn == 64998).unwrap();
+    assert_eq!((new.class.as_str(), new.ips), ("", 5));
+    assert_eq!(
+        (new.recommendation.kind, new.recommendation.action),
+        (Kind::Watch, None)
+    );
+    assert!(new.recommendation.reason.contains("names not loaded"));
+    assert_eq!(rep.recommended, 4);
 }
 
 #[tokio::test]
@@ -492,6 +502,18 @@ async fn auto_rules_and_notifications() {
         (24940, "HETZNER-AS", "Content"),
         (3320, "DTAG", "Eyeball"),
         (12876, "SCALEWAY", "Content"),
+        (64_500, "NET-0", "Content"),
+        (64_501, "NET-1", "Content"),
+        (64_502, "NET-2", "Content"),
+        (64_503, "NET-3", "Content"),
+        (64_504, "NET-4", "Content"),
+        (64_505, "NET-5", "Content"),
+        (64_506, "NET-6", "Content"),
+        (64_507, "NET-7", "Content"),
+        (64_508, "NET-8", "Content"),
+        (64_509, "NET-9", "Content"),
+        (64_510, "NET-10", "Content"),
+        (64_511, "NET-11", "Content"),
     ])
     .await;
     t.f.db
@@ -502,8 +524,11 @@ async fn auto_rules_and_notifications() {
     t.attack(3320, "DTAG", 9);
     t.attack(12876, "SCALEWAY", 5);
 
-    // off by default; no notification without a URL
+    // off by default; no notification without a URL; a finished collection tells the UI
+    let changes = t.engine.events().subscribe();
+    let before = *changes.borrow();
     t.engine.collect_attackers().await.unwrap();
+    assert!(*changes.borrow() > before, "the history write bumps the UI revision");
     assert!(t.f.db.read(rules::list).await.unwrap().is_empty());
     assert!(t.engine.take_auto_added().is_empty());
     assert!(t.notifier.sent().is_empty());
@@ -596,13 +621,21 @@ async fn auto_rules_and_notifications() {
     assert_eq!(list[0].expires_at, Some(t.f.env.now() + 7.0 * 86_400.0));
     assert_eq!(t.engine.take_auto_added(), [24940]);
 
-    // at most MAX_AUTO per round
-    let nets: Vec<(u32, String)> = (0..12).map(|k| (64_500 + k, format!("NET-{k}"))).collect();
+    // at most MAX_AUTO per round; a network of unknown class (13th, no name list entry) is never added
+    let nets: Vec<(u32, String)> = (0..13).map(|k| (64_500 + k, format!("NET-{k}"))).collect();
     for (asn, name) in &nets {
         t.attack(*asn, name, 5);
     }
+    let mut events = t.engine.events().broadcast();
     t.engine.collect_attackers().await.unwrap();
     assert_eq!(t.engine.take_auto_added().len(), 10);
+    // the automatic rules were announced with the revision they produced
+    let rev = t.setting(|c| settings::get(c, &keys::CONFIG_REV).unwrap()).await;
+    let mut seen = Vec::new();
+    while let Ok(e) = events.try_recv() {
+        seen.push(e);
+    }
+    assert!(seen.contains(&Event::ConfigChanged { rev }), "{seen:?} rev {rev}");
     assert_eq!(
         t.engine
             .set_auto(Some(AttackersAuto::Captcha), 7, "admin")

@@ -257,7 +257,7 @@ impl Engine {
                         .map(|(asn, _, block)| json!({"asn": asn, "action": block.as_str()}))
                         .collect::<Vec<_>>()
                 );
-                audit::record(tx, now, "scheduler", "asn.expired", Some(&detail))?;
+                audit::record(tx, now, crate::engine::SCHEDULER_USER, "asn.expired", Some(&detail))?;
                 Ok(Some((gone, settings::get(tx, &keys::CONFIG_REV)?)))
             })
             .await?;
@@ -288,7 +288,10 @@ impl Engine {
                 return Ok(());
             }
         }
-        match self.start_run(runs::RunKind::Apply, "scheduler", None, None).await {
+        match self
+            .start_run(runs::RunKind::Apply, crate::engine::SCHEDULER_USER, None, None)
+            .await
+        {
             Ok(_) => bg.release.store(false, Ordering::Release),
             Err(StartError::Store(e)) => return Err(e),
             Err(e) => tracing::debug!("scheduled run not started: {e}"),
