@@ -4,7 +4,7 @@
 //! attacking IP and day). Only real local detections count: community blocklists, manual decisions and this app's own
 //! alerts are left out. Collections page through the alerts down to the last stored alert id.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::net::IpAddr;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -52,11 +52,15 @@ const SIZE_ASNS: usize = 30;
 const REPORT_LIMIT: usize = 100;
 const IPS_LIMIT: usize = 500;
 const FIRST_HOURS: u64 = 168;
+/// After an id reset, alerts from this long before the last collection on still count.
+const RESET_MARGIN: f64 = 60.0;
 
 /// What the engine keeps in memory for the attackers feature.
 #[derive(Default)]
 pub(crate) struct State {
     collecting: tokio::sync::Mutex<()>,
+    /// Held by whoever adds automatic rules or notifies, so a collection and `set_auto` do not both do it.
+    acting: tokio::sync::Mutex<()>,
     added: Mutex<Vec<u32>>,
     recommended: Mutex<Option<(CountKey, usize)>>,
 }
@@ -176,6 +180,15 @@ fn stamp_text(a: &Alert) -> Option<&str> {
         .find(|t| !t.is_empty())
 }
 
+/// The time the alert was created (by which CrowdSec orders them), else its start.
+fn created_text(a: &Alert) -> Option<&str> {
+    [&a.created_at, &a.start_at]
+        .into_iter()
+        .flatten()
+        .map(String::as_str)
+        .find(|t| !t.is_empty())
+}
+
 /// An alert that counts, with its fields checked.
 struct Counted {
     ip: IpAddr,
@@ -213,7 +226,24 @@ fn counted(a: &Alert, now: f64) -> Option<Counted> {
 /// ASN lookups of one collection.
 struct Lookups {
     memo: BTreeMap<IpAddr, Option<u32>>,
-    deadline: Instant,
+    budget: Duration,
+    deadline: Option<Instant>,
+}
+
+impl Lookups {
+    fn new(budget: Duration) -> Lookups {
+        Lookups {
+            memo: BTreeMap::new(),
+            budget,
+            deadline: None,
+        }
+    }
+
+    /// The time is up at this instant. The budget starts with the first use, so paging does not eat into it.
+    fn deadline(&mut self) -> Instant {
+        let budget = self.budget;
+        *self.deadline.get_or_insert_with(|| Instant::now() + budget)
+    }
 }
 
 impl Engine {
@@ -228,11 +258,11 @@ impl Engine {
         let Ok(_guard) = self.inner.attackers.collecting.try_lock() else {
             return Ok(0);
         };
-        let deadline = Instant::now() + budget;
-        let counted = match self.collect_inner(deadline).await {
+        let mut lookups = Lookups::new(budget);
+        let counted = match self.collect_inner(&mut lookups).await {
             Ok(n) => n,
             Err(e @ (EngineError::Lapi(_) | EngineError::NotSetUp)) => {
-                let text = e.to_string();
+                let text = clean(&e.to_string(), 300);
                 let stored = self
                     .inner
                     .db
@@ -245,19 +275,15 @@ impl Engine {
             }
             Err(e) => return Err(e),
         };
-        let mut lookups = Lookups {
-            memo: BTreeMap::new(),
-            deadline,
-        };
         self.backfill(&mut lookups).await?;
-        self.fetch_sizes().await?;
+        self.fetch_sizes(&mut lookups).await?;
         self.auto_rules().await?;
         self.notify_new().await?;
         Ok(counted)
     }
 
     /// Pages through the alerts and stores what counts.
-    async fn collect_inner(&self, deadline: Instant) -> Result<u64, EngineError> {
+    async fn collect_inner(&self, lookups: &mut Lookups) -> Result<u64, EngineError> {
         let inner = &self.inner;
         let now = inner.env.now();
         let (mode, cfg, mut last_id, updated) = inner
@@ -285,14 +311,12 @@ impl Engine {
         };
         let since = Duration::from_secs(hours * 3600);
 
-        let mut lookups = Lookups {
-            memo: BTreeMap::new(),
-            deadline,
-        };
         let mut rows: BTreeMap<(String, IpAddr), DayHit> = BTreeMap::new();
         let (mut n_counted, mut newest) = (0u64, last_id);
-        let mut until = None;
-        let mut floor = i64::MAX;
+        let mut until: Option<Duration> = None;
+        let mut seen: HashSet<i64> = HashSet::new();
+        let mut reset = false;
+        let mut capped = true;
         for page_no in 0..MAX_PAGES {
             let page = lapi
                 .alerts(AlertQuery {
@@ -302,37 +326,38 @@ impl Engine {
                 })
                 .await?;
             if page.is_empty() {
+                capped = false;
                 break;
             }
             if page_no == 0 && page.iter().filter_map(|a| a.id).max().is_some_and(|top| top < last_id) {
-                // CrowdSec restarted its ids: everything it lists is new to us
-                last_id = 0;
-                newest = 0;
+                // CrowdSec restarted its ids: only what is newer than the last collection is new to us
+                (reset, last_id, newest) = (true, 0, 0);
             }
-            let (mut reached, mut progressed) = (false, false);
+            let (mut reached, mut fresh) = (false, 0usize);
             let mut oldest: Option<f64> = None;
-            let mut page_floor = floor;
             for a in &page {
-                if let Some(t) = stamp_text(a).and_then(parse_rfc3339) {
+                if let Some(t) = created_text(a).and_then(parse_rfc3339) {
                     oldest = Some(oldest.map_or(t, |o| o.min(t)));
                 }
                 let Some(aid) = a.id else { continue };
-                page_floor = page_floor.min(aid);
-                if aid >= floor {
-                    continue; // already seen at the end of the previous page
+                if !seen.insert(aid) {
+                    continue; // the alert at the edge of the previous page
                 }
-                progressed = true;
+                fresh += 1;
                 newest = newest.max(aid);
                 if aid <= last_id {
                     reached = true;
                     continue;
                 }
                 let Some(c) = counted(a, now) else { continue };
+                if reset && updated.is_some_and(|u| c.ts <= u - RESET_MARGIN) {
+                    continue;
+                }
                 let key = (utc_day(c.ts), c.ip);
                 let known = rows.get(&key).and_then(|h| h.asn);
                 let asn = match c.asn.or(known) {
                     Some(asn) => Some(asn),
-                    None => self.asn_of(c.ip, &mut lookups).await?,
+                    None => self.asn_of(c.ip, lookups).await?,
                 };
                 let hit = rows.entry(key).or_insert_with_key(|(day, ip)| DayHit {
                     day: day.clone(),
@@ -352,13 +377,23 @@ impl Engine {
                 hit.last_seen = hit.last_seen.max(c.ts);
                 n_counted += 1;
             }
-            floor = page_floor;
-            let Some(oldest) = oldest else { break };
-            if reached || !progressed || page.len() < PAGE as usize {
+            let full = page.len() >= PAGE as usize;
+            let Some(oldest) = oldest.filter(|_| !reached && full) else {
+                capped = false;
                 break;
-            }
-            // the next page ends where this one did; the alert at the edge comes again and is skipped by its id
-            until = Some(Duration::from_secs((now - oldest).max(0.0).floor() as u64));
+            };
+            // Alerts come by creation time and `until` filters on their start, which is never later, so what is not
+            // fetched yet has a start before the oldest creation seen here.
+            let edge = (now - oldest).max(0.0).floor() as u64;
+            until = Some(Duration::from_secs(if fresh == 0 {
+                tracing::warn!("Attackers: a full page of alerts from one second; the rest of that second is skipped");
+                edge.max(until.map_or(0, |u| u.as_secs())) + 1
+            } else {
+                edge
+            }));
+        }
+        if capped {
+            tracing::warn!("Attackers: stopped after {MAX_PAGES} pages of alerts; older ones are left for later");
         }
 
         let hits: Vec<DayHit> = rows.into_values().collect();
@@ -386,10 +421,11 @@ impl Engine {
         if let Some(known) = l.memo.get(&ip) {
             return Ok(*known);
         }
-        if l.memo.len() >= MAX_LOOKUPS || Instant::now() >= l.deadline {
+        let deadline = l.deadline();
+        if l.memo.len() >= MAX_LOOKUPS || Instant::now() >= deadline {
             return Ok(None);
         }
-        let asn = match timeout_at(l.deadline, self.inner.lookup.ip_info(ip, Mode::Cached)).await {
+        let asn = match timeout_at(deadline, self.inner.lookup.ip_info(ip, Mode::Cached)).await {
             Ok(Ok(info)) => info.asns.first().copied().filter(|a| *a > 0),
             Ok(Err(LookupError::Store(e))) => return Err(e.into()),
             Ok(Err(_)) | Err(_) => None,
@@ -402,7 +438,7 @@ impl Engine {
     async fn backfill(&self, l: &mut Lookups) -> Result<(), EngineError> {
         let ips = self.inner.db.read(|c| history::unresolved_ips(c, MAX_LOOKUPS)).await?;
         for text in ips {
-            if Instant::now() >= l.deadline {
+            if Instant::now() >= l.deadline() {
                 break;
             }
             let Ok(ip) = text.parse::<IpAddr>() else { continue };
@@ -417,7 +453,7 @@ impl Engine {
     }
 
     /// Network sizes for the most active ASNs, so recommendations can tell a small hoster from a giant cloud.
-    async fn fetch_sizes(&self) -> Result<(), EngineError> {
+    async fn fetch_sizes(&self, l: &mut Lookups) -> Result<(), EngineError> {
         let now = self.inner.env.now();
         let since = days_before(now, 30);
         let top = self
@@ -434,10 +470,15 @@ impl Engine {
             if known.is_some() {
                 continue;
             }
-            let prefixes = match self.inner.lookup.prefixes_many(&[asn], Mode::Cached).await {
-                Ok(mut p) => p.remove(&asn).unwrap_or_default(),
-                Err(LookupError::Store(e)) => return Err(e.into()),
-                Err(_) => continue,
+            let deadline = l.deadline();
+            if Instant::now() >= deadline {
+                break;
+            }
+            let prefixes = match timeout_at(deadline, self.inner.lookup.prefixes_many(&[asn], Mode::Cached)).await {
+                Ok(Ok(mut p)) => p.remove(&asn).unwrap_or_default(),
+                Ok(Err(LookupError::Store(e))) => return Err(e.into()),
+                Ok(Err(_)) => continue,
+                Err(_) => break,
             };
             let nets = collapse(parse_lenient(prefixes.iter().map(String::as_str)));
             let size = v4_addresses(&nets);
@@ -506,6 +547,9 @@ impl Engine {
     /// Switches automatic rules on (`Some`) or off and sets their lifetime in days (one of [`AUTO_DAYS`]; the caller
     /// checks), then acts on the current recommendations. Returns the number of rules added.
     pub async fn set_auto(&self, mode: Option<AttackersAuto>, days: u32, user: &str) -> Result<usize, EngineError> {
+        if !AUTO_DAYS.contains(&days) {
+            return Err(EngineError::Invalid(format!("days must be one of {AUTO_DAYS:?}")));
+        }
         let (user, now) = (user.to_owned(), self.inner.env.now());
         self.inner
             .db
@@ -541,6 +585,7 @@ impl Engine {
     /// before it expired is left alone for the rest of that lifetime.
     async fn auto_rules(&self) -> Result<usize, EngineError> {
         let inner = &self.inner;
+        let _acting = inner.attackers.acting.lock().await;
         let now = inner.env.now();
         let (mode, days, done) = inner
             .db
@@ -553,6 +598,7 @@ impl Engine {
             })
             .await?;
         let Some(mode) = mode else { return Ok(0) };
+        let days = if AUTO_DAYS.contains(&days) { days } else { 7 };
         let life = f64::from(days) * 86_400.0;
         let mut done: BTreeMap<String, f64> = done.into_iter().filter(|(_, t)| now - t < life).collect();
         let report = self.attackers_report(7).await?;
@@ -638,6 +684,7 @@ impl Engine {
 
     /// One notification when networks newly qualify for a recommendation (each again after 30 days at the earliest).
     async fn notify_new(&self) -> Result<(), EngineError> {
+        let _acting = self.inner.attackers.acting.lock().await;
         let now = self.inner.env.now();
         let (cfg, seen) = self
             .inner

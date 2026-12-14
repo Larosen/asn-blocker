@@ -47,6 +47,9 @@ pub enum EngineError {
     /// No CrowdSec connection is saved.
     #[error("CrowdSec connection is not set up yet")]
     NotSetUp,
+    /// A value the caller should have checked.
+    #[error("{0}")]
+    Invalid(String),
     /// An ASN protection was asked for an address that is not public.
     #[error("{0} is not a public address")]
     NotGlobal(std::net::IpAddr),

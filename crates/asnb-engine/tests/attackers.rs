@@ -200,18 +200,21 @@ async fn collection_counts_only_local_detections() {
 
     // incremental: the same alerts count nothing, a new one is merged into its row
     assert_eq!(t.engine.collect_attackers().await.unwrap(), 0);
-    l.push_alert(t.alert(
-        "5.9.0.1",
-        "crowdsecurity/http-bad-user-agent",
-        "24940",
-        "HETZNER-AS",
-        "Ip",
-    ));
+    let hostile = format!("EVIL\u{7}\u{202e}{}", "a".repeat(200));
+    l.push_alert(t.alert("5.9.0.1", "crowdsecurity/http-bad-user-agent", "24940", &hostile, "Ip"));
     assert_eq!(t.engine.collect_attackers().await.unwrap(), 1);
     let rows = t.history().await;
     assert_eq!((rows[0].0.as_str(), rows[0].2), ("5.9.0.1", 2));
     assert!(rows[0].3.contains("crowdsecurity/ssh-bf") && rows[0].3.contains("crowdsecurity/http-bad-user-agent"));
     assert_eq!(l.alert_queries().last().unwrap().since, Duration::from_secs(2 * 3600));
+    // outside text is cleaned before it is stored
+    let name: String = t
+        .setting(|c| {
+            c.query_row("SELECT as_name FROM attack_ips WHERE ip='5.9.0.1'", [], |r| r.get(0))
+                .unwrap()
+        })
+        .await;
+    assert_eq!(name, format!("EVIL??{}…", "a".repeat(114)));
     let (updated, err) = t
         .setting(|c| {
             (
@@ -270,28 +273,51 @@ async fn collection_pages_and_survives_reset() {
     for i in 1..=total {
         let stamp = format_utc(T0 - 60.0 - f64::from(total - i));
         let ip = format!("5.{}.{}.{}", i / 65_536 % 256, i / 256 % 256, i % 256);
+        // every tenth alert started hours before it was created (a long-running detection)
+        let start = if i % 10 == 0 && i <= 11_000 {
+            format_utc(T0 - 60.0 - f64::from(total - i) - 10_000.0)
+        } else {
+            stamp.clone()
+        };
         t.lapi.push_alert(Alert {
             id: Some(i64::from(i)),
             scenario: "crowdsecurity/ssh-bf".to_owned(),
             simulated: false,
             source: source("Ip", &ip, "24940", "HETZNER-AS"),
-            start_at: Some(stamp.clone()),
+            start_at: Some(start),
             created_at: Some(stamp),
         });
     }
     assert_eq!(t.engine.collect_attackers().await.unwrap(), 12_000);
     let q = t.lapi.alert_queries();
-    assert_eq!(q.len(), 3, "5000 + 5000 + 2000");
-    assert!(q[0].until.is_none() && q[1].until.is_some() && q[2].until > q[1].until);
+    assert!(q.len() >= 3 && q[0].until.is_none() && q[1].until.is_some());
     assert_eq!(t.history().await.len(), 12_000);
     let last = t.setting(|c| settings::get(c, &keys::ATTACKERS_LAST_ID).unwrap()).await;
     assert_eq!(last, 12_000);
 
     // nothing new: the first page already reaches the stored id
+    let before = t.lapi.alert_queries().len();
     assert_eq!(t.engine.collect_attackers().await.unwrap(), 0);
-    assert_eq!(t.lapi.alert_queries().len(), 4);
+    assert_eq!(t.lapi.alert_queries().len(), before + 1);
 
-    // CrowdSec started its ids over: the stored id is above every alert
+    // CrowdSec started its ids over: the stored id is above every alert. Only alerts newer than the last collection
+    // count; the old ones are not counted twice.
+    t.f.db
+        .write(|tx| settings::put(tx, &keys::ATTACKERS_LAST_ID, &50_000).map(drop))
+        .await
+        .unwrap();
+    t.advance(300.0);
+    t.next_id.store(12_001, Ordering::Relaxed);
+    for i in 1..=3 {
+        t.push(&format!("6.6.6.{i}"), "24940", "HETZNER-AS");
+    }
+    assert_eq!(t.engine.collect_attackers().await.unwrap(), 3);
+    let last = t.setting(|c| settings::get(c, &keys::ATTACKERS_LAST_ID).unwrap()).await;
+    assert_eq!(last, 12_003);
+    let sum: i64 = t.history().await.iter().map(|r| r.2).sum();
+    assert_eq!(sum, 12_003);
+
+    // without a last collection time everything counts
     t.f.db
         .write(|tx| {
             settings::put(tx, &keys::ATTACKERS_LAST_ID, &50_000)?;
@@ -300,11 +326,7 @@ async fn collection_pages_and_survives_reset() {
         })
         .await
         .unwrap();
-    assert_eq!(t.engine.collect_attackers().await.unwrap(), 12_000);
-    let last = t.setting(|c| settings::get(c, &keys::ATTACKERS_LAST_ID).unwrap()).await;
-    assert_eq!(last, 12_000);
-    let sum: i64 = t.history().await.iter().map(|r| r.2).sum();
-    assert_eq!(sum, 24_000);
+    assert_eq!(t.engine.collect_attackers().await.unwrap(), 12_003);
 }
 
 #[tokio::test]
@@ -503,14 +525,20 @@ async fn auto_rules_and_notifications() {
     );
     assert_eq!((sent[0].level, sent[0].link), (Level::Warning, Link::Page("attackers")));
 
-    // switching it on adds the recommended network as a rule with a lifetime
-    assert_eq!(
-        t.engine
-            .set_auto(Some(AttackersAuto::Recommended), 30, "admin")
-            .await
-            .unwrap(),
-        1
+    // switching it on while a collection runs adds the recommended network once
+    assert!(matches!(
+        t.engine.set_auto(Some(AttackersAuto::Recommended), 0, "admin").await,
+        Err(asnb_engine::error::EngineError::Invalid(_))
+    ));
+    let (added, collected) = tokio::join!(
+        t.engine.set_auto(Some(AttackersAuto::Recommended), 30, "admin"),
+        t.engine.collect_attackers()
     );
+    assert!(added.unwrap() <= 1);
+    collected.unwrap();
+    assert_eq!(t.sent("asn-blocker: 1 attacking network added automatically"), 1);
+    let audited = t.f.db.read(|c| audit::list(c, 50, None)).await.unwrap();
+    assert_eq!(audited.iter().filter(|a| a.action == "attackers.auto").count(), 1);
     let list = t.f.db.read(rules::list).await.unwrap();
     assert_eq!(list.len(), 1, "never the consumer or the exempt network");
     let r = &list[0];

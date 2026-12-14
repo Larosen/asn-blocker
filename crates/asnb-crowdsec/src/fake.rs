@@ -154,28 +154,32 @@ impl Lapi for FakeLapi {
         )
     }
 
-    /// Newest first (the last one pushed is the newest). An alert with a parseable `start_at` or `created_at` is kept
-    /// when its age at the fake's time is at most `since` and at least `until`; one without a time is always kept.
-    /// Then cut to `limit` (0 = all).
+    /// Like CrowdSec: ordered by `created_at`, newest first (alerts without a time keep the order they were pushed
+    /// in, the last one first), while `since` and `until` filter on the alert's start (`start_at`, else `created_at`)
+    /// by its age at the fake's time: at most `since` and at least `until`. An alert without a time always passes.
+    /// Cut to `limit` (0 = all).
     fn alerts(&self, q: AlertQuery) -> BoxFuture<'_, Result<Vec<Alert>, LapiError>> {
         ready(self.enter("alerts").map(|mut s| {
             s.queries.push(q);
             let now = s.now;
-            let kept = s.alerts.iter().rev().filter(|a| {
-                let stamp = [&a.start_at, &a.created_at]
-                    .into_iter()
-                    .flatten()
-                    .filter(|t| !t.is_empty())
-                    .find_map(|t| parse_rfc3339(t));
-                let Some(age) = stamp.map(|t| now - t) else {
-                    return true;
-                };
-                age <= q.since.as_secs_f64() && q.until.is_none_or(|u| age >= u.as_secs_f64())
+            let time = |t: &Option<String>| t.as_deref().filter(|t| !t.is_empty()).and_then(parse_rfc3339);
+            let mut kept: Vec<&Alert> = s
+                .alerts
+                .iter()
+                .rev()
+                .filter(|a| {
+                    let Some(age) = time(&a.start_at).or_else(|| time(&a.created_at)).map(|t| now - t) else {
+                        return true;
+                    };
+                    age <= q.since.as_secs_f64() && q.until.is_none_or(|u| age >= u.as_secs_f64())
+                })
+                .collect();
+            kept.sort_by(|x, y| {
+                let created = |a: &Alert| time(&a.created_at).unwrap_or(f64::MAX);
+                created(y).total_cmp(&created(x))
             });
-            match q.limit {
-                0 => kept.cloned().collect(),
-                n => kept.take(n as usize).cloned().collect(),
-            }
+            let n = if q.limit == 0 { kept.len() } else { q.limit as usize };
+            kept.into_iter().take(n).cloned().collect()
         }))
     }
 

@@ -131,6 +131,13 @@ async fn alerts_honour_since_and_until_by_their_time() {
             ..Alert::default()
         });
     }
+    // created 5 min ago, started 4 h ago: ordered by creation, filtered by start
+    f.push_alert(Alert {
+        id: Some(5),
+        created_at: Some("2027-01-15T07:55:00Z".to_owned()),
+        start_at: Some("2027-01-15T04:00:00Z".to_owned()),
+        ..Alert::default()
+    });
     let ids = |q: AlertQuery| {
         let f = &f;
         async move {
@@ -145,6 +152,7 @@ async fn alerts_honour_since_and_until_by_their_time() {
     let hours = |h: u64| Duration::from_secs(h * 3600);
     let q = |since, until| AlertQuery { since, until, limit: 0 };
     assert_eq!(ids(q(hours(2), None)).await, [4, 3, 2]);
-    assert_eq!(ids(q(hours(4), Some(hours(1)))).await, [4, 2, 1]);
-    assert_eq!(f.alert_queries().len(), 2);
+    assert_eq!(ids(q(hours(4), Some(hours(1)))).await, [4, 5, 2, 1]);
+    assert_eq!(ids(q(hours(5), None)).await, [4, 5, 3, 2, 1]);
+    assert_eq!(f.alert_queries().len(), 3);
 }
