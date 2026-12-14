@@ -123,6 +123,7 @@ dependencies = [
 name = "asnb-engine"
 version = "1.0.0-dev"
 dependencies = [
+ "asnb-crowdsec",
  "asnb-net",
  "asnb-sources",
  "asnb-store",

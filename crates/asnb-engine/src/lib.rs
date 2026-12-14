@@ -1,5 +1,6 @@
 //! Policy evaluation, runs and the scheduler.
 
+pub mod diff;
 pub mod env;
 pub mod error;
 pub mod evaluate;
@@ -9,3 +10,4 @@ pub mod gather;
 pub mod inputs;
 pub mod lookup;
 pub mod notify;
+pub mod sanity;
