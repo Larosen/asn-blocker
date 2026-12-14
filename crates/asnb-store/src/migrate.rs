@@ -45,6 +45,15 @@ pub struct MigrationReport {
     pub notes: Vec<String>,
 }
 
+/// The steps that take a database from schema `from` to `to`, with their descriptions.
+pub fn steps(from: u32, to: u32) -> Vec<(u32, &'static str)> {
+    STEPS
+        .iter()
+        .filter(|(v, ..)| *v > from && *v <= to)
+        .map(|(v, d, _)| (*v, *d))
+        .collect()
+}
+
 type Step = fn(&Transaction<'_>, &mut Vec<String>) -> Result<(), StoreError>;
 
 const STEPS: [(u32, &str, Step); 6] = [

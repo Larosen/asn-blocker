@@ -6,8 +6,41 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Test-only switches: ASNB_FAKE_SOURCES=1 and ASNB_LISTEN=<addr>.
+test-support = []
+
 [dependencies]
+asnb-crowdsec = { path = "../asnb-crowdsec" }
+asnb-engine = { path = "../asnb-engine" }
+asnb-net.workspace = true
+asnb-sources = { path = "../asnb-sources" }
+asnb-store = { path = "../asnb-store" }
+asnb-web = { path = "../asnb-web" }
+axum.workspace = true
 clap.workspace = true
+jiff.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "time", "net", "io-util", "sync"] }
+tokio-util.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+reqwest.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "net", "io-util"] }
+
+[[test]]
+name = "cli"
+required-features = ["test-support"]
+
+[[test]]
+name = "serve"
+required-features = ["test-support"]
 
 [lints]
 workspace = true
