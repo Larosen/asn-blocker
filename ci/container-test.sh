@@ -14,7 +14,7 @@
 set -euo pipefail
 
 NEW=${1:?usage: container-test.sh <new image> [old image]}
-OLD=${2:-ghcr.io/larosen/asn-blocker:0.7.17}
+OLD=${2:-asn-blocker:0.7.17}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 FIXTURE=$ROOT/crates/asnb-store/tests/fixtures/v5_full/input.sql
 # Rows the server never changes on its own: they must survive the upgrade and the rollback in number. The others

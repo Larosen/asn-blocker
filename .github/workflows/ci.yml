@@ -138,12 +138,16 @@ jobs:
           load: true
           push: false
           tags: asn-blocker:ci
-      - name: Pull the last 0.7 release (retried, registries fail now and then)
-        run: for i in 1 2 3 4 5; do docker pull -q ghcr.io/larosen/asn-blocker:0.7.17 && exit 0; sleep $((i * 15)); done; exit 1
+      # 0.7.16 and 0.7.17 were never published as images; build 0.7.17 from its commit on main
+      - name: Build the last 0.7 release
+        run: |
+          git fetch -q --depth 1 origin 815c71f8e6a8e7a35ecf32fea330ffc33330be35
+          git worktree add -q "$RUNNER_TEMP/old" 815c71f8e6a8e7a35ecf32fea330ffc33330be35
+          docker build -q -t asn-blocker:0.7.17 "$RUNNER_TEMP/old"
       - name: Container tests
         run: |
           command -v sqlite3 >/dev/null || sudo apt-get install -y sqlite3
-          ci/container-test.sh asn-blocker:ci ghcr.io/larosen/asn-blocker:0.7.17
+          ci/container-test.sh asn-blocker:ci asn-blocker:0.7.17
       - name: Pull Trivy (retried, registries fail now and then)
         if: github.event_name == 'pull_request'
         run: for i in 1 2 3 4 5; do docker pull -q "$TRIVY_IMAGE" && exit 0; sleep $((i * 15)); done; exit 1
