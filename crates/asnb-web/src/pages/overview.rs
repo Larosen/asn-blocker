@@ -104,6 +104,10 @@ async fn overview(State(state): State<AppState>, ident: Identity) -> Result<Resp
         .await?;
     let next = state.engine().next_run().await?;
     let running = state.engine().events().current_run().is_some();
+    let recommended = state.engine().recommended_count().await.unwrap_or_else(|e| {
+        tracing::warn!("attackers hint: {e}");
+        0
+    });
 
     let (headline, summary) = if map.ban_addresses == 0 && map.captcha_addresses == 0 {
         (
@@ -180,6 +184,20 @@ async fn overview(State(state): State<AppState>, ident: Identity) -> Result<Resp
             text: what.to_owned(),
             href: Some(format!("/runs/{}", r.id)),
             link: "View run",
+        });
+    }
+    if recommended > 0 {
+        let text = if recommended == 1 {
+            "One network keeps attacking this server. CrowdSec caught several of its IPs this week.".to_owned()
+        } else {
+            format!(
+                "{recommended} networks keep attacking this server. CrowdSec caught several of their IPs this week."
+            )
+        };
+        attention.push(Attention {
+            text,
+            href: Some("/attackers".to_owned()),
+            link: "Review attackers",
         });
     }
     for (what, error) in [

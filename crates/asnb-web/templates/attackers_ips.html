@@ -1,0 +1,14 @@
+<div class="box panel-side">
+<div class="rules-head">
+<h2>AS{{ asn }}: attacking IPs</h2>
+<button class="btn ghost" type="button" hx-get="/attackers/panel" hx-target="#ips" hx-swap="innerHTML" aria-label="Close the IP list">Close</button>
+</div>
+<p class="muted">{{ name }} · last {{ days }} days</p>
+{% if rows.is_empty() %}<p class="empty">No IPs in this period.</p>
+{% else %}<table>
+<thead><tr><th>IP</th><th>Alerts</th><th>Scenarios</th><th>Last seen</th></tr></thead>
+<tbody>
+{% for r in rows %}<tr><td class="num">{{ r.ip }}</td><td class="num">{{ r.alerts }}</td><td>{{ r.scenarios }}</td><td>{{ r.last }}</td></tr>
+{% endfor %}</tbody>
+</table>
+{% endif %}</div>

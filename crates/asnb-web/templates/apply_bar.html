@@ -1,1 +1,9 @@
-<div id="apply-bar" class="apply-bar" data-pending="{{ pending }}" data-running="{{ running }}">{% if running %}Applying changes…{% else if pending %}Changes are not applied yet.{% else %}Everything is applied.{% endif %}</div>
+<div id="bar" class="apply-bar" data-pending="{{ pending }}" data-running="{{ running }}">
+{% if running %}<span class="dot run" aria-hidden="true"></span><span class="bar-text">{{ phase }}</span>
+<span class="segs" aria-hidden="true">{% for s in segs %}<i class="{{ s }}"></i>{% endfor %}</span>
+<a class="btn ghost" href="/runs/{{ run_id }}">View</a>
+{% else if pending %}<span class="dot pend" aria-hidden="true"></span><span class="bar-text">Rules changed. Not active in CrowdSec yet.</span>
+{{ chips|safe }}<button class="btn" type="button" hx-post="/runs" hx-vals='{"kind":"plan"}' hx-swap="none">Preview</button>
+{% if let Some(id) = stopped %}<button class="btn solid danger" type="button" hx-get="/runs/{{ id }}/stopped" hx-target="#dialog" hx-swap="innerHTML">Apply anyway</button>
+{% else %}<button class="btn solid" type="button" hx-get="/runs/dialog/apply" hx-target="#dialog" hx-swap="innerHTML"{% if !crowdsec %} disabled title="CrowdSec is not connected"{% endif %}>Apply</button>
+{% endif %}{% else %}Everything is applied.{% endif %}</div>

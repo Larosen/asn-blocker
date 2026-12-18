@@ -65,13 +65,7 @@ pub(crate) fn routes() -> Router<AppState> {
             "/rules/allow/vpn",
             get(|s, i| page(s, i, "VPN providers", NavItem::Allow)),
         )
-        .route("/attackers", get(|s, i| page(s, i, "Attackers", NavItem::Attackers)))
         .route("/watched", get(|s, i| page(s, i, "Watched IPs", NavItem::Watched)))
-        .route("/runs", get(|s, i| page(s, i, "Runs", NavItem::Runs)))
-        .route(
-            "/runs/{id}",
-            get(|s, i, _: Path<String>| page(s, i, "Run", NavItem::Runs)),
-        )
         .route("/log", get(|s, i| page(s, i, "Log", NavItem::Log)))
         .route("/settings", get(|s, i| page(s, i, "Settings", NavItem::Settings)))
         .route(

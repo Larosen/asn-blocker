@@ -1,0 +1,14 @@
+<dialog class="overlay" open aria-labelledby="dlg-title">
+<div class="panel">
+<h2 id="dlg-title">{{ title }}</h2>
+{% for l in lines %}<p>{{ l }}</p>
+{% endfor %}{% if !list.is_empty() %}<ul>
+{% for i in list %}<li>{{ i }}</li>
+{% endfor %}</ul>
+{% endif %}<div class="actions">
+<form method="dialog"><button class="btn" type="submit" autofocus>Cancel</button></form>
+{% if let Some(l) = link %}<a class="btn" href="{{ l.0 }}">{{ l.1 }}</a>
+{% endif %}{% if let Some(p) = post %}<button class="btn{% if p.danger %} solid danger{% else %} solid{% endif %}" type="button" hx-post="{{ p.url }}" hx-vals="{{ p.vals }}" hx-target="{{ p.target }}" hx-swap="{{ p.swap }}"{% if !p.include.is_empty() %} hx-include="{{ p.include }}"{% endif %}>{{ p.label }}</button>
+{% endif %}</div>
+</div>
+</dialog>
