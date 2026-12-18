@@ -6,7 +6,6 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use askama::Template;
 use asnb_store::settings::{self, keys};
 use axum::Router;
 use axum::extract::{ConnectInfo, FromRequestParts, State};
@@ -30,13 +29,6 @@ const MAX_AGE: Duration = Duration::from_secs(3600);
 
 pub fn routes() -> Router<AppState> {
     Router::new().route("/events", get(events))
-}
-
-#[derive(Template)]
-#[template(path = "apply_bar.html")]
-struct ApplyBar {
-    pending: bool,
-    running: bool,
 }
 
 struct Rx(mpsc::Receiver<Result<Event, Infallible>>);
@@ -90,12 +82,7 @@ async fn snapshot(state: &AppState) -> Result<(Value, String), WebError> {
         })),
         "version": state.cfg().version,
     });
-    let bar = ApplyBar {
-        pending: rev != applied,
-        running: run.is_some(),
-    }
-    .render()
-    .map_err(|e| WebError::Internal(format!("template: {e}")))?;
+    let bar = crate::pages::runs::apply_bar(state, rev != applied, run.as_ref()).await?;
     Ok((data, bar))
 }
 

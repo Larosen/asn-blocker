@@ -5,11 +5,14 @@ use axum::Router;
 use crate::AppState;
 
 mod allow;
+mod attackers;
+mod hxutil;
 mod log;
 pub mod map;
 mod networks;
 mod overview;
 mod own;
+pub(crate) mod runs;
 pub(crate) mod settings;
 mod ui;
 mod vpn;
@@ -24,4 +27,6 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(watched::routes())
         .merge(log::routes())
         .merge(settings::routes())
+        .merge(attackers::routes())
+        .merge(runs::routes())
 }

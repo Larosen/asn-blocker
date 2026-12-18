@@ -52,7 +52,8 @@
 <main id="main">
 {{ body|safe }}
 </main>
-<div id="apply-bar" hx-ext="sse" sse-connect="/events" sse-swap="apply-bar"></div>
+<div id="apply-bar" hx-ext="sse" sse-connect="/events" sse-swap="apply-bar" hx-swap="morph:innerHTML"></div>
+<div id="dialog"></div>
 <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 </body>
 </html>

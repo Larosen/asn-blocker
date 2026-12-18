@@ -1,11 +1,8 @@
-//! The layout around every page, and the routes of the pages that are still stubs.
+//! The layout around every page.
 
 use askama::Template;
-use axum::Router;
-use axum::extract::{Path, State};
 use axum::http::{HeaderValue, header};
 use axum::response::{Html, IntoResponse, Response};
-use axum::routing::get;
 
 use crate::auth::Identity;
 use crate::{AppState, WebError};
@@ -47,35 +44,6 @@ impl Page {
             .map(Html)
             .map_err(|e| WebError::Internal(format!("template: {e}")))
     }
-}
-
-#[derive(Template)]
-#[template(path = "page_stub.html")]
-struct Stub<'a> {
-    name: &'a str,
-}
-
-pub(crate) fn routes() -> Router<AppState> {
-    Router::new()
-        .route("/attackers", get(|s, i| page(s, i, "Attackers", NavItem::Attackers)))
-        .route("/runs", get(|s, i| page(s, i, "Runs", NavItem::Runs)))
-        .route(
-            "/runs/{id}",
-            get(|s, i, _: Path<String>| page(s, i, "Run", NavItem::Runs)),
-        )
-}
-
-/// Renders a stub page. The `Identity` extractor sends anonymous requests to setup, sign-in or "No access".
-async fn page(
-    State(state): State<AppState>,
-    ident: Identity,
-    title: &'static str,
-    nav: NavItem,
-) -> Result<Response, WebError> {
-    let body = Stub { name: title }
-        .render()
-        .map_err(|e| WebError::Internal(format!("template: {e}")))?;
-    render_page(&state, &ident, title, nav, body).await
 }
 
 /// The one way a page is rendered: the layout around `body`, the CSRF token, `no-store`.

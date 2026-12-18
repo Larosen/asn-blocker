@@ -57,13 +57,20 @@ async fn shutdown_ends_streams_and_closes_db() {
         server.log_text()
     );
 
-    // /events needs a sign-in; set one up through the database
+    // /events needs a sign-in. The setup state lives in memory, so stop, set it up in the database and start again.
+    server.signal("TERM");
+    while server.child.try_wait().unwrap().is_none() {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
     db(d)
         .execute_batch(&format!(
-            "UPDATE settings SET value = '\"local\"' WHERE key = 'auth_mode';
+            "INSERT OR REPLACE INTO settings(key, value) VALUES('auth_mode', '\"local\"');
+             INSERT OR REPLACE INTO settings(key, value) VALUES('local_password_hash', '\"{VECTOR}\"');
              INSERT INTO sessions(token_hash, user, expires) VALUES('{PY_TOKEN_HASH}', 'admin', 9e12);"
         ))
         .unwrap();
+    let mut server = Server::start(d);
+    server.wait_ready(&http).await;
     let mut stream = http
         .get(server.url("/events"))
         .header("Cookie", format!("asnb_session={PY_TOKEN}"))

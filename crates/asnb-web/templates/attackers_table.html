@@ -1,0 +1,47 @@
+<div id="att" class="att" hx-target="#att" hx-swap="morph:outerHTML">
+<form id="att-opts" class="att-opts" action="/attackers" method="get">
+<div class="seg" role="group" aria-label="Period">
+{% for p in periods %}<button class="btn{% if p.on %} on{% endif %}" type="button" aria-pressed="{% if p.on %}true{% else %}false{% endif %}" hx-get="/attackers" hx-vals='{"period":"{{ p.value }}"}' hx-include="#life" hx-push-url="true">{{ p.label }}</button>
+{% endfor %}</div>
+<input type="hidden" name="period" value="{{ period }}">
+<label>New rules <select id="life" name="life" aria-label="Lifetime of new rules">
+{% for l in lifetimes %}<option value="{{ l.value }}"{% if l.on %} selected{% endif %}>{{ l.label }}</option>
+{% endfor %}</select></label>
+<button class="btn" type="button" hx-post="/attackers/refresh" hx-include="#att-opts">Update</button>
+</form>
+<p class="muted">{{ status }}</p>
+{% if let Some(e) = error %}<p class="note-warn" role="alert">Could not read CrowdSec's alerts: {{ e }}</p>
+{% endif %}{% if rows.is_empty() %}
+<p class="empty">No local detections in this period.</p>
+{% else %}
+<table class="att-table">
+<thead><tr><th>ASN</th><th>Name</th><th>Attacking IPs</th><th>Alerts</th><th>Mostly</th><th>Last seen</th><th>Recommendation</th><th><span class="sr">Add rule</span></th></tr></thead>
+<tbody>
+{% for r in rows %}<tr>
+<td class="num">AS{{ r.asn }}</td>
+<td>{{ r.name }}{% if !r.cc.is_empty() %} <span class="muted">{{ r.cc }}</span>{% endif %}{% if !r.class.is_empty() %} <span class="tag">{{ r.class }}</span>{% endif %}</td>
+<td class="num"><button class="btn ghost" type="button" hx-get="/attackers/{{ r.asn }}/ips" hx-vals='{"period":"{{ period }}"}' hx-target="#ips" hx-swap="innerHTML" aria-label="Show the {{ r.ips }} attacking IPs of AS{{ r.asn }}">{{ r.ips }}</button></td>
+<td class="num">{{ r.alerts }}</td>
+<td>{{ r.mostly }}</td>
+<td><span title="{{ r.last_abs }}">{{ r.last }}</span></td>
+<td><span class="tag {{ r.tag_class }}">{{ r.tag }}</span> <span class="muted">{{ r.reason }}</span></td>
+<td class="acts">{% if r.can_block %}{% if r.consumer %}<button class="btn block" type="button" hx-get="/attackers/{{ r.asn }}/confirm" hx-vals='{"action":"ban"}' hx-target="#dialog" hx-swap="innerHTML" aria-label="Block AS{{ r.asn }}">Block</button>{% else %}<button class="btn block" type="button" hx-post="/attackers/rule" hx-vals='{"asn":"{{ r.asn }}","action":"ban"}' hx-include="#att-opts" aria-label="Block AS{{ r.asn }}">Block</button>{% endif %}{% endif %}
+{% if r.can_captcha %}{% if r.consumer %}<button class="btn captcha" type="button" hx-get="/attackers/{{ r.asn }}/confirm" hx-vals='{"action":"captcha"}' hx-target="#dialog" hx-swap="innerHTML" aria-label="Captcha AS{{ r.asn }}">Captcha</button>{% else %}<button class="btn captcha" type="button" hx-post="/attackers/rule" hx-vals='{"asn":"{{ r.asn }}","action":"captcha"}' hx-include="#att-opts" aria-label="Captcha AS{{ r.asn }}">Captcha</button>{% endif %}{% endif %}</td>
+</tr>
+{% endfor %}</tbody>
+</table>
+{% endif %}
+<form id="auto" class="box auto" hx-post="/attackers/auto" hx-include="#att-opts">
+<h2>Automatic rules</h2>
+<label>Recommended networks <select name="mode">
+<option value="off"{% if auto_mode == "off" %} selected{% endif %}>Only show them</option>
+<option value="captcha"{% if auto_mode == "captcha" %} selected{% endif %}>Add as captcha</option>
+<option value="recommended"{% if auto_mode == "recommended" %} selected{% endif %}>Add with the recommended action</option>
+</select></label>
+<label>Lifetime <select name="days">
+{% for d in auto_days %}<option value="{{ d.value }}"{% if d.on %} selected{% endif %}>{{ d.label }}</option>
+{% endfor %}</select></label>
+<button class="btn solid" type="submit">Save</button>
+<p class="muted">Removing an automatic rule keeps the network off for this long.</p>
+</form>
+</div>

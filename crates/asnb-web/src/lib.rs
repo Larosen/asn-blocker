@@ -39,7 +39,6 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
         .route("/healthz", get(healthz))
         .merge(demo)
         .merge(pages::routes())
-        .merge(shell::routes())
         .merge(routes::routes())
         .merge(oidc::routes())
         .merge(static_files::routes())

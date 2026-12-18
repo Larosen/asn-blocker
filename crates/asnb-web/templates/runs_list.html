@@ -1,0 +1,28 @@
+<div id="runs-list" class="runs" hx-ext="sse" sse-connect="{{ live_url }}" sse-swap="list" hx-swap="morph:outerHTML">
+<div class="actions">
+<button class="btn" type="button" hx-post="/runs" hx-vals='{"kind":"plan"}' hx-swap="none"{% if running %} disabled title="A run is in progress"{% endif %}>Preview</button>
+<button class="btn solid" type="button" hx-get="/runs/dialog/apply" hx-target="#dialog" hx-swap="innerHTML"{% if running %} disabled title="A run is in progress"{% else if !crowdsec %} disabled title="CrowdSec is not connected"{% endif %}>Apply now</button>
+</div>
+{% if rows.is_empty() %}<p class="empty">No runs yet.</p>
+{% else %}<table class="runs-table">
+<thead><tr><th>#</th><th>Type</th><th>Status</th><th>Started</th><th>By</th><th>Block</th><th>Captcha</th><th>Changes</th></tr></thead>
+<tbody>
+{% for r in rows %}<tr class="clickrow">
+<td class="num"><a class="rowlink" href="/runs/{{ r.id }}">#{{ r.id }}</a></td>
+<td>{{ r.kind }}</td>
+<td><span class="status"><i class="dot {{ r.status_class }}" aria-hidden="true"></i>{{ r.status }}</span></td>
+<td><span title="{{ r.started_abs }}">{{ r.started }}</span></td>
+<td>{{ r.by }}</td>
+<td class="num">{{ r.ban }}</td>
+<td class="num">{{ r.captcha }}</td>
+<td class="num">{% if let Some(a) = r.added %}<span class="plus">+{{ a }}</span> {% endif %}{% if let Some(m) = r.removed %}<span class="minus">-{{ m }}</span>{% endif %}</td>
+</tr>
+{% endfor %}</tbody>
+</table>
+{% endif %}
+{% if pages > 1 %}<nav class="pager" aria-label="Pages">
+{% if page > 1 %}<a class="btn" href="/runs?page={{ page - 1 }}">Newer</a>{% endif %}
+<span class="muted">Page {{ page }} of {{ pages }}</span>
+{% if page < pages %}<a class="btn" href="/runs?page={{ page + 1 }}">Older</a>{% endif %}
+</nav>
+{% endif %}</div>

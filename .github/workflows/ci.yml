@@ -53,6 +53,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - run: cargo test -p asn-blocker --locked --features test-support
       # the map coverage time limit (200 ms for 200k prefixes) is only checked in an optimised build
       - run: cargo test -p asnb-net --release --locked --test map
       # the store's bulk writes (150k ranges and changes, each call under 2 s; 1.6 M routing prefixes under 64 MiB of memory) are only timed in an optimised build

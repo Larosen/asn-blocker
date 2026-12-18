@@ -56,12 +56,14 @@ const NAMES: [(u32, &str, &str, &str); 10] = [
     (64509, "EXAMPLE-CDN", "Content", "US"),
 ];
 
+/// VPN server addresses must be globally routable or the engine drops them, so these are not from the
+/// documentation ranges. They are never contacted: the demo has no network.
 const VPN_ROWS: [(&str, &str, &str); 5] = [
-    ("SE", "Sweden", "198.51.100.10"),
-    ("SE", "Sweden", "198.51.100.11"),
-    ("DE", "Germany", "198.51.100.20"),
-    ("NL", "Netherlands", "198.51.100.30"),
-    ("US", "United States", "198.51.100.40"),
+    ("SE", "Sweden", "45.83.220.10"),
+    ("SE", "Sweden", "45.83.220.11"),
+    ("DE", "Germany", "45.83.221.20"),
+    ("NL", "Netherlands", "45.83.222.30"),
+    ("US", "United States", "45.83.223.40"),
 ];
 
 fn name_of(asn: u32) -> &'static str {
