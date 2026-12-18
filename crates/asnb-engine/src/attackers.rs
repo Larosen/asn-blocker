@@ -14,7 +14,7 @@ use asnb_net::{clean, collapse, is_global_addr, parse_lenient, unmap, v4_address
 use asnb_store::attackers::{self as history, DayHit};
 use asnb_store::day::{days_before, utc_day};
 use asnb_store::policies::rules::{self, NewAsnRule};
-use asnb_store::policies::{Block, Origin, protection};
+use asnb_store::policies::{Block, Origin, exemptions, protection};
 use asnb_store::settings::{self, AttackersAuto, keys};
 use asnb_store::{StoreError, asn_names, audit, cache};
 use rusqlite::Connection;
@@ -66,7 +66,7 @@ pub(crate) struct State {
     recommended: Mutex<Option<(CountKey, usize)>>,
 }
 
-/// What `recommended_count` depends on: the last collection, the rules and the day.
+/// What `recommended_count` depends on: the last collection, the rules, and the day with the SSH sessions.
 type CountKey = (Option<f64>, i64, String);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -115,6 +115,8 @@ pub struct Row {
     pub rule: Option<Block>,
     /// Protected or exempt.
     pub protected: bool,
+    /// Holds an SSH session, a protected address or an exempt network: never blocked either.
+    pub holds_self: bool,
     /// Protected against bans (at most captcha).
     pub capped: bool,
     pub scenarios: Vec<ScenarioCount>,
@@ -501,7 +503,32 @@ impl Engine {
     /// for each.
     pub async fn attackers_report(&self, days: u32) -> Result<Report, EngineError> {
         let (days, now) = (window(days), self.inner.env.now());
-        Ok(self.inner.db.read(move |c| build_report(c, days, now)).await?)
+        let own = self.own_asns().await?;
+        Ok(self.inner.db.read(move |c| build_report(c, days, now, &own)).await?)
+    }
+
+    /// The networks of the active SSH sessions, protected addresses and exempt networks, from the local routing
+    /// table: banning one of them could cut off the administrator.
+    async fn own_asns(&self) -> Result<BTreeSet<u32>, EngineError> {
+        let mut ips: Vec<IpAddr> = self.inner.env.sessions().iter().map(|s| unmap(s.ip)).collect();
+        let (own_ips, nets) = self
+            .inner
+            .db
+            .read(|c| Ok((protection::ips(c)?, exemptions::networks(c)?)))
+            .await?;
+        ips.extend(own_ips.into_iter().map(|(ip, _)| unmap(ip)));
+        ips.extend(nets.into_iter().map(|(n, _)| n.addr()));
+        ips.sort_unstable();
+        ips.dedup();
+        let mut asns = BTreeSet::new();
+        for ip in ips {
+            match self.inner.lookup.ip_info(ip, Mode::LocalOnly).await {
+                Ok(info) => asns.extend(info.asns.into_iter().filter(|a| *a > 0)),
+                Err(LookupError::Store(e)) => return Err(e.into()),
+                Err(_) => {}
+            }
+        }
+        Ok(asns)
     }
 
     /// The attacking IPs of one network.
@@ -527,6 +554,7 @@ impl Engine {
     /// rules or the day changed.
     pub async fn recommended_count(&self) -> Result<usize, EngineError> {
         let now = self.inner.env.now();
+        let sessions = crate::run::session_key(&self.inner.env.sessions());
         let key: CountKey = self
             .inner
             .db
@@ -534,7 +562,7 @@ impl Engine {
                 Ok((
                     settings::get(c, &keys::ATTACKERS_UPDATED)?,
                     settings::get(c, &keys::CONFIG_REV)?,
-                    utc_day(now),
+                    format!("{}|{sessions}", utc_day(now)),
                 ))
             })
             .await?;
@@ -612,7 +640,10 @@ impl Engine {
         let new: Vec<&Row> = report
             .rows
             .iter()
-            .filter(|r| r.recommendation.kind == Kind::Recommend && !done.contains_key(&r.asn.to_string()))
+            .filter(|r| {
+                // a network of unknown size may be a giant: never an automatic rule
+                r.recommendation.kind == Kind::Recommend && r.size.is_some() && !done.contains_key(&r.asn.to_string())
+            })
             .take(MAX_AUTO)
             .collect();
         if new.is_empty() {
@@ -770,6 +801,13 @@ fn recommend(row: &Row, days: u32) -> Recommendation {
     if let Some(rule) = row.rule {
         return rec(Kind::Active, Some(rule), "Already a rule".to_owned());
     }
+    if row.holds_self {
+        return rec(
+            Kind::Protected,
+            None,
+            "Holds an SSH session, a protected address or an exempt network – never blocked".to_owned(),
+        );
+    }
     if row.protected {
         return rec(
             Kind::Protected,
@@ -799,7 +837,10 @@ fn recommend(row: &Row, days: u32) -> Recommendation {
     if row.capped {
         return captcha("protected against bans – at most captcha");
     }
-    if row.size.is_some_and(|s| s >= LARGE) {
+    let Some(size) = row.size else {
+        return captcha("network size unknown – at most captcha");
+    };
+    if size >= LARGE {
         return captcha("large network with legitimate services");
     }
     if class.contains("carrier") || class.contains("transit") {
@@ -808,7 +849,7 @@ fn recommend(row: &Row, days: u32) -> Recommendation {
     rec(Kind::Recommend, Some(Block::Ban), why)
 }
 
-fn build_report(c: &Connection, days: u32, now: f64) -> Result<Report, StoreError> {
+fn build_report(c: &Connection, days: u32, now: f64, own: &BTreeSet<u32>) -> Result<Report, StoreError> {
     let since = days_before(now, days - 1);
     let activity = history::report(c, &since, REPORT_LIMIT)?;
     let mut scenarios = history::scenario_counts(c, &since)?;
@@ -842,6 +883,7 @@ fn build_report(c: &Connection, days: u32, now: f64) -> Result<Report, StoreErro
             size: cache::get(c, &cache::asnsize_key(a.asn), SIZE_TTL, now)?,
             rule: rules.get(&a.asn).map(|r| r.action),
             protected: shielded.contains(&a.asn),
+            holds_self: own.contains(&a.asn),
             capped: capped.contains(&a.asn),
             scenarios: top,
             recommendation: Recommendation {
