@@ -54,3 +54,7 @@ dbg_macro = "deny"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+[profile.release]
+# Smaller binary in the image; the symbols are not needed to run it
+strip = true

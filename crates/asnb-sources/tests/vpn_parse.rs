@@ -1,5 +1,5 @@
 //! The VPN providers against the Python code: every provider's sample is parsed and normalised and compared with what
-//! `Provider.fetch()` and `Provider.entries()` made of it (`scripts/rewrite/make_source_fixtures.py`, files under
+//! `Provider.fetch()` and `Provider.entries()` made of it (`scripts/rewrite/make_source_fixtures.py`, removed with the Python code in 1.0; the files stay, files under
 //! `tests/fixtures/vpn`), plus the registry, the country-name table and the IPVanish zip reader.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use asnb_sources::vpn::{

@@ -1,6 +1,6 @@
 //! The canonical dump of a database: every table with its SQL, columns and sorted rows, the explicit indexes, the
 //! schema version and the backup files next to it. Same structure as `canonical()` in
-//! `scripts/rewrite/make_store_fixtures.py`, so a migrated database can be compared with what Python made of it.
+//! `scripts/rewrite/make_store_fixtures.py` (removed in 1.0 with the Python code), so a migrated database can be compared with what Python made of it.
 
 use std::fs;
 use std::path::Path;

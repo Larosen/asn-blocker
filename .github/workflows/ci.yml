@@ -19,30 +19,7 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.15"
-      - run: pip install --require-hashes --no-deps -r requirements.txt && pip install -r requirements-dev.txt
-      - run: ruff check app tests
-      - run: pytest -q
-      # The Rust crates' fixtures must be exactly what the generators make with this Python code: the store's
-      # migrations, the expected results of the source parsers (bgp.tools, RIPEstat, Spamhaus) and the engine's golden files
-      # (intent-to-add: a file a generator writes but nobody committed shows up in the diff too)
-      - name: Rust fixtures match their generators
-        run: |
-          python scripts/rewrite/make_store_fixtures.py crates/asnb-store/tests/fixtures
-          python scripts/rewrite/make_source_fixtures.py crates/asnb-sources/tests/fixtures
-          python scripts/rewrite/make_engine_golden.py crates/asnb-engine/tests/golden
-          git add --intent-to-add -- crates/asnb-store/tests/fixtures crates/asnb-sources/tests/fixtures crates/asnb-engine/tests/golden
-          git diff --exit-code -- crates/asnb-store/tests/fixtures crates/asnb-sources/tests/fixtures crates/asnb-engine/tests/golden
-
-  # Rust rewrite: format, lints, tests and dependency policy (toolchain from rust-toolchain.toml)
+  # Format, lints, tests and dependency policy (toolchain from rust-toolchain.toml)
   rust:
     runs-on: ubuntu-latest
     steps:
@@ -73,10 +50,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.15"
-      - run: pip install --require-hashes --no-deps -r requirements.txt && pip install -r requirements-dev.txt
       - name: Start CrowdSec
         run: |
           docker run -d --name crowdsec -p 127.0.0.1:8080:8080 -v cs-data:/var/lib/crowdsec/data \
@@ -88,10 +61,8 @@ jobs:
           echo "CROWDSEC_PASSWORD=$pw" >> "$GITHUB_ENV"
       - name: Create machine
         run: docker exec crowdsec cscli machines add "$CROWDSEC_MACHINE_ID" --password "$CROWDSEC_PASSWORD" -f /dev/null
-      - name: Integration test (must not be skipped)
-        run: pytest -q -rs tests/test_lapi_integration.py | tee out.txt && grep -q "2 passed" out.txt
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Rust integration test (must not be skipped)
+      - name: Integration test (must not be skipped)
         shell: bash
         run: |
           set -o pipefail
@@ -144,10 +115,11 @@ jobs:
         working-directory: tests/ui
         run: npm test
 
-  # Pull requests: build and scan locally, nothing is pushed, read-only token
-  image-pr:
-    if: github.event_name == 'pull_request'
-    needs: [test, lapi, oidc, ui]
+
+  # The image on amd64: properties and health check, upgrade of a Python-era data directory (schema 5, the committed
+  # fixture) with the data checked afterwards, and the rollback to the last 0.7 release, after a clean stop and
+  # after a kill that leaves a -wal file (ci/container-test.sh). Pull requests also get a vulnerability scan here.
+  container:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -155,7 +127,7 @@ jobs:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
-          # Docker Hub images (the python base) via Google's mirror; buildkit falls back to Docker Hub
+          # Docker Hub images (the Rust base) via Google's mirror; buildkit falls back to Docker Hub
           buildkitd-config-inline: |
             [registry."docker.io"]
               mirrors = ["mirror.gcr.io"]
@@ -165,35 +137,50 @@ jobs:
           platforms: linux/amd64
           load: true
           push: false
-          tags: asn-blocker:pr
+          tags: asn-blocker:ci
+      - name: Pull the last 0.7 release (retried, registries fail now and then)
+        run: for i in 1 2 3 4 5; do docker pull -q ghcr.io/larosen/asn-blocker:0.7.17 && exit 0; sleep $((i * 15)); done; exit 1
+      - name: Container tests
+        run: |
+          command -v sqlite3 >/dev/null || sudo apt-get install -y sqlite3
+          ci/container-test.sh asn-blocker:ci ghcr.io/larosen/asn-blocker:0.7.17
       - name: Pull Trivy (retried, registries fail now and then)
+        if: github.event_name == 'pull_request'
         run: for i in 1 2 3 4 5; do docker pull -q "$TRIVY_IMAGE" && exit 0; sleep $((i * 15)); done; exit 1
       - name: Trivy scan
+        if: github.event_name == 'pull_request'
         run: >
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro
           "$TRIVY_IMAGE"
-          image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 asn-blocker:pr
+          image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 asn-blocker:ci
 
-  # main / tags: push the image by digest only; sha-*, latest and version tags only after the scan passed
+  # main / tags: each architecture is built on a runner of its own (no emulation) and pushed by digest only;
+  # sha-*, latest and version tags only after the scan passed
   image:
     if: github.event_name != 'pull_request'
-    needs: [test, lapi, oidc, ui]
-    runs-on: ubuntu-latest
+    needs: [rust, lapi, oidc, ui, container]
+    strategy:
+      matrix:
+        include:
+          - platform: linux/amd64
+            arch: amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       packages: write
-    outputs:
-      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Image name (GHCR requires lowercase)
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
-          # Docker Hub images (the python base) via Google's mirror; buildkit falls back to Docker Hub
+          # Docker Hub images (the Rust base) via Google's mirror; buildkit falls back to Docker Hub
           buildkitd-config-inline: |
             [registry."docker.io"]
               mirrors = ["mirror.gcr.io"]
@@ -210,12 +197,24 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
+          platforms: ${{ matrix.platform }}
           # pushed by digest only – no tag points at the image until the scan has passed
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           sbom: true
           provenance: mode=max
+      - name: Keep the digest for the scan and the release
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/digest"
+          echo "$DIGEST" > "$RUNNER_TEMP/digest/${{ matrix.arch }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digest/${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 7
 
   scan:
     needs: image
@@ -225,10 +224,14 @@ jobs:
       packages: read
     strategy:
       matrix:
-        platform: [linux/amd64, linux/arm64]
+        arch: [amd64, arm64]
     steps:
       - name: Image name (GHCR requires lowercase)
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digest
       - name: Pull Trivy (retried, registries fail now and then)
         run: for i in 1 2 3 4 5; do docker pull -q "$TRIVY_IMAGE" && exit 0; sleep $((i * 15)); done; exit 1
       # Trivy run directly as an image (pinned by digest) instead of trivy-action
@@ -236,13 +239,11 @@ jobs:
         env:
           TRIVY_USERNAME: ${{ github.actor }}
           TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-          DIGEST: ${{ needs.image.outputs.digest }}
-          PLATFORM: ${{ matrix.platform }}
-        run: >
-          docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD
-          "$TRIVY_IMAGE"
-          image --platform "$PLATFORM" --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1
-          "${IMAGE}@${DIGEST}"
+          ARCH: ${{ matrix.arch }}
+        run: |
+          digest=$(cat "$RUNNER_TEMP/digest/$ARCH")
+          docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD "$TRIVY_IMAGE" \
+            image --platform "linux/$ARCH" --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 "${IMAGE}@${digest}"
 
   release:
     needs: [image, scan]
@@ -255,6 +256,11 @@ jobs:
     steps:
       - name: Image name (GHCR requires lowercase)
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-*
+          path: ${{ runner.temp }}/digest
+          merge-multiple: true
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -271,19 +277,27 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Tag the scanned image
+      # One manifest list over the two scanned per-architecture images; the tags point at it only from here on
+      - id: tag
+        name: Tag the scanned images
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
-          DIGEST: ${{ needs.image.outputs.digest }}
         run: |
           args=()
           for t in $TAGS; do args+=(-t "$t"); done
-          if [ ${#args[@]} -gt 0 ]; then docker buildx imagetools create "${args[@]}" "${IMAGE}@${DIGEST}"; fi
+          sources=()
+          for f in "$RUNNER_TEMP"/digest/*; do sources+=("${IMAGE}@$(cat "$f")"); done
+          [ ${#sources[@]} -eq 2 ] || { echo "expected two digests, got ${#sources[@]}"; exit 1; }
+          [ ${#args[@]} -gt 0 ] || exit 0
+          docker buildx imagetools create "${args[@]}" "${sources[@]}"
+          first=${args[1]}
+          digest=$(docker buildx imagetools inspect "$first" --format '{{json .Manifest}}' | jq -r .digest)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
       # Attestations are not available for private repos of personal accounts; the
-      # SLSA provenance is still attached to the image by buildx (provenance: mode=max).
+      # SLSA provenance is still attached to each image by buildx (provenance: mode=max).
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         if: ${{ !github.event.repository.private }}
         with:
           subject-name: ${{ env.IMAGE }}
-          subject-digest: ${{ needs.image.outputs.digest }}
+          subject-digest: ${{ steps.tag.outputs.digest }}
           push-to-registry: true

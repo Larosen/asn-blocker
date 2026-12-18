@@ -1,5 +1,5 @@
 //! Migrations 1–5 on every database shape a released version has written, compared with what the Python migrator
-//! (app/db.py, 0.7.16) made of the same input (fixtures from scripts/rewrite/make_store_fixtures.py).
+//! (app/db.py, 0.7.16) made of the same input (fixtures made by scripts/rewrite/make_store_fixtures.py, removed in 1.0 with the Python code).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;

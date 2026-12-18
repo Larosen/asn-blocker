@@ -1,5 +1,5 @@
 //! Every parser against the expectations that the Python code made from the same samples
-//! (`scripts/rewrite/make_source_fixtures.py`, files under `tests/fixtures`).
+//! (`scripts/rewrite/make_source_fixtures.py`, removed with the Python code in 1.0; the files stay, files under `tests/fixtures`).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use asnb_sources::{bgptools, ripe, spamhaus};
 use serde_json::{Value, json};
