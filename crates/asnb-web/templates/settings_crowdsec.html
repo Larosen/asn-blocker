@@ -1,0 +1,14 @@
+<form id="crowdsec" class="form" hx-post="/settings/crowdsec/save" hx-target="#crowdsec" hx-swap="morph:outerHTML" data-watch>
+<h2>CrowdSec connection {% if connected %}<span class="tag ok">connected</span>{% else %}<span class="tag captcha">not connected</span>{% endif %}</h2>
+<p class="muted">asn-blocker writes its blocks to the CrowdSec Local API. Create a machine account for it with this command, then enter the machine ID and the password it prints:</p>
+<p><code class="cmd">docker exec crowdsec cscli machines add asn-blocker --auto -f -</code></p>
+<p class="field"><label for="lapi_url">LAPI URL</label>
+<input id="lapi_url" name="lapi_url" value="{{ url }}" autocomplete="off" spellcheck="false">
+<span class="hint">Both containers must share a Docker network. No path, query or fragment.</span></p>
+<p class="field"><label for="machine_id">Machine ID</label>
+<input id="machine_id" name="machine_id" value="{{ machine }}" placeholder="asn-blocker" autocomplete="off" spellcheck="false"></p>
+<p class="field"><label for="lapi_password">Password</label>
+<input id="lapi_password" name="password" type="password" autocomplete="new-password" placeholder="{% if password_set %}Saved. Leave empty to keep it.{% else %}Machine password{% endif %}">
+<span class="hint">Needed again when the URL or the machine ID change.</span></p>
+<p class="actions"><button class="btn primary" type="submit">Test connection and save</button> <span class="unsaved" hidden>Unsaved changes</span></p>
+</form>

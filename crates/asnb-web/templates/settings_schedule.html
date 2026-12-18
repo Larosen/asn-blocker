@@ -1,0 +1,23 @@
+<form id="schedule" class="form" hx-post="/settings/schedule" hx-target="#schedule" hx-swap="morph:outerHTML" data-watch>
+<h2>Schedule and safety</h2>
+<p class="field"><label for="interval_hours">Update every (hours)</label>
+<input id="interval_hours" name="interval_hours" type="number" inputmode="numeric" min="6" max="336" value="{{ interval }}">
+<span class="hint">How often a run starts. 6 to 336.</span></p>
+<p class="field"><label for="decision_hours">Decision lifetime (hours)</label>
+<input id="decision_hours" name="decision_hours" type="number" inputmode="numeric" min="24" max="26280" value="{{ decision }}">
+<span class="hint">Blocks stay in CrowdSec this long and every run renews them. At least twice the update interval.</span></p>
+<p class="field"><label for="sanity_percent">Sanity limit (%)</label>
+<input id="sanity_percent" name="sanity_percent" type="number" inputmode="numeric" min="5" max="100" value="{{ sanity }}">
+<span class="hint">A run that changes the ranges or the blocked addresses by more than this share stops and waits for you.</span></p>
+<p class="field"><label><input type="checkbox" name="include_ipv6"{% if ipv6 %} checked{% endif %}> Also block IPv6 prefixes</label>
+<span class="hint">Changing this makes the next run recompute the ranges.</span></p>
+<h2>Hard limits</h2>
+<p class="muted">A run above any of these limits stops before it writes anything. Raise one only if you expect that size.</p>
+<p class="field"><label for="max_ranges">Ranges</label>
+<input id="max_ranges" name="max_ranges" type="number" inputmode="numeric" min="1" max="10000000" value="{{ max_ranges }}"></p>
+<p class="field"><label for="max_v4_addresses">IPv4 addresses</label>
+<input id="max_v4_addresses" name="max_v4_addresses" type="number" inputmode="numeric" min="1" max="4294967296" value="{{ max_v4 }}"></p>
+<p class="field"><label for="max_v6_units">IPv6 /48 networks</label>
+<input id="max_v6_units" name="max_v6_units" type="number" inputmode="numeric" min="1" max="281474976710656" value="{{ max_v6 }}"></p>
+<p class="actions"><button class="btn primary" type="submit">Save</button> <span class="unsaved" hidden>Unsaved changes</span></p>
+</form>

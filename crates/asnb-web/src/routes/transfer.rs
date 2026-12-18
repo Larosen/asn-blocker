@@ -158,6 +158,8 @@ struct Doc {
     watch: Vec<WatchIn>,
     #[serde(default)]
     lists: Option<BTreeMap<String, Value>>,
+    #[serde(flatten)]
+    other: BTreeMap<String, Value>,
 }
 
 #[derive(Deserialize)]
@@ -184,6 +186,8 @@ struct ExemptIn {
     value: String,
     #[serde(default)]
     note: String,
+    #[serde(default)]
+    action: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -222,6 +226,8 @@ fn block(action: &str) -> Option<Block> {
     }
 }
 
+const IP_RULE: &str = "IP rules cannot block or captcha. Block the network or its AS instead.";
+
 /// Checks the whole file; nothing is written before this passes.
 fn validate(bytes: &[u8]) -> Result<Plan, WebError> {
     let doc: Doc = serde_json::from_slice(bytes)
@@ -229,6 +235,22 @@ fn validate(bytes: &[u8]) -> Result<Plan, WebError> {
     let version = doc.version.as_f64().filter(|v| *v == 1.0 || *v == 2.0);
     if version.is_none() {
         return Err(bad("Unsupported export version (1 and 2 are supported)"));
+    }
+    // Single addresses can be exempt or watched, never blocked: the engine would ignore such a rule.
+    let ip_list = ["ips", "ip_rules"].iter().any(|k| {
+        doc.other
+            .get(*k)
+            .is_some_and(|v| v.as_array().is_none_or(|a| !a.is_empty()))
+    });
+    if ip_list {
+        return Err(bad(IP_RULE));
+    }
+    if doc
+        .exemptions
+        .iter()
+        .any(|e| e.kind == "ip" && e.action.as_deref().is_some_and(|a| block(a).is_some()))
+    {
+        return Err(bad(IP_RULE));
     }
     if doc.asns.len() > MAX_ASNS || doc.vpn.len() > MAX_ASNS || doc.exemptions.len() > MAX_ASNS {
         return Err(bad(format!("At most {MAX_ASNS} entries per list")));
@@ -404,6 +426,13 @@ async fn import(
     }
 
     let (user, now) = (ident.user.clone(), state.engine().env().now());
+    let summary = format!(
+        "Imported: {} network rules, {} exemptions, {} VPN countries, {} watched IPs",
+        plan.rules.len(),
+        plan.exemptions.len(),
+        plan.pairs.len(),
+        plan.watch.len()
+    );
     let counts = json!({
         "asns": plan.rules.len(),
         "exemptions": plan.exemptions.len(),
@@ -435,12 +464,53 @@ async fn import(
             Ok(())
         })
         .await?;
-    Ok((
+    let mut reply = (
         [
             (header::CONTENT_TYPE, HeaderValue::from_static("application/json")),
             (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
         ],
         "{\"ok\":true}",
     )
-        .into_response())
+        .into_response();
+    if parts.headers.get("hx-request").is_some_and(|v| v == "true") {
+        reply.headers_mut().insert(
+            axum::http::HeaderName::from_static("hx-trigger"),
+            crate::util::toast_header(&json!({"text": summary})),
+        );
+    }
+    Ok(reply)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+
+    fn message(json: &str) -> String {
+        match validate(json.as_bytes()) {
+            Ok(_) => String::new(),
+            Err(WebError::Status(_, m)) => m,
+            Err(_) => "other".to_owned(),
+        }
+    }
+
+    #[test]
+    fn import_rejects_ip_rules_that_block() {
+        assert_eq!(message(r#"{"version":2,"asns":[{"asn":64500,"action":"ban"}]}"#), "");
+        assert_eq!(message(r#"{"version":2,"ips":[]}"#), "");
+        assert_eq!(
+            message(r#"{"version":2,"ips":[{"ip":"192.0.2.1","action":"ban"}]}"#),
+            IP_RULE
+        );
+        assert_eq!(
+            message(r#"{"version":2,"ip_rules":[{"ip":"192.0.2.1","action":"captcha"}]}"#),
+            IP_RULE
+        );
+        assert_eq!(
+            message(r#"{"version":2,"exemptions":[{"kind":"ip","value":"192.0.2.1","action":"ban"}]}"#),
+            IP_RULE
+        );
+        // an ip exemption without a blocking action is still not a valid kind
+        assert!(message(r#"{"version":2,"exemptions":[{"kind":"ip","value":"192.0.2.1"}]}"#).starts_with("Invalid"));
+    }
 }

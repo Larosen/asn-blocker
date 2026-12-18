@@ -20,7 +20,8 @@ const DOCKER_NOTE: &str = "CrowdSec was connected through the Docker socket, whi
 const PLAN_SNAPSHOT_SQL: &str = "CREATE TABLE plan_snapshot (run_id INTEGER NOT NULL, type TEXT NOT NULL, value TEXT NOT \
                                  NULL, PRIMARY KEY (run_id, type, value)) WITHOUT ROWID";
 const V5_FULL_DECISION_NOTE: &str = "Decision duration raised from 96 to 144 hours, three times the run interval of 48 \
-                                     hours: with a shorter one every run renewed every decision.";
+                                     hours: with a shorter one every run renewed every decision. Change it in Settings → \
+                                     Schedule & safety.";
 
 fn mode(path: &Path) -> u32 {
     fs::metadata(path).unwrap().permissions().mode() & 0o777

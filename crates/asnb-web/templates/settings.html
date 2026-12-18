@@ -1,0 +1,7 @@
+<h1>Settings</h1>
+<nav class="tabs" aria-label="Settings sections">
+{% for t in tabs %}<a href="{{ t.href }}"{% if t.current %} aria-current="page"{% endif %}>{{ t.label }}</a>
+{% endfor %}</nav>
+<section class="tab">
+{{ content|safe }}
+</section>

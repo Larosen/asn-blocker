@@ -1,0 +1,21 @@
+<form id="notify" class="form" hx-post="/settings/notifications/save" hx-target="#notify" hx-swap="morph:outerHTML" data-watch>
+<h2>Notifications {% if active %}<span class="tag ok">on</span>{% else %}<span class="tag">off</span>{% endif %}</h2>
+<p class="muted">Sent when a run fails or is stopped, and when a watched IP would be affected. Leave the URL empty to turn them off.</p>
+<p class="field"><label for="notify_url">URL</label>
+<input id="notify_url" name="notify_url" value="{{ url }}" placeholder="https://ntfy.example.org/my-topic" autocomplete="off" spellcheck="false">
+<span class="hint">Only the server name is shown once it is saved. The rest can hold a secret.</span></p>
+<p class="field"><label for="notify_format">Format</label>
+<select id="notify_format" name="notify_format">
+<option value="ntfy"{% if format == "ntfy" %} selected{% endif %}>ntfy</option>
+<option value="gotify"{% if format == "gotify" %} selected{% endif %}>Gotify</option>
+<option value="webhook"{% if format == "webhook" %} selected{% endif %}>Webhook (JSON)</option>
+</select></p>
+<p class="field"><label for="notify_token">Access token (optional)</label>
+<input id="notify_token" name="notify_token" type="password" autocomplete="off" placeholder="{% if token_set %}Saved. Leave empty to keep it.{% endif %}">
+{% if token_set %}<label class="inline"><input type="checkbox" name="remove_token"> Remove the saved token</label>{% endif %}</p>
+<p class="actions">
+<button class="btn" type="button" hx-post="/settings/notifications/test" hx-include="#notify" hx-target="#notify-status" hx-swap="innerHTML">Send test</button>
+<button class="btn primary" type="submit">Save</button>
+<span class="unsaved" hidden>Unsaved changes</span></p>
+<p id="notify-status" class="muted" role="status">Saving needs a successful test with exactly these values, unless the URL is empty.</p>
+</form>

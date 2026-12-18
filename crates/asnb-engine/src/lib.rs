@@ -11,6 +11,7 @@ pub mod explain;
 pub mod gather;
 pub mod inputs;
 pub mod lookup;
+pub mod maintenance;
 pub mod names;
 pub mod notify;
 pub mod preview;
