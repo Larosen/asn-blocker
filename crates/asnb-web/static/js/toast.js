@@ -38,6 +38,13 @@
   document.addEventListener("toast", function (event) {
     show(event.detail || {});
   });
+  // The server could not be reached at all: no response, so no responseError.
+  document.addEventListener("htmx:sendError", function () {
+    show({ text: "No connection to asn-blocker. Nothing was saved.", kind: "error" });
+  });
+  document.addEventListener("htmx:timeout", function () {
+    show({ text: "asn-blocker did not answer in time.", kind: "error" });
+  });
   // A failed request without a toast of its own (CSRF, sign-in, server error) still tells the user.
   document.addEventListener("htmx:responseError", function (event) {
     var xhr = event.detail.xhr;

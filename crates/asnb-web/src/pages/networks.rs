@@ -16,6 +16,7 @@ use axum::{Form, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::hxutil::{CLOSE_DIALOG, Dialog, DialogPost, dialog_response};
 use super::own;
 use crate::auth::{Identity, Subject, check_unsafe};
 use crate::shell::{NavItem, render_page};
@@ -253,6 +254,18 @@ fn refuse_with(status: StatusCode, text: &str, again: Option<Value>) -> Response
     (status, [(HX_TRIGGER, toast_header(&toast))], text.to_owned()).into_response()
 }
 
+/// The response with the dialog slot emptied (the confirmation that led here is answered).
+async fn close_dialog(r: Response) -> Result<Response, WebError> {
+    let (mut parts, body) = r.into_parts();
+    let bytes = axum::body::to_bytes(body, usize::MAX)
+        .await
+        .map_err(|e| WebError::Internal(format!("body: {e}")))?;
+    let mut html = String::from_utf8_lossy(&bytes).into_owned();
+    html.push_str(CLOSE_DIALOG);
+    parts.headers.remove(axum::http::header::CONTENT_LENGTH);
+    Ok((parts, html).into_response())
+}
+
 /// The fragment, with the toast in `HX-Trigger`.
 async fn done(state: &AppState, q: &str, toast: Value) -> Result<Response, WebError> {
     let html = table(state, q).await?;
@@ -415,24 +428,44 @@ async fn add(
         },
     });
     match put(&state, &ident.user, new, false, own).await? {
-        Put::OwnNetwork => Ok(refuse_with(
-            StatusCode::CONFLICT,
-            &format!(
-                "AS{asn} is the network you are connected from ({}). A rule for it can lock you out of this page.",
-                ip.map(|i| i.to_string()).unwrap_or_default()
-            ),
-            Some(again),
-        )),
+        Put::OwnNetwork => {
+            let what = if action == Block::Ban { "Block" } else { "Captcha" };
+            dialog_response(&Dialog {
+                title: format!("{what} your own network?"),
+                lines: vec![
+                    format!(
+                        "AS{asn} is the network you are connected from ({}).",
+                        ip.map(|i| i.to_string()).unwrap_or_default()
+                    ),
+                    "A rule for it can lock you out of this page.".to_owned(),
+                ],
+                list: Vec::new(),
+                link: None,
+                post: Some(DialogPost {
+                    url: "/rules/networks".to_owned(),
+                    vals: again["values"].to_string(),
+                    label: format!("{what} anyway"),
+                    danger: true,
+                    target: "#rules".to_owned(),
+                    swap: "morph:outerHTML",
+                    include: "#filter".to_owned(),
+                }),
+            })
+        }
         Put::Protected => Ok(refuse(StatusCode::CONFLICT, PROTECTED_TEXT)),
         Put::Missing => Ok(refuse(StatusCode::CONFLICT, "That rule no longer exists.")),
         Put::Done => {
             let undo = json!({"url": format!("/rules/networks/{asn}/delete"), "target": "#rules"});
-            done(
+            let mut r = done(
                 &state,
                 &f.q,
                 json!({"text": format!("AS{asn} added as {}", block_text(action)), "undo": undo}),
             )
-            .await
+            .await?;
+            if f.confirm_own == "1" {
+                r = close_dialog(r).await?;
+            }
+            Ok(r)
         }
     }
 }

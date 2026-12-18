@@ -24,7 +24,7 @@ use crate::{AppState, WebError};
 
 const RETRY: Duration = Duration::from_millis(3000);
 const KEEP_ALIVE: Duration = Duration::from_secs(15);
-const RECHECK: Duration = Duration::from_secs(30);
+pub(crate) const RECHECK: Duration = Duration::from_secs(30);
 const MAX_AGE: Duration = Duration::from_secs(3600);
 
 pub fn routes() -> Router<AppState> {
@@ -97,7 +97,11 @@ async fn push(state: &AppState, tx: &mpsc::Sender<Result<Event, Infallible>>) ->
 }
 
 /// Resolves the identity again from the request's headers and peer.
-async fn recheck(state: &AppState, headers: &HeaderMap, conn: &Option<ConnectInfo<SocketAddr>>) -> Option<Identity> {
+pub(crate) async fn recheck(
+    state: &AppState,
+    headers: &HeaderMap,
+    conn: &Option<ConnectInfo<SocketAddr>>,
+) -> Option<Identity> {
     let mut req = axum::http::Request::new(());
     *req.headers_mut() = headers.clone();
     if let Some(c) = conn {

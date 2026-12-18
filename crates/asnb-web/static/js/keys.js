@@ -44,6 +44,18 @@
     cellTarget(rows[at].children[cells], Math.max(index, 0)).focus();
   });
 
+  // A dialog that the server sent takes the focus: the button marked autofocus (Cancel or Close), else the first control.
+  document.addEventListener("htmx:afterSettle", function (event) {
+    var host = event.target;
+    if (!host || host.id !== "dialog") {
+      return;
+    }
+    var target = host.querySelector("dialog[open] [autofocus]") || host.querySelector("dialog[open] " + FOCUSABLE);
+    if (target) {
+      target.focus();
+    }
+  });
+
   // Not on a reload, back or the first visit: a reader who has just followed a link starts at the heading.
   document.addEventListener("DOMContentLoaded", function () {
     var nav = window.performance && performance.getEntriesByType ? performance.getEntriesByType("navigation")[0] : null;

@@ -280,7 +280,8 @@ This extension adds support for Server Sent Events to htmx.  See /www/extensions
 
     var swapSpec = api.getSwapSpecification(elt)
     var target = api.getTarget(elt)
-    api.swap(target, content, swapSpec)
+    // asn-blocker: the context element lets extensions (morph) handle the swap style; upstream 2.2.2 omits it
+    api.swap(target, content, swapSpec, { contextElement: elt })
   }
 
 
