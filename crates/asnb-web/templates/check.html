@@ -1,0 +1,44 @@
+{% if dialog %}<dialog class="overlay" open aria-labelledby="dlg-title">
+<div class="panel wide">
+<h2 id="dlg-title">Check IP {{ ip }}</h2>
+{% else %}<section class="check-result" aria-labelledby="check-title">
+<h1 id="check-title" tabindex="-1">Check IP {{ ip }}</h1>
+{% endif %}{% if let Some(e) = error %}<p class="note-bad">{{ e }}</p>
+{% else %}<p><span class="tag {{ status_class }}">{{ status }}</span> <span class="muted">as of the last applied run</span></p>
+{% if !global %}<p class="muted">Not a public address. It is never blocked.</p>{% endif %}
+{% if let Some(e) = lookup_error %}<p class="note-warn">{{ e }}</p>{% endif %}
+{% if let Some(p) = pending %}<p class="note-warn">With the current rules: <strong>{{ p }}</strong>. Not applied yet.</p>{% endif %}
+{% if !covered.is_empty() %}<p>Covered by:{% for c in covered %} <span class="tag {% if c.0 == "Block" %}block{% else %}captcha{% endif %}">{{ c.0 }}</span> <code>{{ c.1 }}</code>{% endfor %}</p>{% endif %}
+{% if !exempt.is_empty() %}<p>Exempt via: {% for e in exempt %}{{ e }}{% if !loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+{% if global %}<h3>Origin</h3>
+{% if origins.is_empty() %}<p class="muted">No announcing network found.</p>{% else %}<div class="table-wrap"><table>
+<caption class="sr">Announcing networks of {{ ip }}</caption>
+<thead><tr><th scope="col">AS</th><th scope="col">Name</th><th scope="col">Rule</th></tr></thead>
+<tbody>
+{% for o in origins %}<tr><td class="num">AS{{ o.asn }}</td><td>{{ o.name }}{% if !o.class.is_empty() %} <span class="muted">{{ o.class }}</span>{% endif %}</td>
+<td>{% if let Some(r) = o.rule %}<span class="tag {{ r.0 }}">{{ r.1 }}</span>{% else %}<span class="seg"><button class="btn block" type="button" hx-post="/rules/networks" hx-swap="none" hx-vals='{"asn":"{{ o.asn }}","action":"ban","note":"from IP {{ ip }}"}' aria-label="Block AS{{ o.asn }}">Block</button><button class="btn captcha" type="button" hx-post="/rules/networks" hx-swap="none" hx-vals='{"asn":"{{ o.asn }}","action":"captcha","note":"from IP {{ ip }}"}' aria-label="Captcha AS{{ o.asn }}">Captcha</button></span>{% endif %}</td></tr>
+{% endfor %}</tbody></table></div>{% endif %}
+{% if let Some(p) = prefix %}<p class="muted">Prefix <code>{{ p }}</code></p>{% endif %}
+{% for v in vpn %}<p class="note">Probably a VPN exit address: servers of {{ v.name }} ({{ v.country }}) are in the same network. <a href="{{ v.href }}">Open {{ v.name }}</a></p>
+{% endfor %}{% endif %}
+<h3>Why</h3>
+{% if why.is_empty() && implicit.is_empty() %}<p class="muted">No rule matches this address.</p>{% else %}<div class="table-wrap"><table class="why">
+<caption class="sr">Rules that match {{ ip }}</caption>
+<thead><tr><th scope="col">Effect</th><th scope="col">Rule</th><th scope="col">Through</th></tr></thead>
+<tbody>
+{% for i in implicit %}<tr><td><span class="tag ok">Never blocked</span></td><td>{{ i }}</td><td></td></tr>
+{% endfor %}{% for w in why %}<tr{% if w.wins %} class="wins"{% endif %}><td><span class="tag {{ w.class }}">{{ w.effect }}</span></td>
+<td>{{ w.label }}{% if w.locked %} <span class="muted">self-protection</span>{% endif %}{% if !w.note.is_empty() %} <span class="muted">{{ w.note }}</span>{% endif %}{% if w.wins %} <strong>decides</strong>{% endif %}</td>
+<td><code>{{ w.via }}</code></td></tr>
+{% endfor %}</tbody></table></div>{% endif %}
+{% if capped %}<p class="muted">Its network is protected against bans, so the block becomes a captcha.</p>{% endif %}
+{% if !problems.is_empty() %}<ul class="note-warn">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
+<div class="actions">
+<button class="btn" type="button" hx-post="/watched" hx-swap="none" hx-vals='{"ip":"{{ ip }}"}'>Watch this IP</button>
+<button class="btn" type="button" hx-post="/rules/allow/exempt" hx-swap="none" hx-vals='{"kind":"cidr","value":"{{ ip }}","note":"from Check IP"}'>Exempt this IP</button>
+{% if dialog %}<form method="dialog"><button class="btn solid" type="submit" autofocus>Close</button></form>{% endif %}
+</div>
+{% endif %}{% if dialog %}{% if error.is_some() %}<div class="actions"><form method="dialog"><button class="btn solid" type="submit" autofocus>Close</button></form></div>{% endif %}</div>
+</dialog>
+{% else %}</section>
+{% endif %}

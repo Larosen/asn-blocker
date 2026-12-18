@@ -25,6 +25,7 @@ use tokio::time::Instant;
 
 use super::hxutil::{Dialog, DialogPost, HX_LOCATION, refuse, render, wants_fragment};
 use crate::auth::{Identity, Subject, check_unsafe};
+use crate::routes::events::{RECHECK, recheck};
 use crate::shell::{NavItem, render_page};
 use crate::util::{span_text, utc_text};
 use crate::{AppState, WebError};
@@ -201,14 +202,25 @@ async fn list(
 }
 
 /// Pushes the list whenever something changed, at most every [`THROTTLE`].
-async fn list_events(State(state): State<AppState>, _ident: Identity, Query(q): Query<PageQ>) -> Response {
+async fn list_events(State(state): State<AppState>, ident: Identity, parts: Parts, Query(q): Query<PageQ>) -> Response {
     let (tx, rx) = mpsc::channel(4);
+    let conn = parts
+        .extensions
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .cloned();
     tokio::spawn(async move {
         let mut rev = state.engine().events().subscribe();
         let end = Instant::now() + MAX_AGE;
+        let mut next_check = Instant::now() + RECHECK;
         loop {
             tokio::select! {
                 () = state.shutdown().cancelled() => break,
+                () = tokio::time::sleep_until(next_check) => {
+                    next_check += RECHECK;
+                    if recheck(&state, &parts.headers, &conn).await.as_ref() != Some(&ident) {
+                        break;
+                    }
+                }
                 () = tx.closed() => break,
                 () = tokio::time::sleep_until(end) => break,
                 changed = rev.changed() => {
@@ -443,15 +455,21 @@ async fn detail(
 /// The run page while the run is running: pushed at most every [`THROTTLE`], and once more when it has ended.
 async fn detail_events(
     State(state): State<AppState>,
-    _ident: Identity,
+    ident: Identity,
+    parts: Parts,
     Path(raw): Path<String>,
 ) -> Result<Response, WebError> {
     let id = run_id(&raw)?;
     detail_html(&state, id).await?;
     let (tx, rx) = mpsc::channel(4);
+    let conn = parts
+        .extensions
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .cloned();
     tokio::spawn(async move {
         let mut rev = state.engine().events().subscribe();
         let end = Instant::now() + MAX_AGE;
+        let mut next_check = Instant::now() + RECHECK;
         loop {
             let Ok((html, live)) = detail_html(&state, id).await else {
                 break;
@@ -467,6 +485,12 @@ async fn detail_events(
                 () = state.shutdown().cancelled() => break,
                 () = tx.closed() => break,
                 () = tokio::time::sleep_until(end) => break,
+                () = tokio::time::sleep_until(next_check) => {
+                    next_check += RECHECK;
+                    if recheck(&state, &parts.headers, &conn).await.as_ref() != Some(&ident) {
+                        break;
+                    }
+                }
                 changed = rev.changed() => {
                     if changed.is_err() {
                         break;
@@ -570,7 +594,8 @@ async fn start(
     {
         Ok(id) => {
             let mut r = StatusCode::NO_CONTENT.into_response();
-            let to = json!({"path": format!("/runs/{id}"), "target": "body"}).to_string();
+            let to =
+                json!({"path": format!("/runs/{id}"), "target": "body", "headers": {"HX-Boosted": "true"}}).to_string();
             r.headers_mut().insert(
                 HX_LOCATION,
                 HeaderValue::from_str(&to).map_err(|e| WebError::Internal(format!("header: {e}")))?,

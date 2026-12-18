@@ -14,14 +14,18 @@
 <script src="/static/js/csrf.js" defer></script>
 <script src="/static/js/toast.js" defer></script>
 <script src="/static/js/dirty.js" defer></script>
+<script src="/static/js/palette.js" defer></script>
+<script src="/static/js/keys.js" defer></script>
+<script src="/static/js/vpn.js" defer></script>
 </head>
 <body hx-ext="preload,morph">
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
 <a class="brand" href="/">asn-blocker</a>
-<form class="check" role="search" action="/" method="get">
-<input type="search" name="ip" placeholder="Check IP" aria-label="Check IP" autocomplete="off">
+<form class="check" role="search" aria-label="Check IP" action="/check" method="get" hx-get="/check" hx-target="#dialog" hx-swap="innerHTML">
+<input type="search" name="ip" placeholder="Check IP" aria-label="Check IP" autocomplete="off" spellcheck="false">
 </form>
+<button class="btn palette-open" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">Search<span class="sr"> or jump to</span> <kbd>Ctrl K</kbd></button>
 {% if demo %}<span class="badge">Demo</span>{% endif %}
 <div class="tools">
 <label class="theme"><span class="sr">Theme</span>
@@ -52,8 +56,31 @@
 <main id="main">
 {{ body|safe }}
 </main>
-<div id="apply-bar" hx-ext="sse" sse-connect="/events" sse-swap="apply-bar" hx-swap="morph:innerHTML"></div>
+<div id="apply-bar" role="region" aria-label="Pending changes" hx-ext="sse" sse-connect="/events" sse-swap="apply-bar" hx-swap="morph:innerHTML"></div>
 <div id="dialog"></div>
+<dialog id="cmdk" class="cmdk" aria-label="Command palette">
+<div class="cmdk-box">
+<input id="cmdk-input" type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-label="Type a view, an action or an IP address" placeholder="Type a view, an action or an IP address" autocomplete="off" spellcheck="false">
+<ul id="cmdk-list" role="listbox" aria-label="Results">
+<li role="presentation" class="cmdk-group">Go to</li>
+<li role="option" data-href="/">Overview</li>
+<li role="option" data-href="/rules/networks">Networks</li>
+<li role="option" data-href="/rules/allow">Allow &amp; protect</li>
+<li role="option" data-href="/attackers">Attackers</li>
+<li role="option" data-href="/watched">Watched IPs</li>
+<li role="option" data-href="/runs">Runs</li>
+<li role="option" data-href="/log">Log</li>
+<li role="option" data-href="/settings">Settings</li>
+<li role="presentation" class="cmdk-group">Actions</li>
+<li role="option" data-get="/runs/dialog/apply">Apply rules</li>
+<li role="option" data-theme="auto">Theme: Auto</li>
+<li role="option" data-theme="light">Theme: Light</li>
+<li role="option" data-theme="dark">Theme: Dark</li>
+<li role="option" data-theme="oled">Theme: OLED</li>
+</ul>
+<p class="cmdk-help muted">Up and Down select, Enter runs, Esc closes.</p>
+</div>
+</dialog>
 <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 </body>
 </html>

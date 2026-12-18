@@ -1,4 +1,5 @@
 /data/
 node_modules/
 tests/ui/artifacts/
+tests/ui-rs/artifacts/
 /target

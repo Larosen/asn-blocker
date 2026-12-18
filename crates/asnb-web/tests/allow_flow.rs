@@ -239,10 +239,14 @@ async fn allow_own_network_guard() {
 
     // A rule for the network the request comes from stops until it is confirmed.
     let r = post_from(&w, ME, "/rules/networks", "asn=64500&action=ban").await;
-    assert_eq!(r.status, StatusCode::CONFLICT);
-    let t = toast(&r);
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.headers["hx-retarget"], "#dialog");
+    let t = r.text();
     assert!(
-        t.contains("connected from") && t.contains("Block anyway") && t.contains("confirm_own"),
+        t.contains("connected from")
+            && t.contains("Block anyway")
+            && t.contains("confirm_own")
+            && t.contains("autofocus"),
         "{t}"
     );
     assert!(rule_actions(&w).await.is_empty());
