@@ -398,6 +398,13 @@ impl Ctx {
         let desired = match &job.plan {
             Some((id, _, ranges)) => {
                 self.log(&format!("Applying the stored plan of run #{id}")).await?;
+                // the stored ranges get the same guard as freshly evaluated ones
+                let nets = |l: &[String]| parse_lenient(l.iter().map(String::as_str));
+                let stored = evaluate::Ranges {
+                    ban: nets(&ranges.ban),
+                    captcha: nets(&ranges.captcha),
+                };
+                evaluate::check_protected(&stored, &eval.protected)?;
                 ranges.clone()
             }
             None => store_ranges(&eval.ranges),

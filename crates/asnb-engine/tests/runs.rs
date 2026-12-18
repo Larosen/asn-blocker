@@ -932,3 +932,46 @@ async fn abandoned_start_does_not_lock() {
     assert_eq!(t.run(RunKind::Apply).await.run.status, RunStatus::Failed);
     assert_eq!(t.sent("asn-blocker: run failed"), 1, "the same failure stays quiet");
 }
+
+#[tokio::test]
+async fn a_stored_plan_older_than_an_hour_is_refused() {
+    let t = fixture().await;
+    let plan = t.run(RunKind::Plan).await;
+    t.f.env.advance(3601.0);
+    let e = t
+        .engine
+        .start_run(RunKind::Apply, "admin", None, Some(plan.run.id))
+        .await
+        .unwrap_err();
+    assert!(matches!(e, StartError::PlanTooOld), "{e:?}");
+    assert_eq!(e.to_string(), "The preview is more than an hour old – start a new preview");
+    assert!(!t.engine.is_running());
+}
+
+#[tokio::test]
+async fn a_stored_plan_is_checked_against_self_protection() {
+    let t = fixture().await;
+    let plan = t.run(RunKind::Plan).await;
+    let id = plan.run.id;
+    // the stored ranges no longer match what the guard allows: a non-public range
+    t.f.db
+        .write(move |tx| {
+            tx.execute(
+                "INSERT INTO plan_snapshot VALUES(?, 'ban', '10.0.0.0/8')",
+                [id],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let a = t
+        .engine
+        .start_run(RunKind::Apply, "admin", None, Some(id))
+        .await
+        .unwrap();
+    t.engine.wait_idle().await;
+    let applied = t.detail(a).await;
+    assert_eq!(applied.run.status, RunStatus::Failed, "{:?}", applied.log);
+    assert!(log_has(&applied, "Self-protection violated: 10.0.0.0/8"), "{:?}", applied.log);
+    assert!(t.lapi.decisions().is_empty());
+}

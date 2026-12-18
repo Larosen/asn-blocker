@@ -15,7 +15,7 @@ use crate::lookup::Mode;
 use crate::run::{Safety, rules_exist, texts};
 
 /// A cached preview is recomputed after this long: the cached lists it was computed from (VPN servers) expire.
-const MAX_AGE: f64 = 3600.0;
+pub(crate) const MAX_AGE: f64 = 3600.0;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Counts {

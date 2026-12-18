@@ -84,6 +84,8 @@ pub enum StartError {
     NotLatestBlocked,
     #[error("The configuration changed since this preview – start a new preview")]
     PlanOutdated,
+    #[error("The preview is more than an hour old – start a new preview")]
+    PlanTooOld,
     #[error(transparent)]
     Store(#[from] StoreError),
 }
@@ -377,6 +379,12 @@ impl Engine {
                     let include_ipv6 = settings::get(tx, &keys::INCLUDE_IPV6)?;
                     let vpn_modes = settings::get(tx, &keys::VPN_MODES)?;
                     let run = runs::get(tx, id)?.map(|d| d.run);
+                    if run
+                        .as_ref()
+                        .is_some_and(|r| now - r.finished_at.unwrap_or(r.started_at) >= crate::preview::MAX_AGE)
+                    {
+                        return Ok(Err(StartError::PlanTooOld));
+                    }
                     let summary = run
                         .filter(|r| r.kind == runs::RunKind::Plan && r.status == runs::RunStatus::Ok)
                         .and_then(|r| r.summary);
