@@ -21,7 +21,7 @@
       var undo = document.createElement("button");
       undo.type = "button";
       undo.className = "btn ghost";
-      undo.textContent = "Undo";
+      undo.textContent = typeof d.undo.label === "string" ? d.undo.label : "Undo";
       undo.addEventListener("click", function () {
         window.htmx.ajax("POST", d.undo.url, {
           target: d.undo.target || "#main",

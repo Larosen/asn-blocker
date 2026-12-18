@@ -29,6 +29,11 @@ pub fn fixture() -> Fixture {
 
 /// [`fixture`] with the given DNS resolver.
 pub fn fixture_with(resolver: Arc<dyn asnb_web::net::Resolver>) -> Fixture {
+    fixture_data(resolver, FakeData::default())
+}
+
+/// [`fixture_with`] over the given source answers.
+pub fn fixture_data(resolver: Arc<dyn asnb_web::net::Resolver>, data: FakeData) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let db = Db::open(dir.path()).unwrap();
     let env = Env::manual(T0);
@@ -36,7 +41,7 @@ pub fn fixture_with(resolver: Arc<dyn asnb_web::net::Resolver>) -> Fixture {
     let engine = Engine::new(EngineParts {
         db: db.clone(),
         routes: Arc::new(Routes::open(dir.path())),
-        sources: Arc::new(FakeSources::new(FakeData::default())),
+        sources: Arc::new(FakeSources::new(data)),
         lapi: Arc::new(move |_cfg: &LapiConfig| Ok(lapi.clone())),
         notifier: Arc::new(FakeNotifier::new()),
         env: env.clone(),
@@ -82,8 +87,13 @@ async fn csrf_route(
 
 impl Web {
     pub async fn new() -> Web {
+        Web::with_data(FakeData::default()).await
+    }
+
+    /// [`Web::new`] over the given source answers.
+    pub async fn with_data(data: FakeData) -> Web {
         use asnb_store::settings::{self, AuthMode, keys};
-        let f = fixture();
+        let f = fixture_data(Arc::new(asnb_web::net::RealResolver), data);
         let app = asnb_web::router_with(
             f.state.clone(),
             axum::Router::new().route("/csrf", axum::routing::get(csrf_route)),

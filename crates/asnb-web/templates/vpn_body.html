@@ -1,0 +1,14 @@
+<div id="vpn" class="vpn" hx-target="#vpn" hx-swap="morph:outerHTML">
+<nav class="providers" aria-label="VPN providers">
+<ul>
+{% for p in providers %}<li><a href="/rules/allow/vpn/{{ p.id }}"{% if p.current %} aria-current="true"{% endif %}><span>{{ p.name }}</span><span class="num">{{ p.count }}</span></a></li>
+{% endfor %}</ul>
+</nav>
+<section class="box" aria-labelledby="provider-h">
+<h2 id="provider-h">{{ name }}</h2>
+<p class="muted">{{ note }}</p>
+{% if let Some(e) = exit %}<p class="note">Users often connect from an exit address next to the listed server address. Choose "whole network" below to cover it. Other exits are in AS{{ e.0 }}{% if !e.1.is_empty() %} ({{ e.1 }}){% endif %}.
+<button class="btn" type="button" hx-post="/rules/allow/exempt" hx-swap="none" hx-vals='{"kind":"asn","value":"{{ e.0 }}","note":"{{ name }} exit IPs"}'>Exempt AS{{ e.0 }}</button></p>{% endif %}
+{{ countries|safe }}
+</section>
+</div>

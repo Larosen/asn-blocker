@@ -57,16 +57,7 @@ struct Stub<'a> {
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
-        .route(
-            "/rules/allow",
-            get(|s, i| page(s, i, "Allow & protect", NavItem::Allow)),
-        )
-        .route(
-            "/rules/allow/vpn",
-            get(|s, i| page(s, i, "VPN providers", NavItem::Allow)),
-        )
         .route("/attackers", get(|s, i| page(s, i, "Attackers", NavItem::Attackers)))
-        .route("/watched", get(|s, i| page(s, i, "Watched IPs", NavItem::Watched)))
         .route("/runs", get(|s, i| page(s, i, "Runs", NavItem::Runs)))
         .route(
             "/runs/{id}",

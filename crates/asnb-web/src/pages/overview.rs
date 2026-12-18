@@ -9,10 +9,11 @@ use asnb_store::settings::{self, keys};
 use asnb_store::watch::{self, WatchStatus};
 use axum::Router;
 use axum::extract::State;
+use axum::http::request::Parts;
 use axum::response::Response;
 use axum::routing::get;
 
-use super::map;
+use super::{map, own};
 use crate::auth::Identity;
 use crate::shell::{NavItem, render_page};
 use crate::util::{si, span_text, utc_text};
@@ -79,7 +80,7 @@ fn percent(addresses: u64) -> String {
     if p < 0.1 { format!("{p:.3}") } else { format!("{p:.1}") }
 }
 
-async fn overview(State(state): State<AppState>, ident: Identity) -> Result<Response, WebError> {
+async fn overview(State(state): State<AppState>, ident: Identity, parts: Parts) -> Result<Response, WebError> {
     let now = state.engine().env().now();
     let map = map::current(&state).await?;
     let facts = state
@@ -180,6 +181,20 @@ async fn overview(State(state): State<AppState>, ident: Identity) -> Result<Resp
             text: what.to_owned(),
             href: Some(format!("/runs/{}", r.id)),
             link: "View run",
+        });
+    }
+    if let Some(ip) = own::client_ip(&state, &parts).await
+        && let Some(b) = own::applied_risk(&state, ip).await?
+    {
+        let by = if b == asnb_store::policies::Block::Ban {
+            "Block"
+        } else {
+            "Captcha"
+        };
+        attention.push(Attention {
+            text: format!("Your IP {ip} is affected by {by}. You can lock yourself out."),
+            href: Some("/rules/allow".to_owned()),
+            link: "Protect it",
         });
     }
     for (what, error) in [

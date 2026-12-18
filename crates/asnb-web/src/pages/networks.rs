@@ -16,6 +16,7 @@ use axum::{Form, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::own;
 use crate::auth::{Identity, Subject, check_unsafe};
 use crate::shell::{NavItem, render_page};
 use crate::util::{span_text, toast_header};
@@ -106,6 +107,12 @@ fn block_value(b: Block) -> &'static str {
 
 fn parse_asn(s: &str) -> Result<u32, WebError> {
     let t = s.trim().to_ascii_uppercase();
+    if t.parse::<std::net::IpAddr>().is_ok() || t.parse::<asnb_net::IpNet>().is_ok() {
+        return Err(WebError::status(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "IP and network rules cannot block or captcha. Use the AS number of the network, or exempt the address under Allow & protect.",
+        ));
+    }
     let digits = t.strip_prefix("AS").unwrap_or(&t);
     digits
         .parse::<u32>()
@@ -128,6 +135,8 @@ struct Fields {
     name: String,
     effect: String,
     q: String,
+    /// `1` once the user confirmed a rule for the network the request comes from.
+    confirm_own: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -232,12 +241,16 @@ async fn search(State(state): State<AppState>, _ident: Identity, Query(q): Query
 
 /// A refusal the page shows as an error toast.
 fn refuse(status: StatusCode, text: &str) -> Response {
-    (
-        status,
-        [(HX_TRIGGER, toast_header(&json!({"text": text, "kind": "error"})))],
-        text.to_owned(),
-    )
-        .into_response()
+    refuse_with(status, text, None)
+}
+
+/// [`refuse`] with a button in the toast that repeats the request.
+fn refuse_with(status: StatusCode, text: &str, again: Option<Value>) -> Response {
+    let mut toast = json!({"text": text, "kind": "error"});
+    if let Some(again) = again {
+        toast["undo"] = again;
+    }
+    (status, [(HX_TRIGGER, toast_header(&toast))], text.to_owned()).into_response()
 }
 
 /// The fragment, with the toast in `HX-Trigger`.
@@ -254,6 +267,8 @@ enum Put {
     Done,
     Protected,
     Missing,
+    /// The rule would be new and covers the network the request comes from.
+    OwnNetwork,
 }
 
 /// `expires_at` of a form: Undo's `until`, else the days of `expires`, else (`keep`) the old value.
@@ -289,11 +304,32 @@ fn until_value(t: Option<f64>) -> String {
     t.map_or_else(|| "none".to_owned(), |t| t.to_string())
 }
 
-fn rule_json(r: &NewAsnRule) -> Value {
-    json!({"asn": r.asn, "name": r.name, "action": block_value(r.action), "note": r.note, "expires_at": r.expires_at})
+fn rule_json(r: &NewAsnRule, confirmed_own: bool) -> Value {
+    let mut v = json!({"asn": r.asn, "name": r.name, "action": block_value(r.action), "note": r.note, "expires_at": r.expires_at});
+    if confirmed_own {
+        v["confirmed_own_network"] = json!(true);
+    }
+    v
 }
 
-async fn put(state: &AppState, user: &str, new: NewAsnRule, must_exist: bool) -> Result<Put, WebError> {
+/// What a write does about the network the request comes from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Own {
+    /// Not asked, or the rule changes an existing one.
+    Ignore,
+    /// A new rule for that network stops until the user confirms.
+    Guard,
+    /// The user confirmed.
+    Confirmed,
+}
+
+/// Whether a new rule for `asn` covers the network the request comes from.
+async fn covers_own_network(state: &AppState, parts: &Parts, asn: u32) -> Option<std::net::IpAddr> {
+    let ip = own::client_ip(state, parts).await?;
+    own::asns_of(state, ip).await.contains(&asn).then_some(ip)
+}
+
+async fn put(state: &AppState, user: &str, new: NewAsnRule, must_exist: bool, own: Own) -> Result<Put, WebError> {
     let now = state.engine().env().now();
     let user = user.to_owned();
     Ok(state
@@ -303,6 +339,9 @@ async fn put(state: &AppState, user: &str, new: NewAsnRule, must_exist: bool) ->
             if must_exist && !exists {
                 return Ok(Put::Missing);
             }
+            if own == Own::Guard && !exists {
+                return Ok(Put::OwnNetwork);
+            }
             let exempt = protection::asns(tx, Some(ProtectMode::Exempt))?.contains(&new.asn);
             let capped =
                 new.action == Block::Ban && protection::asns(tx, Some(ProtectMode::Captcha))?.contains(&new.asn);
@@ -310,7 +349,13 @@ async fn put(state: &AppState, user: &str, new: NewAsnRule, must_exist: bool) ->
                 return Ok(Put::Protected);
             }
             rules::upsert(tx, std::slice::from_ref(&new), now)?;
-            audit::record(tx, now, &user, "asn.put", Some(&json!([rule_json(&new)])))?;
+            audit::record(
+                tx,
+                now,
+                &user,
+                "asn.put",
+                Some(&json!([rule_json(&new, own == Own::Confirmed)])),
+            )?;
             Ok(Put::Done)
         })
         .await?)
@@ -352,7 +397,32 @@ async fn add(
         origin: Origin::Manual,
         expires_at: expiry(&f, now, None)?,
     };
-    match put(&state, &ident.user, new, false).await? {
+    let (own, ip) = if f.confirm_own == "1" {
+        (Own::Confirmed, None)
+    } else {
+        match covers_own_network(&state, &parts, asn).await {
+            Some(ip) => (Own::Guard, Some(ip)),
+            None => (Own::Ignore, None),
+        }
+    };
+    let again = json!({
+        "url": "/rules/networks",
+        "label": if action == Block::Ban { "Block anyway" } else { "Captcha anyway" },
+        "target": "#rules",
+        "values": {
+            "asn": asn.to_string(), "action": block_value(action), "name": f.name, "note": f.note.clone().unwrap_or_default(),
+            "expires": f.expires, "until": f.until, "q": f.q, "confirm_own": "1",
+        },
+    });
+    match put(&state, &ident.user, new, false, own).await? {
+        Put::OwnNetwork => Ok(refuse_with(
+            StatusCode::CONFLICT,
+            &format!(
+                "AS{asn} is the network you are connected from ({}). A rule for it can lock you out of this page.",
+                ip.map(|i| i.to_string()).unwrap_or_default()
+            ),
+            Some(again),
+        )),
         Put::Protected => Ok(refuse(StatusCode::CONFLICT, PROTECTED_TEXT)),
         Put::Missing => Ok(refuse(StatusCode::CONFLICT, "That rule no longer exists.")),
         Put::Done => {
@@ -409,7 +479,11 @@ async fn change(
     } else {
         format!("AS{asn} set to {}", block_text(action))
     };
-    match put(&state, &ident.user, new, true).await? {
+    match put(&state, &ident.user, new, true, Own::Ignore).await? {
+        Put::OwnNetwork => Ok(refuse(
+            StatusCode::CONFLICT,
+            "That rule no longer exists. Reload the page.",
+        )),
         Put::Protected => Ok(refuse(StatusCode::CONFLICT, PROTECTED_TEXT)),
         Put::Missing => Ok(refuse(
             StatusCode::CONFLICT,
