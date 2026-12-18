@@ -52,3 +52,52 @@ pub fn list(c: &Connection, limit: u32, before_id: Option<i64>) -> Result<Vec<Au
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
+
+/// Like [`list`], with optional filters: the exact action and the exact user.
+pub fn search(
+    c: &Connection,
+    limit: u32,
+    before_id: Option<i64>,
+    action: Option<&str>,
+    user: Option<&str>,
+) -> Result<Vec<AuditRow>, StoreError> {
+    let mut args = Vec::new();
+    let mut terms = Vec::new();
+    if let Some(id) = before_id {
+        terms.push("id < ?");
+        args.push(Value::Integer(id));
+    }
+    if let Some(a) = action {
+        terms.push("action = ?");
+        args.push(Value::Text(a.to_owned()));
+    }
+    if let Some(u) = user {
+        terms.push("user = ?");
+        args.push(Value::Text(u.to_owned()));
+    }
+    let mut sql = "SELECT id, ts, user, action, detail FROM audit_log".to_owned();
+    if !terms.is_empty() {
+        sql.push_str(" WHERE ");
+        sql.push_str(&terms.join(" AND "));
+    }
+    sql.push_str(" ORDER BY id DESC LIMIT ?");
+    args.push(Value::Integer(i64::from(limit)));
+    let mut stmt = c.prepare(&sql)?;
+    let rows = stmt.query_map(params_from_iter(args), |r| {
+        Ok(AuditRow {
+            id: r.get(0)?,
+            ts: r.get(1)?,
+            user: r.get(2)?,
+            action: r.get(3)?,
+            detail: r.get(4)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// The distinct users in the log, sorted, at most `limit`.
+pub fn users(c: &Connection, limit: u32) -> Result<Vec<String>, StoreError> {
+    let mut stmt = c.prepare("SELECT DISTINCT user FROM audit_log ORDER BY user LIMIT ?")?;
+    let rows = stmt.query_map([i64::from(limit)], |r| r.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}

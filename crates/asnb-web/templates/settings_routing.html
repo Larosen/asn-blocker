@@ -1,0 +1,7 @@
+<section id="routing" class="form" aria-labelledby="routing-h"{% if r.loading %} hx-get="/settings/data/routing" hx-trigger="every 3s" hx-swap="morph:outerHTML"{% endif %}>
+<h2 id="routing-h">Routing table</h2>
+<p class="muted">The routing table from bgp.tools (about 80 MB) maps addresses to networks. It loads once a day. Until it is loaded, RIPEstat answers single lookups.</p>
+<p role="status">{% if r.loading %}Loading. This takes about a minute.{% else if r.loaded %}<span class="num">{{ r.prefixes }}</span> prefixes, updated {{ r.age }} ago.{% else %}Not loaded. RIPEstat is used.{% endif %}
+{% if let Some(e) = r.error %}<span class="muted"> Last attempt failed: {{ e }}</span>{% endif %}</p>
+<p><button class="btn" type="button" hx-post="/settings/data/routing" hx-target="#routing" hx-swap="morph:outerHTML"{% if r.loading %} disabled{% endif %}>Update now</button></p>
+</section>

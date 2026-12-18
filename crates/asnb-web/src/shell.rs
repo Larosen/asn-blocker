@@ -63,12 +63,6 @@ pub(crate) fn routes() -> Router<AppState> {
             "/runs/{id}",
             get(|s, i, _: Path<String>| page(s, i, "Run", NavItem::Runs)),
         )
-        .route("/log", get(|s, i| page(s, i, "Log", NavItem::Log)))
-        .route("/settings", get(|s, i| page(s, i, "Settings", NavItem::Settings)))
-        .route(
-            "/settings/{tab}",
-            get(|s, i, _: Path<String>| page(s, i, "Settings", NavItem::Settings)),
-        )
 }
 
 /// Renders a stub page. The `Identity` extractor sends anonymous requests to setup, sign-in or "No access".

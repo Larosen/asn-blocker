@@ -31,6 +31,47 @@ struct Inner {
     oidc: crate::oidc::Runtime,
     shutdown: tokio_util::sync::CancellationToken,
     map: tokio::sync::Mutex<Option<std::sync::Arc<crate::pages::map::MapData>>>,
+    notify_gate: NotifyGate,
+}
+
+/// Remembers which notification settings were tested lately, and how often tests were sent.
+#[derive(Default)]
+pub struct NotifyGate {
+    tested: Mutex<HashMap<String, f64>>,
+    sent: Mutex<Vec<f64>>,
+}
+
+/// Tests per minute, and how long a successful test lets its settings be saved.
+const TESTS_PER_MINUTE: usize = 10;
+const TEST_VALID: f64 = 1800.0;
+
+impl NotifyGate {
+    /// Counts a test at `now`; false when 10 were sent within the last minute.
+    pub fn allow_test(&self, now: f64) -> bool {
+        let mut sent = self.sent.lock().unwrap_or_else(PoisonError::into_inner);
+        sent.retain(|t| now - t < 60.0);
+        if sent.len() >= TESTS_PER_MINUTE {
+            return false;
+        }
+        sent.push(now);
+        true
+    }
+
+    /// Notes that the settings with this fingerprint were tested successfully at `now`.
+    pub fn remember(&self, fingerprint: String, now: f64) {
+        let mut tested = self.tested.lock().unwrap_or_else(PoisonError::into_inner);
+        tested.retain(|_, t| now - *t < TEST_VALID);
+        tested.insert(fingerprint, now);
+    }
+
+    /// True when the settings with this fingerprint were tested successfully within 30 minutes.
+    pub fn fresh(&self, fingerprint: &str, now: f64) -> bool {
+        self.tested
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(fingerprint)
+            .is_some_and(|t| now - t < TEST_VALID)
+    }
 }
 
 /// Runtime state of sign-in: the throttle and the hashing slots.
@@ -123,6 +164,7 @@ impl AppState {
                 oidc: crate::oidc::Runtime::default(),
                 shutdown: tokio_util::sync::CancellationToken::new(),
                 map: tokio::sync::Mutex::new(None),
+                notify_gate: NotifyGate::default(),
             }),
         }
     }
@@ -147,6 +189,10 @@ impl AppState {
     /// The cached coverage grid of the applied state.
     pub(crate) fn map_cache(&self) -> &tokio::sync::Mutex<Option<Arc<crate::pages::map::MapData>>> {
         &self.inner.map
+    }
+
+    pub(crate) fn notify_gate(&self) -> &NotifyGate {
+        &self.inner.notify_gate
     }
 
     pub fn engine(&self) -> &Engine {

@@ -1,0 +1,26 @@
+<section class="form" aria-labelledby="export-h">
+<h2 id="export-h">Export and import</h2>
+<p class="muted">The file holds network rules, VPN countries and modes, the Spamhaus setting, exemptions and watched IPs. It does not hold settings, sign-in, notifications, CrowdSec access, self-protection or the logs.</p>
+<p><a class="btn" href="/export" download="asn-blocker.json">Download configuration</a></p>
+<form id="import" class="form" hx-post="/import" hx-encoding="multipart/form-data" hx-swap="none">
+<p class="field"><label for="import_file">Import configuration</label>
+<input id="import_file" type="file" name="file" accept=".json,application/json" required>
+<span class="hint">Rules in the file are added or overwritten. Nothing that is missing from the file is removed. IP rules cannot block or captcha.</span></p>
+<p class="field"><label class="inline"><input type="checkbox" name="confirm_own" value="1"> Import even if the file blocks the network I am connected from</label></p>
+<p class="actions"><button class="btn" type="submit">Import</button></p>
+</form>
+</section>
+<section class="form" aria-labelledby="ranges-h">
+<h2 id="ranges-h">Applied ranges</h2>
+<p class="muted">What CrowdSec has been given by the last run, as plain text, one network per line.</p>
+<ul class="links">
+<li><a href="/ranges/ban.txt" target="_blank" rel="noopener">Blocked ranges <span class="num">{{ ban }}</span></a></li>
+<li><a href="/ranges/captcha.txt" target="_blank" rel="noopener">Captcha ranges <span class="num">{{ captcha }}</span></a></li>
+</ul>
+</section>
+{{ routing|safe }}
+<section class="form" aria-labelledby="cleanup-h">
+<h2 id="cleanup-h">Decisions of other tools</h2>
+<p class="muted">Removes decisions that were added with <code>cscli</code> under a reason you name, for example from an old blocklist.{% if !crowdsec %} Connect CrowdSec first.{% endif %} Decisions that runs wrote are never touched here.</p>
+{{ cleanup|safe }}
+</section>

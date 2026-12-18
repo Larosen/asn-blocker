@@ -1,5 +1,5 @@
-<h1>Sign-in settings</h1>
-<form method="post" action="/settings/access">
+<form id="access" class="form" method="post" action="/settings/access" data-watch>
+<h2>Sign-in and access</h2>
 <input type="hidden" name="_csrf" value="{{ csrf }}">
 <p><label>Public URL<br><input name="public_url" value="{{ public_url }}" placeholder="https://asnb.example.org"></label></p>
 <p><label><input type="radio" name="mode" value="proxy"{% if is_proxy %} checked{% endif %}> Reverse proxy</label></p>
@@ -19,6 +19,7 @@
 <p><label>Allowed groups (one per line)<br><textarea name="oidc_allowed_groups" rows="2">{{ allowed_groups }}</textarea></label></p>
 <p><label><input type="checkbox" name="oidc_allow_any" value="on"{% if allow_any %} checked{% endif %}> Any account at this provider may sign in</label></p>
 <p><label><input type="checkbox" name="oidc_local_fallback" value="on"{% if fallback %} checked{% endif %}> Keep local sign-in as a fallback</label></p>
-<p><button type="submit">Save</button></p>
+<p class="unsaved" hidden>Unsaved changes</p>
+<p><button class="btn primary" type="submit">Save</button></p>
 </form>
 <p class="muted">A switch to OpenID Connect takes effect after you sign in with it once.</p>

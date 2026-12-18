@@ -1,0 +1,12 @@
+<div id="cleanup" hx-target="#cleanup" hx-swap="morph:outerHTML">
+{% if confirm %}<div class="box confirm" role="group" aria-labelledby="cleanup-q">
+<p id="cleanup-q">Remove every decision with the reason <strong>{{ reason }}</strong> that was added with cscli? They stop blocking at once. This cannot be undone.</p>
+<input type="hidden" name="reason" value="{{ reason }}">
+<p class="actions"><button class="btn" type="button" hx-get="/settings/data/cleanup" autofocus>Cancel</button>
+<button class="btn danger" type="button" hx-post="/settings/data/cleanup" hx-include="closest div">Remove decisions</button></p>
+</div>
+{% else %}<p class="field"><label for="cleanup_reason">Reason</label>
+<input id="cleanup_reason" name="reason" value="{{ reason }}" minlength="3" maxlength="200" placeholder="Reason, for example my-old-blocklist" autocomplete="off">
+<button class="btn danger" type="button" hx-get="/settings/data/cleanup/confirm" hx-include="#cleanup_reason">Remove decisions</button></p>
+{% endif %}
+</div>

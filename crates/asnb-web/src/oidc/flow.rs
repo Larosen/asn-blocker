@@ -26,7 +26,7 @@ use super::http::{Request, send};
 use super::provider::{Provider, discover};
 use crate::auth::{COOKIE, cookie_value, sign_in, token_hash};
 use crate::net;
-use crate::routes::access::finish_oidc_switch;
+use crate::pages::settings::finish_oidc_switch;
 use crate::routes::setup::finish_oidc_setup;
 use crate::util::{hex, random_token, unhex};
 use crate::{AppState, WebError};

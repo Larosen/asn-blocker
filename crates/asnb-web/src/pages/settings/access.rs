@@ -1,4 +1,4 @@
-//! Sign-in settings and mode switching with lock-out checks (H-8.1, H-8.3).
+//! The Sign-in & access tab: sign-in settings and mode switching with lock-out checks (H-8.1, H-8.3).
 
 use askama::Template;
 use asnb_net::clean;
@@ -13,12 +13,11 @@ use axum::routing::get;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::setup::{
+use crate::auth::{self, Identity, Subject, peer_addr};
+use crate::routes::setup::{
     already_set, check_password, clean_public_url, hash_in_slot, lines, reserved, unprocessable, valid_header_name,
     valid_username,
 };
-use crate::auth::{self, Identity, Subject, peer_addr};
-use crate::shell::{NavItem, Page};
 use crate::{AppState, WebError, net, oidc};
 
 pub(super) fn routes() -> Router<AppState> {
@@ -378,7 +377,7 @@ pub(crate) async fn finish_oidc_switch(state: &AppState, user: &str) -> Result<(
 }
 
 #[derive(Template)]
-#[template(path = "access.html")]
+#[template(path = "settings_access.html")]
 struct AccessBody<'a> {
     csrf: &'a str,
     public_url: String,
@@ -431,17 +430,7 @@ async fn access_page(State(state): State<AppState>, ident: Identity) -> Result<R
     let html = AccessBody { csrf: &csrf, ..body }
         .render()
         .map_err(|e| WebError::Internal(format!("template: {e}")))?;
-    let page = Page {
-        title: "Sign-in settings".to_owned(),
-        nav: NavItem::Settings,
-        body: html,
-        csrf,
-        user: ident.user.clone(),
-        sign_out: ident.session_hash.is_some(),
-        version: state.cfg().version,
-        demo: state.cfg().demo,
-    };
-    Ok(page.render_html()?.into_response())
+    super::tab_page(&state, &ident, super::Tab::Access, html).await
 }
 
 async fn access_post(

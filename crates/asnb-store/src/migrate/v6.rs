@@ -248,7 +248,7 @@ fn decision_hours(tx: &Transaction<'_>, notes: &mut Vec<String>) -> Result<(), S
         put(tx, DECISION_HOURS.0, &floor.to_string())?;
         notes.push(format!(
             "Decision duration raised from {decision} to {floor} hours, three times the run interval of {interval} \
-             hours: with a shorter one every run renewed every decision."
+             hours: with a shorter one every run renewed every decision. Change it in Settings → Schedule & safety."
         ));
     }
     Ok(())
