@@ -50,8 +50,9 @@ regenerated.
 - The image: `ci/container-test.sh <image> [old image]` checks the image, upgrades the schema-5 fixture inside the
   container and tests the rollback to 0.7.17, after a clean stop and after a kill that leaves a `-wal` file. It
   needs Docker, `sqlite3` and `sudo`. CI runs it in the `container` job.
-- UI tests (Playwright and axe) run against the demo server: `cd tests/ui && npm ci && npx playwright install
-  chromium && npm test`.
+- UI tests (Playwright and axe) run against the demo server: `cargo build -p asn-blocker --features demo`, then
+  `cd tests/ui-rs && npm ci && npx playwright install chromium && npm test`. `npm run screenshots` renews the
+  README screenshots.
 
 ## Demo mode
 

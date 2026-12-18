@@ -32,7 +32,7 @@ jobs:
         with:
           node-version: "26"
       - name: Known vulnerabilities in the UI test tools
-        working-directory: tests/ui
+        working-directory: tests/ui-rs
         run: npm audit --package-lock-only --audit-level=high
 
   # The image users actually run (latest): new Debian advisories show up here without a code change
