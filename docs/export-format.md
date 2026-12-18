@@ -1,6 +1,7 @@
 # Export format
 
-`GET /export` returns JSON; `POST /import` (multipart field `file`, optional `confirm_own`, `_csrf`) accepts versions 1 and 2.
+`GET /export` returns JSON (**Settings → Data → Download configuration**); `POST /import` (multipart fields `file`, optional
+`confirm_own`, and `_csrf`) accepts versions 1 and 2. Both need a signed-in session.
 
 Version 2 is a superset of version 1. Keys, in order:
 
@@ -18,3 +19,11 @@ Import checks the whole file before writing anything, then writes in one transac
 Unknown keys are ignored. Rules, exemptions and VPN entries get origin `import`. VPN countries are upper-cased, unknown
 providers and malformed country codes are skipped, `vpn_modes` are merged into the stored ones. An ASN that is the
 network the user is connected from needs the `confirm_own` field. Nothing absent from the file is deleted.
+
+A file that fails the check is answered with status 400 and a message (0.x answered 422). The limits are 5,000 entries
+per list, 1,000 watched addresses, 200 characters for an ASN name, 500 for an ASN note and 300 for other notes.
+
+A single address can be exempt or watched but never blocked. A file with `ips` or `ip_rules` entries, or with an `ip`
+exemption that has an `action` of `ban` or `captcha`, is refused as a whole with "IP rules cannot block or captcha."
+Rules for protected ASNs are refused too: a protected ASN cannot be blocked, and one protected "at most captcha"
+cannot be banned.

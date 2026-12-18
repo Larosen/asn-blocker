@@ -1,5 +1,62 @@
 # Changelog
 
+## 1.0.0 (unreleased)
+
+asn-blocker is rewritten in Rust. Read [docs/release-notes-1.0.0.md](docs/release-notes-1.0.0.md) first: it starts
+with what you have to change in your Docker setup, then describes the migration and how to roll back.
+
+### Before you update
+- **Docker socket mode is removed.** Remove the `docker.sock` mount; connect CrowdSec through the LAPI (Settings →
+  CrowdSec). The first apply after that takes over the decisions the old mode had written with `cscli`.
+- **Commands**: `docker exec asn-blocker asn-blocker <command>` instead of `python -m app.cli <command>`.
+- A custom `command:`, `entrypoint:` or Python-based `healthcheck:` in your compose file must go; the image starts
+  `asn-blocker serve` and has its own health check. There is no shell in the image.
+- `USER_AGENT` is no longer read.
+- Image, volume, port, UID 10001 and the other environment variables are unchanged.
+
+### Upgrade and rollback
+- The database is migrated in place on the first start (schema 5 to 6), after a backup
+  (`asn-blocker.db.schema-v<N>.bak`, and `schema-v5.bak` for every upgrade). A backup is now made for version-0
+  databases too. A database from a newer release is refused without touching it.
+- Rollback: restore `asn-blocker.db.schema-v5.bak`, delete `asn-blocker.db-wal` and `-shm`, start 0.7.16 or newer.
+  1.0 writes the log back on a clean stop. CI tests the rollback after a clean stop and after a kill.
+- The prototype import of a 0.1 `config.json` keeps the valid entries and notes the rest. 0.x imported all or nothing.
+- A stored `spamhaus_asndrop` value that is not JSON is removed, with a note.
+- The decision lifetime is raised to three times the update interval if it was shorter. The hard limits (ranges,
+  IPv4 addresses, IPv6) are settings now; an upgrade raises a limit to the last applied state plus 10 % where that
+  state is already above it.
+- Notification URLs in old audit rows are masked, and `proxy.names_learned` is renamed `proxy.name_learned`.
+
+### New
+- **OpenID Connect sign-in** (authorization code flow with PKCE) next to reverse-proxy and local sign-in: issuer, client,
+  claims, allowed users and groups, optional local fallback. ID tokens are checked for signature (RS256/384/512,
+  ES256/384, EdDSA), issuer, audience, expiry and nonce. Discovery and token handling are implemented in asn-blocker
+  itself, not through the `openidconnect` crate.
+- **A new web interface**, server-rendered with live updates, themes (auto, light, dark, OLED) and a phone layout.
+- `asn-blocker migrate --dry-run`, `healthcheck`, `untrust-proxy`, `protect --asn-exempt` and `--list`.
+- Images for linux/amd64 and linux/arm64, built natively; a static musl binary on a distroless base.
+
+### Changed
+- **Apply** applies exactly the state you previewed, if nothing changed since. Otherwise it says so.
+- Preview, explanation and run share one code path.
+- Runs that were confirmed still stop at the hard limits, and the address space is compared, not only the number of
+  ranges.
+- Plan runs fall back to the applied state when the LAPI is unreachable and run the sanity check.
+- Expired rules count as inactive everywhere.
+- Writing the same configuration again no longer marks it as "not applied".
+- Notifications for the same failure are sent once, again on recovery and after 24 hours.
+- Failed sign-ins, lockouts and logouts are audited. The local-mode setup no longer stores the requesting address as a
+  trusted proxy.
+- Import errors answer 400 (0.x: 422). Single-IP rules cannot block or captcha: an import with such a rule is refused.
+- The CrowdSec LAPI URL may not carry a query or fragment.
+- `trust-proxy` writes an audit row only when it adds an entry. `migrate` without `--dry-run` is a usage error.
+- The scheduler's refreshes of the AS name list and the attacker data write no `names.refresh` or `attackers.refresh`
+  audit rows.
+- The access log leaves out the query string (it can carry sign-in codes).
+- The JSON API under `/api` is gone with the old front end; `/api/ranges/<file>` redirects to `/ranges/<file>`. The
+  event stream is `/events`.
+- The 0.x web pages "Paste list" and "Suggestions" are not part of 1.0.0.
+
 ## 0.7.17 (2026-12-12)
 - **Complete instructions for going back**: the message shown when the database was upgraded by a newer release now
   also says to delete `asn-blocker.db-wal` and `asn-blocker.db-shm` after restoring the backup. If the newer release

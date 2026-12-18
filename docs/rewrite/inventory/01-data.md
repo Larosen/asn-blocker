@@ -567,9 +567,10 @@ In one transaction:
   (cidr, the value **as given, not normalised**, allow).
 * `include_ipv6 = bool(cfg.include_ipv6)`.
 * If `widen_vpn_ips` is set: `vpn_modes = {"nordvpn":"net","mullvad":"net","surfshark":"net"}`.
-* `migrated_v1 = true`, `config_rev += 1`.
+* `migrated_v1 = true`, `config_rev += 1`. Together with the bump of `policies.upsert` the import raises `config_rev` by **2**
+  (corrected in phase 6; this file first said 1).
 
-`policies.upsert` raises `ValueError` for an action outside ban/captcha, which aborts startup (see Oddities).
+`policies.upsert` accepts all four effects (`ban`, `captcha`, `cap`, `allow`; corrected in phase 6) and raises `ValueError` for any other effect, which aborts startup (see Oddities).
 
 ---
 
