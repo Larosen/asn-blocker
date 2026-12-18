@@ -26,7 +26,7 @@ fn assert_headers(r: &Response<Body>) {
     let h = r.headers();
     assert_eq!(h["content-security-policy"], CSP);
     assert_eq!(h["x-content-type-options"], "nosniff");
-    assert_eq!(h["referrer-policy"], "no-referrer");
+    assert_eq!(h["referrer-policy"], "same-origin");
     assert_eq!(h["x-frame-options"], "DENY");
     assert_eq!(h["cross-origin-opener-policy"], "same-origin");
     assert_eq!(

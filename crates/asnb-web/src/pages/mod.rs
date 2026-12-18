@@ -6,6 +6,7 @@ use crate::AppState;
 
 mod allow;
 mod attackers;
+mod check;
 mod hxutil;
 mod log;
 pub mod map;
@@ -29,4 +30,5 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(settings::routes())
         .merge(attackers::routes())
         .merge(runs::routes())
+        .merge(check::routes())
 }
