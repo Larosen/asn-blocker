@@ -1,0 +1,23 @@
+<section id="watched" class="box watched" aria-labelledby="watched-h" hx-target="#watched" hx-swap="morph:outerHTML">
+<h2 id="watched-h" class="sr">Watched addresses</h2>
+{% if rows.is_empty() %}
+<p class="empty">No watched IPs yet. Add your own mobile address, for example.</p>
+{% else %}
+<table>
+<thead><tr><th>IP</th><th>Note</th><th>Status</th><th><span class="sr">Remove</span></th></tr></thead>
+<tbody>
+{% for r in rows %}<tr>
+<td class="num">{{ r.ip }}</td>
+<td><input class="note" name="note" value="{{ r.note }}" maxlength="300" placeholder="Note" aria-label="Note for {{ r.ip }}" hx-post="/watched" hx-vals='{"ip":"{{ r.ip }}"}' hx-trigger="change"></td>
+<td><span class="tag {{ r.class }}">{{ r.label }}</span></td>
+<td><button class="btn ghost danger" type="button" aria-label="Stop watching {{ r.ip }}" hx-post="/watched/delete" hx-vals='{"ip":"{{ r.ip }}"}'>Remove</button></td>
+</tr>
+{% endfor %}</tbody>
+</table>
+{% endif %}
+<form class="inline" hx-post="/watched">
+<label>IP address <input name="ip" required maxlength="64" placeholder="203.0.113.7" autocomplete="off"></label>
+<label>Note <input name="note" maxlength="300" placeholder="Note, for example phone" autocomplete="off"></label>
+<button class="btn" type="submit">Watch</button>
+</form>
+</section>
