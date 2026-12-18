@@ -217,12 +217,16 @@ The pages, in the order of the navigation:
 - **Settings**: schedule and safety limits, the CrowdSec connection, sign-in, notifications, and data (export and
   import, applied ranges as text, routing table status, clean-up of decisions from other tools).
 
+**Check IP** in the header shows for any address which networks announce it, whether it is blocked, and why: every
+rule that covers it, the one that decides, and whether the current rules differ from what is applied. **Ctrl+K**
+(**Cmd+K** on macOS) opens a command palette for pages, Apply, the theme and Check IP.
+
 Changes to rules take effect when you apply them. The bar at the bottom of the page shows whether anything is pending
 and offers **Preview** and **Apply**. The UI updates live, also from a second tab.
 
 ![Networks: rules with action and expiry, and the bar with Preview and Apply](docs/screenshots/networks-light.png)
 
-![Allow & protect: protected addresses and networks, exemptions and active SSH sessions](docs/screenshots/allow-light.png)
+![Allow & protect: protected addresses and networks, exemptions and active SSH sessions](docs/screenshots/allow-protect-light.png)
 
 ![Attackers: networks with the number of attacking IPs and a recommendation](docs/screenshots/attackers-light.png)
 
@@ -230,7 +234,7 @@ and offers **Preview** and **Apply**. The UI updates live, also from a second ta
 
 ![Settings: schedule and safety](docs/screenshots/settings-light.png)
 
-The overview is also available as a dark theme; **Auto**, **Light**, **Dark** and **OLED** are in the header.
+The overview is also available as a dark theme; **Auto**, **Light**, **Dark** and **OLED** are in the header and in the command palette.
 
 ![Overview in the dark theme](docs/screenshots/overview-dark.png)
 
