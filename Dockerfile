@@ -9,7 +9,7 @@ RUN apk add --no-cache build-base cmake perl
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
-ENV RUSTFLAGS="-C target-feature=+crt-static"
+# The musl target links statically by default; a global +crt-static would also apply to proc-macros and fail.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --release --locked -p asn-blocker \
