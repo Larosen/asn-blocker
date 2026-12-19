@@ -53,6 +53,12 @@
     var target = host.querySelector("dialog[open] [autofocus]") || host.querySelector("dialog[open] " + FOCUSABLE);
     if (target) {
       target.focus();
+      // a closing native dialog (the palette) hands focus back to where it came from; take it again afterwards
+      window.setTimeout(function () {
+        if (target.isConnected && !host.contains(document.activeElement)) {
+          target.focus();
+        }
+      }, 0);
     }
   });
 

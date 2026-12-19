@@ -94,7 +94,7 @@ test("command palette: jump to a page, then check an IP", async () => {
   await p.keyboard.press("Enter");
   await p.waitForSelector("#dialog dialog[open]");
   assert.match(await p.textContent("#dlg-title"), /203\.0\.113\.10/);
-  assert.equal(await p.evaluate(() => document.activeElement.textContent), "Close");
+  await p.waitForFunction(() => document.activeElement?.textContent === "Close", null, { timeout: 2000 });
   await p.keyboard.press("Escape");
   await p.waitForSelector("#dialog dialog", { state: "detached" });
   assert.deepEqual(p.errors, []);
