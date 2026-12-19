@@ -237,9 +237,14 @@ pub fn finish(
             e => Err(e),
         })?;
     if let Some(oldest) = oldest {
+        // the newest apply run stays however many plan runs follow it: the scheduler's next run is anchored on it
+        let anchor: i64 = tx.query_row("SELECT COALESCE(MAX(id), 0) FROM runs WHERE kind='apply'", [], |r| r.get(0))?;
         for table in ["run_changes", "run_log", "plan_snapshot", "runs"] {
             let column = if table == "runs" { "id" } else { "run_id" };
-            tx.execute(&format!("DELETE FROM {table} WHERE {column} < ?"), [oldest])?;
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE {column} < ? AND {column} != ?"),
+                [oldest, anchor],
+            )?;
         }
     }
     Ok(())

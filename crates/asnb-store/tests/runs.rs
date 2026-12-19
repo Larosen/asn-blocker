@@ -387,3 +387,23 @@ fn finish_of_an_unknown_run_is_invalid() {
         .unwrap_err();
     assert!(matches!(err, asnb_store::StoreError::Invalid(_)), "{err:?}");
 }
+
+#[test]
+fn retention_keeps_the_newest_apply_run() {
+    let (_d, db) = db();
+    db.blocking_write(|tx| {
+        let id = runs::create(tx, RunKind::Apply, "a", 1.0)?;
+        runs::finish(tx, id, RunStatus::Ok, &json!({}), 1.0)
+    })
+    .unwrap();
+    for i in 2..=(KEEP as i64 + 5) {
+        db.blocking_write(|tx| {
+            let id = runs::create(tx, RunKind::Plan, "a", i as f64)?;
+            runs::finish(tx, id, RunStatus::Ok, &json!({}), i as f64)
+        })
+        .unwrap();
+    }
+    let apply = db.blocking_read(|c| runs::last_apply(c, true)).unwrap();
+    assert_eq!(apply.map(|r| r.id), Some(1));
+    assert_eq!(count(&db, "SELECT count(*) FROM runs"), KEEP as i64 + 1);
+}
