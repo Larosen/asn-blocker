@@ -92,10 +92,29 @@ impl SchedulerHandle {
 }
 
 /// What the timer remembers between ticks.
-#[derive(Default)]
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
 struct Cadence {
     last_prune: Option<f64>,
     last_attackers: Option<f64>,
+}
+
+/// Runs `f` in its own task, so that a panic is logged and the timer goes on. The cadence is kept as it was before
+/// the tick when the tick panics. `None`: the tick panicked.
+async fn guarded<R, Fut>(cadence: &mut Cadence, f: impl FnOnce(Cadence) -> Fut) -> Option<R>
+where
+    R: Send + 'static,
+    Fut: std::future::Future<Output = (R, Cadence)> + Send + 'static,
+{
+    match tokio::spawn(f(*cadence)).await {
+        Ok((result, c)) => {
+            *cadence = c;
+            Some(result)
+        }
+        Err(e) => {
+            tracing::error!("Scheduler tick failed: {e}");
+            None
+        }
+    }
 }
 
 impl Engine {
@@ -126,23 +145,14 @@ impl Engine {
                     Ok(Some(Cmd::Tick(reply))) => Some(reply),
                     Err(_) => None,
                 };
-                // in its own task, so that a panic is logged and the timer goes on
                 let (e, h) = (engine.clone(), hooks.clone());
-                let tick = tokio::spawn(async move {
-                    let result = e.tick(&h, &mut cadence).await;
-                    (result, cadence)
-                });
-                match tick.await {
-                    Ok((result, c)) => {
-                        cadence = c;
-                        if let Err(e) = result {
-                            tracing::error!("Scheduler error: {e}");
-                        }
-                    }
-                    Err(e) => {
-                        tracing::error!("Scheduler tick failed: {e}");
-                        cadence = Cadence::default();
-                    }
+                let result = guarded(&mut cadence, move |mut c| async move {
+                    let result = e.tick(&h, &mut c).await;
+                    (result, c)
+                })
+                .await;
+                if let Some(Err(e)) = result {
+                    tracing::error!("Scheduler error: {e}");
                 }
                 if let Some(r) = reply {
                     let _ = r.send(());
@@ -324,5 +334,35 @@ impl Engine {
                 ok: result.is_ok(),
             });
         });
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::panic)]
+mod tests {
+    use super::{Cadence, guarded};
+
+    #[tokio::test]
+    async fn a_panicking_tick_keeps_the_cadence() {
+        let mut cadence = Cadence {
+            last_prune: Some(10.0),
+            last_attackers: Some(20.0),
+        };
+        let kept = cadence;
+        let result = guarded(&mut cadence, |_| async { panic!("tick") as ((), Cadence) }).await;
+        assert!(result.is_none());
+        assert_eq!(cadence, kept);
+        let result = guarded(&mut cadence, |c| async move {
+            (
+                1,
+                Cadence {
+                    last_prune: Some(99.0),
+                    ..c
+                },
+            )
+        })
+        .await;
+        assert_eq!(result, Some(1));
+        assert_eq!(cadence.last_prune, Some(99.0));
     }
 }

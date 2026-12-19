@@ -71,13 +71,20 @@ impl Db {
         let found: i64 = writer
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .map_err(at(&file))?;
-        if let Ok(found) = u32::try_from(found)
-            && found > migrate::LATEST
-        {
-            return Err(StoreError::NewerSchema {
-                found,
-                known: migrate::LATEST,
-            });
+        match u32::try_from(found) {
+            Ok(found) if found > migrate::LATEST => {
+                return Err(StoreError::NewerSchema {
+                    found,
+                    known: migrate::LATEST,
+                });
+            }
+            Ok(_) => {}
+            Err(_) => {
+                return Err(StoreError::Invalid(format!(
+                    "{}: the database has schema version {found}, which is not valid",
+                    file.display()
+                )));
+            }
         }
         let mut notes = Vec::new();
         restrict(&file, &mut notes); // a file from an older release may be readable by others

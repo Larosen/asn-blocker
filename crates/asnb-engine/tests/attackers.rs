@@ -703,5 +703,9 @@ async fn unknown_size_and_own_networks_never_get_a_ban() {
         .await
         .unwrap();
     let asns: Vec<u32> = t.f.db.read(rules::list).await.unwrap().iter().map(|r| r.asn).collect();
-    assert_eq!(asns, [51167], "no automatic rule for the unknown size or the session's network");
+    assert_eq!(
+        asns,
+        [51167],
+        "no automatic rule for the unknown size or the session's network"
+    );
 }

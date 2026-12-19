@@ -944,7 +944,10 @@ async fn a_stored_plan_older_than_an_hour_is_refused() {
         .await
         .unwrap_err();
     assert!(matches!(e, StartError::PlanTooOld), "{e:?}");
-    assert_eq!(e.to_string(), "The preview is more than an hour old – start a new preview");
+    assert_eq!(
+        e.to_string(),
+        "The preview is more than an hour old – start a new preview"
+    );
     assert!(!t.engine.is_running());
 }
 
@@ -956,10 +959,7 @@ async fn a_stored_plan_is_checked_against_self_protection() {
     // the stored ranges no longer match what the guard allows: a non-public range
     t.f.db
         .write(move |tx| {
-            tx.execute(
-                "INSERT INTO plan_snapshot VALUES(?, 'ban', '10.0.0.0/8')",
-                [id],
-            )?;
+            tx.execute("INSERT INTO plan_snapshot VALUES(?, 'ban', '10.0.0.0/8')", [id])?;
             Ok(())
         })
         .await
@@ -972,7 +972,11 @@ async fn a_stored_plan_is_checked_against_self_protection() {
     t.engine.wait_idle().await;
     let applied = t.detail(a).await;
     assert_eq!(applied.run.status, RunStatus::Failed, "{:?}", applied.log);
-    assert!(log_has(&applied, "Self-protection violated: 10.0.0.0/8"), "{:?}", applied.log);
+    assert!(
+        log_has(&applied, "Self-protection violated: 10.0.0.0/8"),
+        "{:?}",
+        applied.log
+    );
     assert!(t.lapi.decisions().is_empty());
 }
 
@@ -1001,10 +1005,18 @@ async fn a_stopped_run_says_when_coverage_lapses() {
     t.f.env.advance(140.0 * 3600.0);
     let late = t.run(RunKind::Apply).await;
     assert_eq!(late.run.status, RunStatus::Blocked);
-    assert!(late.run.summary.as_ref().unwrap()["coverage_lapses_at"].as_f64().unwrap() > t.f.env.now());
+    assert!(
+        late.run.summary.as_ref().unwrap()["coverage_lapses_at"]
+            .as_f64()
+            .unwrap()
+            > t.f.env.now()
+    );
     let sent = t.notifier.sent();
     assert!(
-        sent.last().unwrap().message.contains("Coverage will lapse: the oldest active decision expires in "),
+        sent.last()
+            .unwrap()
+            .message
+            .contains("Coverage will lapse: the oldest active decision expires in "),
         "{:?}",
         sent.last()
     );

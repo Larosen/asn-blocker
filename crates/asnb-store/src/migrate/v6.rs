@@ -205,12 +205,22 @@ impl<'de> Deserialize<'de> for Members {
 /// non-ASCII host is lower-cased instead of IDNA-encoded (httpx writes `www.bücher.example` as
 /// `www.xn--bcher-kva.example` and decodes a host that starts with `xn--`).
 fn mask(url: &str) -> Option<String> {
-    let (scheme, rest) = url.split_once("://")?;
-    let scheme = scheme.to_ascii_lowercase();
-    let default_port = match scheme.as_str() {
-        "http" => "80",
-        "https" => "443",
-        _ => return None,
+    // without a scheme the text is read as host and path
+    let (scheme, rest) = match url.split_once("://") {
+        Some((scheme, rest)) => (Some(scheme.to_ascii_lowercase()), rest),
+        None => {
+            let first = url.split(['/', '?', '#']).next().unwrap_or_default();
+            if url.is_empty() || url.contains(char::is_whitespace) || first.ends_with(':') {
+                return None;
+            }
+            (None, url)
+        }
+    };
+    let default_port = match scheme.as_deref() {
+        Some("http") => "80",
+        Some("https") => "443",
+        None => "",
+        Some(_) => return None,
     };
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
     let host_port = authority.rsplit_once('@').map_or(authority, |(_userinfo, rest)| rest);
@@ -227,7 +237,8 @@ fn mask(url: &str) -> Option<String> {
     } else {
         format!(":{port}")
     };
-    Some(format!("{scheme}://{host}{port}/***"))
+    let scheme = scheme.map(|s| format!("{s}://")).unwrap_or_default();
+    Some(format!("{scheme}{host}{port}/***"))
 }
 
 /// S-8.16: a local account is dead data unless the sign-in mode is local.
@@ -390,6 +401,10 @@ mod tests {
             ("https://a_b.example/x", "https://a_b.example/***"),
             ("https://h@/x", "https:///***"),
             ("https://", "https:///***"),
+            ("ntfy.example/secret-topic", "ntfy.example/***"),
+            ("user:pass@NTFY.example:8443/topic?auth=abc", "ntfy.example:8443/***"),
+            ("ntfy.example", "ntfy.example/***"),
+            ("ntfy.example/***", "ntfy.example/***"),
         ];
         for (url, want) in cases {
             assert_eq!(mask(url).as_deref(), Some(want), "{url}");
@@ -398,14 +413,7 @@ mod tests {
 
     #[test]
     fn mask_leaves_what_is_not_an_http_url() {
-        for value in [
-            "",
-            "not a url",
-            "ntfy.example/x",
-            "ftp://ntfy.example/x",
-            "see https://h/x",
-            "https:/h/x",
-        ] {
+        for value in ["", "not a url", "ftp://ntfy.example/x", "see https://h/x", "https:/h/x"] {
             assert_eq!(mask(value), None, "{value}");
         }
         // where httpx raised (a port that is not a number), the secret still goes

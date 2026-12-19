@@ -96,9 +96,11 @@ fn parse(f: &Fields) -> Result<Values, String> {
     let interval: u32 = ranged(&f.interval_hours, "Update interval", 6, 336)?;
     let decision: u32 = ranged(&f.decision_hours, "Decision lifetime", 24, 26_280)?;
     if decision < interval.saturating_mul(3) {
-        return Err("Decision lifetime must be at least three times the update interval: a shorter one renews every \
+        return Err(
+            "Decision lifetime must be at least three times the update interval: a shorter one renews every \
                     decision on every run"
-            .to_owned());
+                .to_owned(),
+        );
     }
     Ok(Values {
         interval,

@@ -568,7 +568,14 @@ impl Ctx {
             // a stopped run renews nothing: say when the oldest decision runs out if that is before the next run
             let next = inner.env.now() + f64::from(cfg.interval_hours) * 3600.0;
             let oldest = listed
-                .then(|| current.iter().flatten().map(|d| d.until).filter(|u| u.is_finite()).reduce(f64::min))
+                .then(|| {
+                    current
+                        .iter()
+                        .flatten()
+                        .map(|d| d.until)
+                        .filter(|u| u.is_finite())
+                        .reduce(f64::min)
+                })
                 .flatten();
             if let Some(t) = oldest.filter(|t| *t < next) {
                 st.summary.insert(LAPSE_KEY.to_owned(), json!(t));

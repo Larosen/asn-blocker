@@ -217,7 +217,7 @@ fn odd_audit_rows_are_left_alone() {
         (102, r#"["https://h.example/secret"]"#),             // not an object
         (103, r#"{"notify_url": null}"#),                     // not a string
         (104, r#"{"notify_url": ""}"#),                       // notifications off
-        (105, r#"{"notify_url": "ntfy.example/topic"}"#),     // not a URL
+        (105, r#"{"notify_url": "not a url"}"#),              // not a URL
         (106, r#"{"notify_url": "https://ntfy.example/***"}"#), // already masked
         (107, r#"{"url": "https://ntfy.example/***", "format": "ntfy"}"#), // notify.put of today
     ];

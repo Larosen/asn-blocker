@@ -108,5 +108,8 @@ async fn a_stopped_run_with_lapsing_coverage_is_called_out() {
         .unwrap();
     let html = w.get("/").await.text();
     assert!(html.contains("stopped by a safety check."), "{html}");
-    assert!(html.contains("Coverage will lapse: the oldest active decision expires in 3 h"), "{html}");
+    assert!(
+        html.contains("Coverage will lapse: the oldest active decision expires in 3 h"),
+        "{html}"
+    );
 }
