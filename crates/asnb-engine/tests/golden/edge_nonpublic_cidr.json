@@ -1,0 +1,309 @@
+{
+ "exempt": [
+  [
+   "0.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "10.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "100.64.0.0/10",
+   "Non-public range"
+  ],
+  [
+   "127.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "169.254.0.0/16",
+   "Non-public range"
+  ],
+  [
+   "172.16.0.0/12",
+   "Non-public range"
+  ],
+  [
+   "192.0.0.0/24",
+   "Non-public range"
+  ],
+  [
+   "192.0.2.0/24",
+   "Non-public range"
+  ],
+  [
+   "192.168.0.0/16",
+   "Non-public range"
+  ],
+  [
+   "198.18.0.0/15",
+   "Non-public range"
+  ],
+  [
+   "198.51.100.0/24",
+   "Non-public range"
+  ],
+  [
+   "203.0.113.0/24",
+   "Non-public range"
+  ],
+  [
+   "224.0.0.0/3",
+   "Non-public range"
+  ],
+  [
+   "::/8",
+   "Non-public range"
+  ],
+  [
+   "100::/64",
+   "Non-public range"
+  ],
+  [
+   "2001:db8::/32",
+   "Non-public range"
+  ],
+  [
+   "fc00::/7",
+   "Non-public range"
+  ],
+  [
+   "fe80::/10",
+   "Non-public range"
+  ],
+  [
+   "ff00::/8",
+   "Non-public range"
+  ]
+ ],
+ "explain": {
+  "10.1.2.3": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [
+    "Non-public range"
+   ],
+   "matches": [
+    [
+     "cidr",
+     "8.0.0.0/6",
+     "ban",
+     false,
+     "8.0.0.0/6",
+     true
+    ]
+   ]
+  },
+  "11.1.1.1": {
+   "capped": false,
+   "decision": "ban",
+   "implicit": [],
+   "matches": [
+    [
+     "cidr",
+     "8.0.0.0/6",
+     "ban",
+     false,
+     "8.0.0.0/6",
+     true
+    ]
+   ]
+  },
+  "127.0.0.1": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [
+    "Non-public range"
+   ],
+   "matches": [
+    [
+     "cidr",
+     "127.0.0.1/32",
+     "ban",
+     false,
+     "127.0.0.1/32",
+     true
+    ]
+   ]
+  },
+  "192.168.1.5": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [
+    "Non-public range"
+   ],
+   "matches": [
+    [
+     "cidr",
+     "192.168.1.0/24",
+     "captcha",
+     false,
+     "192.168.1.0/24",
+     true
+    ]
+   ]
+  },
+  "239.1.1.1": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [
+    "Non-public range"
+   ],
+   "matches": [
+    [
+     "cidr",
+     "224.0.0.0/3",
+     "captcha",
+     false,
+     "224.0.0.0/3",
+     true
+    ]
+   ]
+  },
+  "8.8.8.8": {
+   "capped": false,
+   "decision": "ban",
+   "implicit": [],
+   "matches": [
+    [
+     "cidr",
+     "8.0.0.0/6",
+     "ban",
+     false,
+     "8.0.0.0/6",
+     true
+    ]
+   ]
+  },
+  "9.9.9.9": {
+   "capped": false,
+   "decision": "ban",
+   "implicit": [],
+   "matches": [
+    [
+     "cidr",
+     "8.0.0.0/6",
+     "ban",
+     false,
+     "8.0.0.0/6",
+     true
+    ]
+   ]
+  },
+  "fd00::1": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [
+    "Non-public range"
+   ],
+   "matches": [
+    [
+     "cidr",
+     "fc00::/7",
+     "ban",
+     false,
+     "fc00::/7",
+     true
+    ]
+   ]
+  }
+ },
+ "inputs": {
+  "asn_names": {},
+  "include_ipv6": true,
+  "now": 1765550000.0,
+  "policies": [
+   {
+    "created": 1765550000.0,
+    "effect": "ban",
+    "expires_at": null,
+    "id": 3,
+    "locked": false,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "cidr",
+    "updated": 1765550000.0,
+    "value": "127.0.0.1/32"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "captcha",
+    "expires_at": null,
+    "id": 2,
+    "locked": false,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "cidr",
+    "updated": 1765550000.0,
+    "value": "192.168.1.0/24"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "captcha",
+    "expires_at": null,
+    "id": 5,
+    "locked": false,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "cidr",
+    "updated": 1765550000.0,
+    "value": "224.0.0.0/3"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "ban",
+    "expires_at": null,
+    "id": 1,
+    "locked": false,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "cidr",
+    "updated": 1765550000.0,
+    "value": "8.0.0.0/6"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "ban",
+    "expires_at": null,
+    "id": 4,
+    "locked": false,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "cidr",
+    "updated": 1765550000.0,
+    "value": "fc00::/7"
+   }
+  ],
+  "prefixes": {},
+  "problems": [],
+  "routing": {
+   "fresh": true,
+   "prefixes": 1000000,
+   "updated": 1765532000.0
+  },
+  "sessions": [],
+  "spamhaus": null,
+  "vpn": {},
+  "vpn_modes": {}
+ },
+ "log": [
+  "Collecting exemptions",
+  "  Self-protection: 0 IPs, 0 ASNs never blocked, 0 ASNs at most captcha",
+  "Collecting ASN ranges \u2013 local routing table (1,000,000 prefixes, 5 h old)",
+  "Carving out exemptions",
+  "  ban: 2 ranges, captcha: 0 ranges, 19 exempt networks"
+ ],
+ "ranges": {
+  "ban": [
+   "8.0.0.0/7",
+   "11.0.0.0/8"
+  ],
+  "captcha": []
+ }
+}

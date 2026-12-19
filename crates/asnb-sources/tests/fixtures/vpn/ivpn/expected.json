@@ -1,0 +1,61 @@
+{
+ "entries": [
+  [
+   "SE",
+   "Sweden",
+   "185.38.148.1"
+  ],
+  [
+   "SE",
+   "Sweden",
+   "2a03:1b20:6:f011::b0f"
+  ],
+  [
+   "US",
+   "USA",
+   "198.54.130.1"
+  ],
+  [
+   "GB\u2026",
+   "United Kingdom",
+   "81.92.205.1"
+  ]
+ ],
+ "request": {
+  "params": null,
+  "timeout": 60,
+  "url": "https://api.ivpn.net/v5/servers.json"
+ },
+ "rows": [
+  [
+   "SE",
+   "Sweden",
+   "185.38.148.1"
+  ],
+  [
+   "SE",
+   "Sweden",
+   "2a03:1b20:6:f011::b0f"
+  ],
+  [
+   "us",
+   "USA",
+   "198.54.130.1"
+  ],
+  [
+   "us",
+   "USA",
+   ""
+  ],
+  [
+   "GBR",
+   "United Kingdom",
+   "81.92.205.1"
+  ],
+  [
+   "CH",
+   "Switzerland",
+   ""
+  ]
+ ]
+}

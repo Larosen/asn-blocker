@@ -1,0 +1,10 @@
+<section aria-labelledby="changes-h" class="changes">
+<div class="rules-head">
+<h2 id="changes-h">Changes</h2>
+<a class="btn ghost" href="/runs/{{ id }}/changes.txt" download>Download</a>
+<label class="sr" for="changes-q">Search changes</label>
+<input id="changes-q" type="search" name="q" placeholder="Search changes" autocomplete="off"
+ hx-get="/runs/{{ id }}/changes" hx-trigger="input changed delay:200ms, search" hx-target="#changes-list" hx-swap="innerHTML">
+</div>
+<div id="changes-list" tabindex="0" role="region" aria-label="Change list">{{ list|safe }}</div>
+</section>

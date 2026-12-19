@@ -7,8 +7,12 @@ the run or page it is about.
 Set it up under **Settings → Notifications** for [ntfy](https://ntfy.sh), [Gotify](https://gotify.net) or a JSON
 webhook. **Send test** checks the values before they are saved; **Save** only works after a successful test.
 
-Watched IPs (**Exemptions → Watched IPs**) are addresses that must stay reachable, such as your phone or a
+Watched IPs (**Watched IPs** in the navigation) are addresses that must stay reachable, such as your phone or a
 monitoring service. They are checked after every run.
+
+The same failure notifies once, again when the problem is gone, and again after 24 hours if it persists. The URL can
+hold a secret, so only the server name is shown after saving and the audit log stores it masked. **Send test** and
+**Save** work on exactly the values in the form: saving needs a successful test unless the URL is empty.
 
 ## ntfy with access control
 

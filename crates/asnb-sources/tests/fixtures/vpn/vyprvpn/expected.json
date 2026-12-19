@@ -1,0 +1,51 @@
+{
+ "entries": [
+  [
+   "AU",
+   "Australia",
+   "103.5.1.1"
+  ],
+  [
+   "AU",
+   "Australia",
+   "103.5.1.2"
+  ],
+  [
+   "BA",
+   "Bosnia and Herzegovina",
+   "77.1.1.1"
+  ],
+  [
+   "CG",
+   "Congo",
+   "41.1.1.1"
+  ]
+ ],
+ "request": {
+  "params": null,
+  "timeout": 60,
+  "url": "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/vyprvpn.json"
+ },
+ "rows": [
+  [
+   "AU",
+   "Australia",
+   "103.5.1.1"
+  ],
+  [
+   "AU",
+   "Australia",
+   "103.5.1.2"
+  ],
+  [
+   "BA",
+   "Bosnia and Herzegovina",
+   "77.1.1.1"
+  ],
+  [
+   "CG",
+   "Congo",
+   "41.1.1.1"
+  ]
+ ]
+}

@@ -1,0 +1,162 @@
+[
+ {
+  "exit_asn": 207137,
+  "file": null,
+  "host_suffix": null,
+  "id": "nordvpn",
+  "name": "NordVPN",
+  "note": "api.nordvpn.com \u2013 lists the servers' entry IPs. The exit IP often differs: a neighbouring address in the same /24, or an address in AS207137 (PacketHub)."
+ },
+ {
+  "exit_asn": null,
+  "file": null,
+  "host_suffix": null,
+  "id": "mullvad",
+  "name": "Mullvad",
+  "note": "api.mullvad.net/www/relays/all/"
+ },
+ {
+  "exit_asn": null,
+  "file": null,
+  "host_suffix": ".surfshark.com",
+  "id": "surfshark",
+  "name": "Surfshark",
+  "note": "api.surfshark.com \u2013 hostnames only, IPs resolved via DNS."
+ },
+ {
+  "exit_asn": null,
+  "file": null,
+  "host_suffix": null,
+  "id": "ivpn",
+  "name": "IVPN",
+  "note": "api.ivpn.net/v5/servers.json"
+ },
+ {
+  "exit_asn": null,
+  "file": null,
+  "host_suffix": null,
+  "id": "pia",
+  "name": "Private Internet Access",
+  "note": "serverlist.piaservers.net (JSON + signature)"
+ },
+ {
+  "exit_asn": null,
+  "file": null,
+  "host_suffix": null,
+  "id": "airvpn",
+  "name": "AirVPN",
+  "note": "airvpn.org/api/status/"
+ },
+ {
+  "exit_asn": null,
+  "file": null,
+  "host_suffix": null,
+  "id": "protonvpn",
+  "name": "Proton VPN",
+  "note": "Exit IPs from github.com/tn3w/ProtonVPN-IPs (third party, updated daily) \u2013 Proton's own API needs a login."
+ },
+ {
+  "exit_asn": null,
+  "file": null,
+  "host_suffix": null,
+  "id": "windscribe",
+  "name": "Windscribe",
+  "note": "assets.windscribe.com \u2013 connection IPs of every node (three per node)."
+ },
+ {
+  "exit_asn": null,
+  "file": null,
+  "host_suffix": ".ipvanish.com",
+  "id": "ipvanish",
+  "name": "IPVanish",
+  "note": "configs.ipvanish.com OpenVPN configs (~5 MB) \u2013 hostnames, IPs resolved via DNS. If IPVanish refuses the download (it blocks some data center networks), the gluetun project's server data is used instead."
+ },
+ {
+  "exit_asn": null,
+  "file": null,
+  "host_suffix": null,
+  "id": "privado",
+  "name": "PrivadoVPN",
+  "note": "privadovpn.com server export."
+ },
+ {
+  "exit_asn": null,
+  "file": null,
+  "host_suffix": null,
+  "id": "ovpn",
+  "name": "OVPN",
+  "note": "ovpn.com client API."
+ },
+ {
+  "exit_asn": null,
+  "file": "purevpn",
+  "host_suffix": null,
+  "id": "purevpn",
+  "name": "PureVPN",
+  "note": "Server IPs collected by the gluetun project (third party, updated about monthly); locations may be virtual."
+ },
+ {
+  "exit_asn": null,
+  "file": "expressvpn",
+  "host_suffix": null,
+  "id": "expressvpn",
+  "name": "ExpressVPN",
+  "note": "Server IPs collected by the gluetun project (third party, updated about monthly); locations may be virtual."
+ },
+ {
+  "exit_asn": null,
+  "file": "cyberghost",
+  "host_suffix": null,
+  "id": "cyberghost",
+  "name": "CyberGhost",
+  "note": "Server IPs collected by the gluetun project (third party, updated about monthly); locations may be virtual."
+ },
+ {
+  "exit_asn": null,
+  "file": "torguard",
+  "host_suffix": null,
+  "id": "torguard",
+  "name": "TorGuard",
+  "note": "Server IPs collected by the gluetun project (third party, updated about monthly); locations may be virtual."
+ },
+ {
+  "exit_asn": null,
+  "file": "privatevpn",
+  "host_suffix": null,
+  "id": "privatevpn",
+  "name": "PrivateVPN",
+  "note": "Server IPs collected by the gluetun project (third party, updated about monthly); locations may be virtual."
+ },
+ {
+  "exit_asn": null,
+  "file": "vyprvpn",
+  "host_suffix": null,
+  "id": "vyprvpn",
+  "name": "VyprVPN",
+  "note": "Server IPs collected by the gluetun project (third party, updated about monthly); locations may be virtual."
+ },
+ {
+  "exit_asn": null,
+  "file": "fastestvpn",
+  "host_suffix": null,
+  "id": "fastestvpn",
+  "name": "FastestVPN",
+  "note": "Server IPs collected by the gluetun project (third party, updated about monthly); locations may be virtual."
+ },
+ {
+  "exit_asn": null,
+  "file": "vpn unlimited",
+  "host_suffix": null,
+  "id": "vpnunlimited",
+  "name": "VPN Unlimited",
+  "note": "Server IPs collected by the gluetun project (third party, updated about monthly); locations may be virtual."
+ },
+ {
+  "exit_asn": null,
+  "file": "vpnsecure",
+  "host_suffix": null,
+  "id": "vpnsecure",
+  "name": "VPNSecure",
+  "note": "Server IPs collected by the gluetun project (third party, updated about monthly); locations may be virtual."
+ }
+]

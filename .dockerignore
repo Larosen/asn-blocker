@@ -1,8 +1,7 @@
-data
-.git
-.github
-__pycache__
-tests
-*.md
-.pytest_cache
-.ruff_cache
+# Only Cargo.toml, Cargo.lock and crates/ are copied into the build
+*
+!Cargo.toml
+!Cargo.lock
+!crates
+crates/*/target
+**/target

@@ -1,0 +1,17 @@
+<h1>Networks</h1>
+<form class="search" role="search" action="/rules/networks" method="get">
+<label class="sr" for="asn-search">Search the AS name list</label>
+<input id="asn-search" type="search" name="q" placeholder="Search to add: AS number or name, e.g. hetzner or AS16509" autocomplete="off"
+ hx-get="/rules/networks/search" hx-trigger="input changed delay:250ms, search" hx-target="#hits" hx-swap="morph:innerHTML">
+</form>
+<div id="hits" aria-live="polite"></div>
+<section aria-labelledby="rules-h">
+<div class="rules-head">
+<h2 id="rules-h">Rules</h2>
+<p class="muted">New rules take effect after Apply.</p>
+<label class="sr" for="filter">Filter rules</label>
+<input id="filter" type="search" name="q" value="{{ q }}" placeholder="Filter" autocomplete="off"
+ hx-get="/rules/networks" hx-trigger="input changed delay:200ms, search" hx-target="#rules" hx-swap="morph:outerHTML" hx-push-url="true">
+</div>
+{{ rules|safe }}
+</section>

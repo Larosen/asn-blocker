@@ -1,0 +1,36 @@
+{
+ "entries": [
+  [
+   "CA",
+   "Canada",
+   "67.1.1.1"
+  ],
+  [
+   "NL",
+   "Netherlands",
+   "31.1.1.1"
+  ]
+ ],
+ "request": {
+  "params": null,
+  "timeout": 60,
+  "url": "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/torguard.json"
+ },
+ "rows": [
+  [
+   "CA",
+   "Canada",
+   "67.1.1.1"
+  ],
+  [
+   "NL",
+   "Netherlands",
+   "31.1.1.1"
+  ],
+  [
+   "",
+   "",
+   "8.8.4.4"
+  ]
+ ]
+}

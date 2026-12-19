@@ -1,0 +1,36 @@
+{
+ "entries": [
+  {
+   "asn": 6939,
+   "cc": "US",
+   "name": "HURRICANE-ELECTRIC"
+  },
+  {
+   "asn": 1,
+   "cc": "DE",
+   "name": "A\u00fc\"quote"
+  },
+  {
+   "asn": 2,
+   "cc": "",
+   "name": ""
+  },
+  {
+   "asn": 4294967295,
+   "cc": "ZZ",
+   "name": "max"
+  },
+  {
+   "asn": 65000,
+   "cc": "ZZ",
+   "name": "CRLF next"
+  },
+  {
+   "asn": 65003,
+   "cc": "ZZ",
+   "name": "duplicate key"
+  }
+ ],
+ "over_error": "Spamhaus ASN-DROP: implausible list (20001 entries)",
+ "pad": 19994
+}

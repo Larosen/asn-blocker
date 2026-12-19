@@ -1,0 +1,19 @@
+<div id="run" class="run"{% if live %} hx-ext="sse" sse-connect="/runs/{{ id }}/events" sse-swap="run" sse-close="done" hx-swap="morph:outerHTML"{% endif %}>
+<div class="rules-head">
+<h1 id="run-h">{{ title }}</h1>
+{% if apply_anyway %}<button class="btn solid danger" type="button" hx-get="/runs/{{ id }}/stopped" hx-target="#dialog" hx-swap="innerHTML">Apply anyway</button>{% endif %}
+{% if apply_state %}<button class="btn solid" type="button" hx-get="/runs/dialog/apply" hx-vals='{"from_plan":"{{ id }}"}' hx-target="#dialog" hx-swap="innerHTML">Apply this state</button>{% endif %}
+</div>
+<p class="muted">Started {{ started }} by {{ by }}{{ took }}</p>
+{% if live %}<p class="live" role="status"><span class="dot run" aria-hidden="true"></span>{{ phase }} <span class="segs" aria-hidden="true">{% for s in segs %}<i class="{{ s }}"></i>{% endfor %}</span></p>
+{% endif %}{% if !stopped.is_empty() %}<div class="note-warn" role="note"><p>The safety check stopped this run. CrowdSec is unchanged.</p><ul>{% for s in stopped %}<li>{{ s }}</li>{% endfor %}</ul></div>
+{% endif %}{% if !would_stop.is_empty() %}<div class="note-warn" role="note"><p>An apply with this state would be stopped by the safety check.</p><ul>{% for s in would_stop %}<li>{{ s }}</li>{% endfor %}</ul></div>
+{% endif %}{% if !watch_hits.is_empty() %}<div class="note-bad" role="note"><p>Watched IPs affected:</p><ul>{% for s in watch_hits %}<li class="num">{{ s }}</li>{% endfor %}</ul></div>
+{% endif %}<div class="run-cols">
+{{ changes|safe }}
+<section aria-labelledby="log-h">
+<h2 id="log-h">Log</h2>
+<div class="log" tabindex="0" role="log" aria-label="Run log"><pre>{{ log }}</pre></div>
+</section>
+</div>
+</div>

@@ -1,0 +1,11 @@
+<h1>Log</h1>
+<form class="filters" action="/log" method="get" hx-get="/log" hx-trigger="change" hx-target="#log" hx-swap="morph:outerHTML" hx-push-url="true">
+<label>Action <select name="action"><option value="">All actions</option>
+{% for a in actions %}<option value="{{ a.value }}"{% if a.selected %} selected{% endif %}>{{ a.text }}</option>
+{% endfor %}</select></label>
+<label>User <select name="user"><option value="">All users</option>
+{% for u in users %}<option value="{{ u.value }}"{% if u.selected %} selected{% endif %}>{{ u.text }}</option>
+{% endfor %}</select></label>
+<noscript><button class="btn" type="submit">Filter</button></noscript>
+</form>
+{{ rows|safe }}

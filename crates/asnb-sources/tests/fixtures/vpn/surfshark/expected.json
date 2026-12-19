@@ -1,0 +1,51 @@
+{
+ "entries": [
+  [
+   "DE",
+   "Germany",
+   "de-fra.prod.surfshark.com"
+  ],
+  [
+   "US",
+   "United States",
+   "us-nyc.prod.surfshark.com"
+  ],
+  [
+   "NL\u2026",
+   "Netherlands",
+   "nl-ams.prod.surfshark.com"
+  ]
+ ],
+ "request": {
+  "params": null,
+  "timeout": 60,
+  "url": "https://api.surfshark.com/v4/server/clusters/generic"
+ },
+ "rows": [
+  [
+   "DE",
+   "Germany",
+   "de-fra.prod.surfshark.com"
+  ],
+  [
+   "us",
+   "United States",
+   "us-nyc.prod.surfshark.com"
+  ],
+  [
+   "FR",
+   "France",
+   ""
+  ],
+  [
+   "NLD",
+   "Netherlands",
+   "nl-ams.prod.surfshark.com"
+  ],
+  [
+   "SE",
+   "Sweden",
+   ""
+  ]
+ ]
+}

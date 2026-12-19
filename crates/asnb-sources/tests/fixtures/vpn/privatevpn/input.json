@@ -1,0 +1,24 @@
+{
+ "servers": [
+  {
+   "country": "Switzerland",
+   "city": "Zurich",
+   "ips": [
+    "179.43.1.1"
+   ]
+  },
+  {
+   "country": "United Kingdom",
+   "city": null,
+   "ips": [
+    "81.1.1.1"
+   ]
+  },
+  {
+   "country": "Atlantis",
+   "ips": [
+    "9.1.1.1"
+   ]
+  }
+ ]
+}

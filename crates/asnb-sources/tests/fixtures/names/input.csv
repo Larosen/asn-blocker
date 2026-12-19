@@ -1,0 +1,30 @@
+asn,name,class,cc
+13335,Cloudflare Inc.,Content,US
+AS15169,Google LLC,Content,US
+as3356,Level 3 Parent LLC,Transit,US
+aſ64502,Long s uppercases to S,Eyeball,DE
+64500,"Name, with comma",Eyeball,GB
+64501,"Say ""hi""",Eyeball,GB
+64503,"two
+lines",Carrier,FR
+64504,ab"c"d,,
+64505,"closed"junk,Eyeball,NL
+0000000001,ten digits,,
+00000000001,eleven digits,,
+12345678901,eleven digits too,,
+4294967295,max asn,,
+4294967296,too big,,
+0,zero is kept,,
+AS,no digits,,
+ASAS5,double prefix,,
+,empty asn,,
+ 5,leading space,,
+٣٣,arabic digits,,
+64506
+64507,only name
+AS64508,,,
+64509,extra,fields,here,and,more
+
+"64510",quoted asn,Eyeball,SE
+64511,Ünïcode Näme,Eyeball,ÄÖ
+64512,"unterminated at the end,Eyeball,XX

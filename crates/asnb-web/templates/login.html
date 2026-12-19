@@ -1,0 +1,18 @@
+{% extends "plain_base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+<h1>Sign in</h1>
+{% if local %}
+<form method="post" action="/login">
+<input type="hidden" name="_csrf" value="{{ csrf }}">
+<p><label>Username<br><input name="username" maxlength="64" autocomplete="username" required autofocus></label></p>
+<p><label>Password<br><input type="password" name="password" autocomplete="current-password" required></label></p>
+<p><button type="submit">Sign in</button></p>
+</form>
+{% else %}
+<p>Local sign-in is not enabled.</p>
+{% endif %}
+{% if oidc %}
+<p><a href="/auth/oidc/start">Sign in with OpenID Connect</a></p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,8 @@
+<h1>Change password</h1>
+<form method="post" action="/account/password">
+<input type="hidden" name="_csrf" value="{{ csrf }}">
+<p><label>Current password<br><input type="password" name="current" autocomplete="current-password" required></label></p>
+<p><label>New password (at least 12 characters)<br><input type="password" name="new" minlength="12" autocomplete="new-password" required></label></p>
+<p><button type="submit">Change password</button></p>
+</form>
+<p class="muted">All sessions end, you sign in again afterwards.</p>

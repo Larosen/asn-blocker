@@ -6,17 +6,6 @@
   "automergeStrategy": "merge-commit",
   "platformAutomerge": false,
   "ignorePaths": ["**/node_modules/**"],
-  "pip-compile": {
-    "managerFilePatterns": ["/(^|/)requirements\\.txt$/"]
-  },
-  "packageRules": [
-    {
-      "description": "requirements.txt is a uv lock file: update requirements.in and recompile it via pip-compile instead of editing it directly",
-      "matchManagers": ["pip_requirements"],
-      "matchFileNames": ["requirements.txt"],
-      "enabled": false
-    }
-  ],
   "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": {
     "enabled": true,

@@ -1,0 +1,24 @@
+{
+  "asns": [
+    {
+      "asn": 24940,
+      "name": "HETZNER",
+      "action": "ban",
+      "note": "x"
+    }
+  ],
+  "vpn_whitelist": [
+    {
+      "provider": "nordvpn",
+      "country": "DE"
+    }
+  ],
+  "exempt_asns": [
+    207137
+  ],
+  "manual_exempt": [
+    "198.51.100.7"
+  ],
+  "include_ipv6": false,
+  "widen_vpn_ips": true
+}

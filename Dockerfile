@@ -1,36 +1,33 @@
 # syntax=docker/dockerfile:1
-# Literal FROM (not an ARG) so Renovate can keep the digest current
-FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS base
-# No user site-packages: nothing written to the data volume can ever be imported as code
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONNOUSERSITE=1 HOME=/tmp \
-    PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
-# Debian security fixes that the base image does not carry yet (a no-op once it does). All installed
-# packages, so no list has to be kept by hand; the weekly CI rebuild picks up new fixes by itself.
-RUN apt-get update && apt-get upgrade -y --no-install-recommends \
- && rm -rf /var/lib/apt/lists/*
+# Literal FROM lines (not ARGs) so Renovate can keep the digests current.
 
-FROM base AS deps
-COPY requirements.txt /tmp/
-# Fully pinned and hash-checked (requirements.txt is compiled from requirements.in)
-RUN pip install --prefix=/install --require-hashes --no-deps -r /tmp/requirements.txt
+# Build: a musl toolchain on each target architecture, so the binary is static and no cross compiler is needed.
+# rust-toolchain.toml is deliberately not copied: the image's own 1.97.0 is the pinned toolchain, and rustup
+# would otherwise try to download clippy and rustfmt.
+FROM rust:1.97.0-alpine3.23@sha256:ca0daf101eef0c8cd1e49dfc137154a220efb8c458c85a3eacacc7dfd5d9e04c AS build
+RUN apk add --no-cache build-base cmake perl
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+# The musl target links statically by default; a global +crt-static would also apply to proc-macros and fail.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked -p asn-blocker \
+ && install -D target/release/asn-blocker /out/usr/local/bin/asn-blocker
+# The volume's mount point, owned by the runtime user: a new named volume inherits this owner
+RUN install -d -o 10001 -g 10001 -m 0700 /out/data
 
-FROM base
-COPY --from=deps /install /usr/local
-WORKDIR /srv
-COPY app ./app
-# pip is not needed at runtime and ships its own, often outdated packages (pip/_vendor);
-# setuid/setgid bits are removed so no binary in the image can gain privileges
-RUN python -m pip uninstall -y pip \
- && find / -xdev -perm /6000 -type f -exec chmod a-s {} + \
- && useradd --uid 10001 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin asnb \
- && mkdir -p /data && chown 10001:10001 /data
+# Run: no shell, no package manager, no libc, no OpenSSL; the only files are the binary and /data.
+# The CA certificates are compiled into the binary (webpki-root-certs), so none are needed here.
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
+COPY --from=build /out/usr/local/bin/asn-blocker /usr/local/bin/asn-blocker
+COPY --from=build --chown=10001:10001 /out/data /data
 ENV DATA_DIR=/data
-USER 10001
+USER 10001:10001
 VOLUME /data
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
-  CMD ["python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=4).status == 200 else 1)"]
-# Exactly one worker: the scheduler runs in-process
-# Open live-update streams (Server-Sent Events) must not hold up a container stop
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--workers", "1", "--no-server-header", "--no-proxy-headers", \
-     "--timeout-graceful-shutdown", "5"]
+  CMD ["/usr/local/bin/asn-blocker", "healthcheck"]
+# One process: the scheduler runs inside the server. SIGTERM stops it cleanly (at most 5 s).
+ENTRYPOINT ["/usr/local/bin/asn-blocker"]
+CMD ["serve"]

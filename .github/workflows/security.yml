@@ -1,5 +1,5 @@
 # Daily check against the latest vulnerability databases: also catches advisories published after the last
-# push, in the dependencies (Python, npm test tools) and in the published image.
+# push, in the dependencies (Rust crates, npm test tools) and in the published image.
 name: security
 on:
   schedule:
@@ -24,16 +24,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - name: Known vulnerabilities in the Rust dependencies
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
-          python-version: "3.15"
-      - run: pip install pip-audit==2.10.1
-      - name: Known vulnerabilities in the app's dependencies
-        run: pip-audit --strict --require-hashes --disable-pip -r requirements.txt
-      - name: Known vulnerabilities in the dev tools
-        run: pip-audit --strict --no-deps --disable-pip -r requirements-dev.txt
+          command: check advisories
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
       - name: Known vulnerabilities in the UI test tools
-        working-directory: tests/ui
+        working-directory: tests/ui-rs
         run: npm audit --package-lock-only --audit-level=high
 
   # The image users actually run (latest): new Debian advisories show up here without a code change

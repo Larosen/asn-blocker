@@ -1,0 +1,107 @@
+{
+ "entries": [
+  [
+   "DE",
+   "Germany",
+   "fra-a01.ipvanish.com"
+  ],
+  [
+   "DE",
+   "Germany",
+   "fra-a02.ipvanish.com"
+  ],
+  [
+   "US",
+   "United States",
+   "nyc-a05.ipvanish.com"
+  ],
+  [
+   "GB",
+   "United Kingdom",
+   "lon-c11.ipvanish.com"
+  ],
+  [
+   "ZZ",
+   "ZZ",
+   "zzz-a01.ipvanish.com"
+  ],
+  [
+   "FR",
+   "France",
+   "par-a1.ipvanish.com"
+  ],
+  [
+   "CA",
+   "Canada",
+   "yyz-b07.ipvanish.com"
+  ],
+  [
+   "JP",
+   "Japan",
+   "tyo-a03.ipvanish.com"
+  ]
+ ],
+ "names": [
+  "ipvanish-DE-Frankfurt-fra-a01.ovpn",
+  "ipvanish-DE-Frankfurt-fra-a02.ovpn",
+  "ipvanish-US-New-York-nyc-a05.ovpn",
+  "ipvanish-GB-London-lon-c11.ovpn",
+  "ipvanish-ZZ-Nowhere-zzz-a01.ovpn",
+  "ipvanish-de-Berlin-ber-a01.ovpn",
+  "ipvanish-FR-Paris-par-a1.ovpn",
+  "ipvanish-NL-Amsterdam-ams-x.ovpn",
+  "ipvanish-SE-Stockholm-sto-a01.ovpn.bak",
+  "ipvanish-CA-Toronto-yyz-b07.ovpn\n",
+  "ca.ipvanish.com.crt",
+  "readme.txt",
+  "configs/ipvanish-AU-Sydney-syd-a01.ovpn",
+  "ipvanish-JP-Tokyo-Chiyoda-City-tyo-a03.ovpn"
+ ],
+ "request": {
+  "params": null,
+  "timeout": 120,
+  "url": "https://configs.ipvanish.com/openvpn/v2.6.0-0/configs.zip"
+ },
+ "rows": [
+  [
+   "DE",
+   "Germany",
+   "fra-a01.ipvanish.com"
+  ],
+  [
+   "DE",
+   "Germany",
+   "fra-a02.ipvanish.com"
+  ],
+  [
+   "US",
+   "United States",
+   "nyc-a05.ipvanish.com"
+  ],
+  [
+   "GB",
+   "United Kingdom",
+   "lon-c11.ipvanish.com"
+  ],
+  [
+   "ZZ",
+   "ZZ",
+   "zzz-a01.ipvanish.com"
+  ],
+  [
+   "FR",
+   "France",
+   "par-a1.ipvanish.com"
+  ],
+  [
+   "CA",
+   "Canada",
+   "yyz-b07.ipvanish.com"
+  ],
+  [
+   "JP",
+   "Japan",
+   "tyo-a03.ipvanish.com"
+  ]
+ ]
+}

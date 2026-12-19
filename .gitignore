@@ -1,7 +1,4 @@
 /data/
-__pycache__/
-*.pyc
-.pytest_cache/
-.ruff_cache/
 node_modules/
-tests/ui/artifacts/
+tests/ui-rs/artifacts/
+/target

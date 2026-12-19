@@ -1,0 +1,438 @@
+{
+ "exempt": [
+  [
+   "11.0.7.0/24",
+   "Exempt AS3"
+  ],
+  [
+   "11.1.0.0/16",
+   "Manual"
+  ],
+  [
+   "0.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "10.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "100.64.0.0/10",
+   "Non-public range"
+  ],
+  [
+   "127.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "169.254.0.0/16",
+   "Non-public range"
+  ],
+  [
+   "172.16.0.0/12",
+   "Non-public range"
+  ],
+  [
+   "192.0.0.0/24",
+   "Non-public range"
+  ],
+  [
+   "192.0.2.0/24",
+   "Non-public range"
+  ],
+  [
+   "192.168.0.0/16",
+   "Non-public range"
+  ],
+  [
+   "198.18.0.0/15",
+   "Non-public range"
+  ],
+  [
+   "198.51.100.0/24",
+   "Non-public range"
+  ],
+  [
+   "203.0.113.0/24",
+   "Non-public range"
+  ],
+  [
+   "224.0.0.0/3",
+   "Non-public range"
+  ],
+  [
+   "::/8",
+   "Non-public range"
+  ],
+  [
+   "100::/64",
+   "Non-public range"
+  ],
+  [
+   "2001:db8::/32",
+   "Non-public range"
+  ],
+  [
+   "fc00::/7",
+   "Non-public range"
+  ],
+  [
+   "fe80::/10",
+   "Non-public range"
+  ],
+  [
+   "ff00::/8",
+   "Non-public range"
+  ],
+  [
+   "11.0.9.9/32",
+   "SSH session root@pts/0"
+  ]
+ ],
+ "explain": {
+  "11.0.1.1": {
+   "capped": false,
+   "decision": "ban",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "11.0.0.0/16",
+     true
+    ],
+    [
+     "asn",
+     "2",
+     "captcha",
+     false,
+     "11.0.0.0/8",
+     false
+    ]
+   ]
+  },
+  "11.0.7.1": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "3",
+     "allow",
+     false,
+     "11.0.7.0/24",
+     true
+    ],
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "11.0.0.0/16",
+     false
+    ],
+    [
+     "asn",
+     "2",
+     "captcha",
+     false,
+     "11.0.0.0/8",
+     false
+    ]
+   ]
+  },
+  "11.0.9.9": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [
+    "SSH session root@pts/0"
+   ],
+   "matches": [
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "11.0.0.0/16",
+     true
+    ],
+    [
+     "asn",
+     "2",
+     "captcha",
+     false,
+     "11.0.0.0/8",
+     false
+    ]
+   ]
+  },
+  "11.1.2.3": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [],
+   "matches": [
+    [
+     "cidr",
+     "11.1.0.0/16",
+     "allow",
+     false,
+     "11.1.0.0/16",
+     true
+    ],
+    [
+     "asn",
+     "2",
+     "captcha",
+     false,
+     "11.0.0.0/8",
+     false
+    ]
+   ]
+  },
+  "11.200.0.1": {
+   "capped": false,
+   "decision": "captcha",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "2",
+     "captcha",
+     false,
+     "11.0.0.0/8",
+     true
+    ]
+   ]
+  },
+  "11.5.1.1": {
+   "capped": false,
+   "decision": "captcha",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "5",
+     "cap",
+     true,
+     "11.5.0.0/16",
+     false
+    ],
+    [
+     "asn",
+     "2",
+     "captcha",
+     false,
+     "11.0.0.0/8",
+     true
+    ]
+   ]
+  },
+  "11.9.0.1": {
+   "capped": false,
+   "decision": "ban",
+   "implicit": [],
+   "matches": [
+    [
+     "list",
+     "spamhaus-asndrop",
+     "ban",
+     false,
+     "AS9 on the list",
+     true
+    ],
+    [
+     "asn",
+     "2",
+     "captcha",
+     false,
+     "11.0.0.0/8",
+     false
+    ]
+   ]
+  },
+  "12.0.0.1": {
+   "capped": false,
+   "decision": null,
+   "implicit": [],
+   "matches": []
+  }
+ },
+ "inputs": {
+  "asn_names": {
+   "1": "One",
+   "2": "Two"
+  },
+  "include_ipv6": false,
+  "now": 1765550000.0,
+  "policies": [
+   {
+    "created": 1765550000.0,
+    "effect": "ban",
+    "expires_at": null,
+    "id": 1,
+    "locked": false,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "asn",
+    "updated": 1765550000.0,
+    "value": "1"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "captcha",
+    "expires_at": null,
+    "id": 2,
+    "locked": false,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "asn",
+    "updated": 1765550000.0,
+    "value": "2"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "allow",
+    "expires_at": null,
+    "id": 3,
+    "locked": false,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "asn",
+    "updated": 1765550000.0,
+    "value": "3"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "cap",
+    "expires_at": null,
+    "id": 5,
+    "locked": true,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "asn",
+    "updated": 1765550000.0,
+    "value": "5"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "allow",
+    "expires_at": null,
+    "id": 4,
+    "locked": false,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "cidr",
+    "updated": 1765550000.0,
+    "value": "11.1.0.0/16"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "ban",
+    "expires_at": null,
+    "id": 6,
+    "locked": false,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "list",
+    "updated": 1765550000.0,
+    "value": "spamhaus-asndrop"
+   }
+  ],
+  "prefixes": {
+   "1": [
+    "11.0.0.0/16"
+   ],
+   "2": [
+    "11.0.0.0/8",
+    "2a00:1::/32"
+   ],
+   "3": [
+    "11.0.7.0/24"
+   ],
+   "5": [
+    "11.5.0.0/16"
+   ],
+   "9": [
+    "11.9.0.0/16"
+   ]
+  },
+  "problems": [],
+  "routing": {
+   "fresh": true,
+   "prefixes": 1000000,
+   "updated": 1765532000.0
+  },
+  "sessions": [
+   {
+    "ip": "11.0.9.9",
+    "line": "pts/0",
+    "since": 1700000000,
+    "user": "root"
+   }
+  ],
+  "spamhaus": [
+   {
+    "asn": 9,
+    "cc": "",
+    "name": "BAD"
+   }
+  ],
+  "vpn": {},
+  "vpn_modes": {}
+ },
+ "log": [
+  "Collecting exemptions",
+  "  Exempt AS3: 1 prefixes",
+  "  Self-protection: 1 IPs, 0 ASNs never blocked, 1 ASNs at most captcha",
+  "Collecting ASN ranges \u2013 local routing table (1,000,000 prefixes, 5 h old)",
+  "  Spamhaus ASN-DROP: 1 ASNs, 1 of them additional",
+  "  AS1 One -> ban: 1 prefixes",
+  "  AS2 Two -> captcha: 1 prefixes",
+  "  Spamhaus ASN-DROP -> ban: 1 ASNs, 1 prefixes",
+  "Carving out exemptions",
+  "  ban: 19 ranges, captcha: 9 ranges, 22 exempt networks"
+ ],
+ "ranges": {
+  "ban": [
+   "11.0.0.0/22",
+   "11.0.4.0/23",
+   "11.0.6.0/24",
+   "11.0.8.0/24",
+   "11.0.9.0/29",
+   "11.0.9.8/32",
+   "11.0.9.10/31",
+   "11.0.9.12/30",
+   "11.0.9.16/28",
+   "11.0.9.32/27",
+   "11.0.9.64/26",
+   "11.0.9.128/25",
+   "11.0.10.0/23",
+   "11.0.12.0/22",
+   "11.0.16.0/20",
+   "11.0.32.0/19",
+   "11.0.64.0/18",
+   "11.0.128.0/17",
+   "11.9.0.0/16"
+  ],
+  "captcha": [
+   "11.2.0.0/15",
+   "11.4.0.0/14",
+   "11.8.0.0/16",
+   "11.10.0.0/15",
+   "11.12.0.0/14",
+   "11.16.0.0/12",
+   "11.32.0.0/11",
+   "11.64.0.0/10",
+   "11.128.0.0/9"
+  ]
+ }
+}

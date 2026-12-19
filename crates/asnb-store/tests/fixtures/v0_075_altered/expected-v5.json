@@ -1,0 +1,556 @@
+{
+ "backups": [],
+ "indexes": {
+  "attack_ips_asn": "CREATE INDEX attack_ips_asn ON attack_ips(asn, day)",
+  "policies_effect": "CREATE INDEX policies_effect ON policies(effect, source)",
+  "policies_one_per_kind": "CREATE UNIQUE INDEX policies_one_per_kind ON policies(source, value, locked, CASE WHEN effect IN ('ban','captcha') THEN 'block' ELSE effect END)",
+  "run_changes_run": "CREATE INDEX run_changes_run ON run_changes(run_id)"
+ },
+ "tables": {
+  "applied": {
+   "columns": [
+    "type",
+    "value"
+   ],
+   "rows": [
+    [
+     "ban",
+     "192.0.2.0/24"
+    ],
+    [
+     "captcha",
+     "198.51.100.0/24"
+    ]
+   ],
+   "sql": "CREATE TABLE applied (type TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (type, value))"
+  },
+  "asn_names": {
+   "columns": [
+    "asn",
+    "name",
+    "class",
+    "cc"
+   ],
+   "rows": [
+    [
+     13335,
+     "Cloudflare",
+     "content",
+     null
+    ],
+    [
+     24940,
+     "Hetzner Online GmbH",
+     "isp",
+     "DE"
+    ]
+   ],
+   "sql": "CREATE TABLE asn_names (asn INTEGER PRIMARY KEY, name TEXT NOT NULL, class TEXT, cc TEXT)"
+  },
+  "attack_ips": {
+   "columns": [
+    "day",
+    "ip",
+    "asn",
+    "as_name",
+    "alerts",
+    "scenarios",
+    "last_seen"
+   ],
+   "rows": [
+    [
+     "2025-12-10",
+     "192.0.2.55",
+     24940,
+     "HETZNER-AS",
+     12,
+     "[\"crowdsecurity/ssh-bf\", \"crowdsecurity/http-probing\"]",
+     1765539900.0
+    ],
+    [
+     "2025-12-11",
+     "192.0.2.55",
+     24940,
+     "HETZNER-AS",
+     3,
+     "[]",
+     1765539950.0
+    ],
+    [
+     "2025-12-11",
+     "198.51.100.200",
+     null,
+     "",
+     1,
+     "[]",
+     1765539960.0
+    ]
+   ],
+   "sql": "CREATE TABLE attack_ips (day TEXT NOT NULL, ip TEXT NOT NULL, asn INTEGER, as_name TEXT NOT NULL DEFAULT '', alerts INTEGER NOT NULL, scenarios TEXT NOT NULL DEFAULT '[]', last_seen REAL NOT NULL, PRIMARY KEY (day, ip))"
+  },
+  "audit_log": {
+   "columns": [
+    "id",
+    "ts",
+    "user",
+    "action",
+    "detail"
+   ],
+   "rows": [
+    [
+     1,
+     1765539100.0,
+     "admin",
+     "asn.put",
+     "{\"asn\": 24940, \"action\": \"ban\"}"
+    ],
+    [
+     2,
+     1765539200.0,
+     "admin",
+     "note.set",
+     "{\"text\": \"\u00dcberpr\u00fcft \u2013 ok\"}"
+    ],
+    [
+     3,
+     1765539300.0,
+     "system",
+     "run.apply",
+     null
+    ]
+   ],
+   "sql": "CREATE TABLE audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, user TEXT NOT NULL, action TEXT NOT NULL, detail TEXT)"
+  },
+  "cache": {
+   "columns": [
+    "key",
+    "value",
+    "fetched_at"
+   ],
+   "rows": [
+    [
+     "ip:192.0.2.1",
+     "{\"asn\": 24940}",
+     1765539900.0
+    ]
+   ],
+   "sql": "CREATE TABLE cache (key TEXT PRIMARY KEY, value TEXT NOT NULL, fetched_at REAL NOT NULL)"
+  },
+  "exempt_index": {
+   "columns": [
+    "cidr",
+    "label"
+   ],
+   "rows": [
+    [
+     "104.16.0.0/13",
+     "Exempt AS13335"
+    ],
+    [
+     "203.0.113.0/24",
+     "Manual: partner"
+    ]
+   ],
+   "sql": "CREATE TABLE exempt_index (cidr TEXT NOT NULL, label TEXT NOT NULL)"
+  },
+  "policies": {
+   "columns": [
+    "id",
+    "source",
+    "value",
+    "effect",
+    "locked",
+    "name",
+    "note",
+    "origin",
+    "created",
+    "updated",
+    "expires_at"
+   ],
+   "rows": [
+    [
+     1,
+     "asn",
+     "14061",
+     "ban",
+     0,
+     "DIGITALOCEAN-ASN",
+     "automatic: keeps attacking",
+     "attackers",
+     1765536999.75,
+     1765536999.75,
+     null
+    ],
+    [
+     2,
+     "asn",
+     "16509",
+     "captcha",
+     0,
+     "AMAZON-02",
+     "",
+     "import",
+     1765535999.5,
+     1765535999.5,
+     null
+    ],
+    [
+     3,
+     "asn",
+     "24940",
+     "ban",
+     0,
+     "HETZNER-AS",
+     "x",
+     "manual",
+     1765535000.0,
+     1765535000.0,
+     null
+    ],
+    [
+     4,
+     "asn",
+     "64666",
+     "captcha",
+     0,
+     "TEMP",
+     "t",
+     "manual",
+     1765539990.0,
+     1765539990.0,
+     1766144800.0
+    ],
+    [
+     5,
+     "asn",
+     "13335",
+     "allow",
+     0,
+     "",
+     "cdn",
+     "manual",
+     0.0,
+     0.0,
+     null
+    ],
+    [
+     6,
+     "cidr",
+     "203.0.113.0/24",
+     "allow",
+     0,
+     "",
+     "partner",
+     "manual",
+     0.0,
+     0.0,
+     null
+    ],
+    [
+     7,
+     "vpn",
+     "nordvpn:DE",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     0.0,
+     0.0,
+     null
+    ],
+    [
+     8,
+     "vpn",
+     "mullvad:SE",
+     "allow",
+     0,
+     "",
+     "",
+     "manual",
+     0.0,
+     0.0,
+     null
+    ],
+    [
+     9,
+     "ip",
+     "198.51.100.42",
+     "allow",
+     1,
+     "",
+     "home",
+     "manual",
+     1765534000.0,
+     1765534000.0,
+     null
+    ],
+    [
+     10,
+     "asn",
+     "64503",
+     "allow",
+     1,
+     "",
+     "isp",
+     "manual",
+     1765534100.0,
+     1765534100.0,
+     null
+    ],
+    [
+     11,
+     "asn",
+     "64510",
+     "cap",
+     1,
+     "",
+     "captcha only",
+     "manual",
+     1765534200.0,
+     1765534200.0,
+     null
+    ],
+    [
+     12,
+     "list",
+     "spamhaus-asndrop",
+     "ban",
+     0,
+     "Spamhaus ASN-DROP",
+     "",
+     "manual",
+     0.0,
+     0.0,
+     null
+    ]
+   ],
+   "sql": "CREATE TABLE policies ( id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL CHECK (source IN ('asn','cidr','ip','vpn','list')), value TEXT NOT NULL, effect TEXT NOT NULL CHECK (effect IN ('ban','captcha','cap','allow')), locked INTEGER NOT NULL DEFAULT 0 CHECK (locked IN (0,1)), name TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', origin TEXT NOT NULL DEFAULT 'manual', created REAL NOT NULL DEFAULT 0, updated REAL NOT NULL DEFAULT 0, expires_at REAL)"
+  },
+  "run_changes": {
+   "columns": [
+    "run_id",
+    "op",
+    "type",
+    "value"
+   ],
+   "rows": [
+    [
+     1,
+     "+",
+     "ban",
+     "192.0.2.0/24"
+    ],
+    [
+     1,
+     "+",
+     "captcha",
+     "198.51.100.0/24"
+    ],
+    [
+     2,
+     "-",
+     "ban",
+     "203.0.113.0/25"
+    ]
+   ],
+   "sql": "CREATE TABLE run_changes (run_id INTEGER NOT NULL, op TEXT NOT NULL, type TEXT NOT NULL, value TEXT NOT NULL)"
+  },
+  "run_log": {
+   "columns": [
+    "run_id",
+    "seq",
+    "line"
+   ],
+   "rows": [
+    [
+     1,
+     0,
+     "12:00:01 start"
+    ],
+    [
+     1,
+     1,
+     "12:00:02 sources loaded"
+    ],
+    [
+     1,
+     2,
+     "12:00:09 done"
+    ],
+    [
+     2,
+     0,
+     "13:00:00 start"
+    ],
+    [
+     2,
+     1,
+     "13:00:03 ERROR: crowdsec unreachable"
+    ]
+   ],
+   "sql": "CREATE TABLE run_log (run_id INTEGER NOT NULL, seq INTEGER NOT NULL, line TEXT NOT NULL, PRIMARY KEY (run_id, seq)) WITHOUT ROWID"
+  },
+  "runs": {
+   "columns": [
+    "id",
+    "kind",
+    "status",
+    "triggered_by",
+    "started_at",
+    "finished_at",
+    "summary",
+    "phase",
+    "progress"
+   ],
+   "rows": [
+    [
+     1,
+     "plan",
+     "ok",
+     "admin",
+     1765538000.0,
+     1765538009.5,
+     "{\"ban\": 2, \"captcha\": 1, \"ban_added\": 1, \"ban_removed\": 0, \"ban_refreshed\": 1, \"captcha_added\": 1, \"captcha_removed\": 0, \"captcha_refreshed\": 0, \"watch_hits\": [\"198.51.100.7\"]}",
+     null,
+     null
+    ],
+    [
+     2,
+     "apply",
+     "failed",
+     "scheduler",
+     1765539000.0,
+     1765539010.0,
+     "{\"ban\": 2}",
+     null,
+     null
+    ]
+   ],
+   "sql": "CREATE TABLE runs ( id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, status TEXT NOT NULL, triggered_by TEXT NOT NULL, started_at REAL NOT NULL, finished_at REAL, summary TEXT, phase TEXT, progress REAL)"
+  },
+  "sessions": {
+   "columns": [
+    "token_hash",
+    "user",
+    "expires"
+   ],
+   "rows": [
+    [
+     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "admin",
+     1765626400.0
+    ]
+   ],
+   "sql": "CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user TEXT NOT NULL, expires REAL NOT NULL)"
+  },
+  "settings": {
+   "columns": [
+    "key",
+    "value"
+   ],
+   "rows": [
+    [
+     "applied_rev",
+     "5"
+    ],
+    [
+     "attackers_updated",
+     "1765539000.123456"
+    ],
+    [
+     "auth_mode",
+     "\"proxy\""
+    ],
+    [
+     "auth_user_header",
+     "\"Remote-User\""
+    ],
+    [
+     "config_rev",
+     "7"
+    ],
+    [
+     "crowdsec_mode",
+     "\"lapi\""
+    ],
+    [
+     "include_ipv6",
+     "false"
+    ],
+    [
+     "interval_hours",
+     "48"
+    ],
+    [
+     "lapi_machine_id",
+     "\"m\\u00fcller\""
+    ],
+    [
+     "lapi_url",
+     "\"http://crowdsec:8080\""
+    ],
+    [
+     "notify_format",
+     "\"ntfy\""
+    ],
+    [
+     "trusted_proxies",
+     "[\"10.9.9.9/32\", \"172.18.0.0/16\"]"
+    ],
+    [
+     "vpn_modes",
+     "{\"nordvpn\": \"net\"}"
+    ]
+   ],
+   "sql": "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+  },
+  "sqlite_sequence": {
+   "columns": [
+    "name",
+    "seq"
+   ],
+   "rows": [
+    [
+     "audit_log",
+     3
+    ],
+    [
+     "policies",
+     12
+    ],
+    [
+     "runs",
+     3
+    ]
+   ],
+   "sql": "CREATE TABLE sqlite_sequence(name,seq)"
+  },
+  "watch_ips": {
+   "columns": [
+    "ip",
+    "note",
+    "last_status"
+   ],
+   "rows": [
+    [
+     "198.51.100.7",
+     "home",
+     "ban"
+    ],
+    [
+     "2001:db8::1",
+     "",
+     null
+    ],
+    [
+     "::ffff:192.0.2.1",
+     "mapped",
+     "clear"
+    ]
+   ],
+   "sql": "CREATE TABLE watch_ips (ip TEXT PRIMARY KEY, note TEXT NOT NULL DEFAULT '', last_status TEXT)"
+  }
+ },
+ "user_version": 5
+}

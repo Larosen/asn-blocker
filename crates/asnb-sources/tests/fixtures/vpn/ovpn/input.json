@@ -1,0 +1,8 @@
+{
+ "datacenters": [
+  {"country": "se", "country_name": "Sweden", "city": "Stockholm", "servers": [{"ip": "185.125.168.1", "name": "se1"}, {"ip": "2a03:1b20:1::1"}]},
+  {"country": "NO", "country_name": "Norway", "servers": [{"ip": "5.253.1.1"}, {"ip": ""}]},
+  {"country": "NLD", "country_name": "Netherlands", "servers": [{"ip": "5.254.1.1"}]},
+  {"country": "FI", "country_name": "Finland", "servers": null}
+ ]
+}

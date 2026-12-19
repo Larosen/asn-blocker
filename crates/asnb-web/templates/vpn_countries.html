@@ -1,0 +1,23 @@
+{% if pending %}<div id="vpn-countries" hx-get="/rules/allow/vpn/{{ id }}/countries" hx-trigger="load" hx-target="this" hx-swap="outerHTML"><p class="muted" role="status">Loading the server list.</p></div>
+{% else if let Some(text) = error %}<div id="vpn-countries"><p class="note" role="alert">The server list could not be loaded: {{ text }}</p>
+<button class="btn" type="button" hx-get="/rules/allow/vpn/{{ id }}/countries" hx-target="#vpn-countries" hx-swap="outerHTML">Try again</button></div>
+{% else %}<form id="vpn-countries" hx-post="/rules/allow/vpn/{{ id }}" hx-target="#vpn" hx-swap="morph:outerHTML">
+<fieldset class="mode">
+<legend>Exempt as</legend>
+<label><input type="radio" name="mode" value="exact"{% if !net %} checked{% endif %}> Exact server addresses</label>
+<label><input type="radio" name="mode" value="net"{% if net %} checked{% endif %}> Whole network (/24 or /64)</label>
+</fieldset>
+{% if net %}<p class="note">Whole network exempts every address next to a listed server. It can let more traffic through than you expect.</p>{% endif %}
+<p class="rules-head"><span role="status">{{ selected }} selected</span>
+<button class="btn" type="submit">Save</button>
+<button class="btn ghost danger" type="button" hx-post="/rules/allow/vpn/{{ id }}" hx-vals='{"clear":"1"}'{% if selected == 0 %} disabled{% endif %}>Clear selection</button></p>
+{% for e in extra %}<input type="hidden" name="country" value="{{ e }}">
+{% endfor %}{% for g in groups %}<fieldset class="continent">
+<legend>{{ g.name }} <span class="muted">{{ g.selected }} of {{ g.countries.len() }}</span></legend>
+<div class="countries">
+{% for c in g.countries %}<label><input type="checkbox" name="country" value="{{ c.code }}"{% if c.checked %} checked{% endif %}> {{ c.name }} <span class="muted">{{ c.code }} · {{ c.servers }}</span></label>
+{% endfor %}</div>
+</fieldset>
+{% endfor %}<button class="btn" type="submit">Save</button>
+</form>
+{% endif %}

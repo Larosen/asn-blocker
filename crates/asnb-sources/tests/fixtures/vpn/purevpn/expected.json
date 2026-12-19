@@ -1,0 +1,56 @@
+{
+ "entries": [
+  [
+   "DE",
+   "Germany",
+   "81.17.1.1"
+  ],
+  [
+   "DE",
+   "Germany",
+   "2a00:1:2::1"
+  ],
+  [
+   "US",
+   "United States",
+   "104.1.1.1"
+  ],
+  [
+   "US",
+   "United States",
+   "104.1.1.2"
+  ]
+ ],
+ "request": {
+  "params": null,
+  "timeout": 60,
+  "url": "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/purevpn.json"
+ },
+ "rows": [
+  [
+   "DE",
+   "Germany",
+   "81.17.1.1"
+  ],
+  [
+   "DE",
+   "Germany",
+   "2a00:1:2::1"
+  ],
+  [
+   "US",
+   "United States",
+   "104.1.1.1"
+  ],
+  [
+   "US",
+   "United States",
+   ""
+  ],
+  [
+   "US",
+   "United States",
+   "104.1.1.2"
+  ]
+ ]
+}

@@ -1,0 +1,60 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+version = "0.8.0"
+edition = "2024"
+rust-version = "1.97"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+asnb-net = { path = "crates/asnb-net" }
+askama = "0.16"
+axum = { version = "0.8", default-features = false, features = ["tokio", "http1"] }
+base64 = "0.23"
+clap = { version = "4", features = ["derive"] }
+dns-lookup = "4"
+flate2 = "1"
+futures-core = "0.3"
+getrandom = "0.4"
+hmac = "0.13"
+include_dir = "0.7"
+jiff = { version = "1", default-features = false, features = ["std", "tzdb-bundle-always"] }
+jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs", "use_pem"] }
+ipnet = "2"
+proptest = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "gzip"] }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "aws_lc_rs"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+scrypt = { version = "0.12", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
+sha2 = "0.11"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["rt"] }
+tokio-rustls = "0.26"
+tokio-util = "0.7"
+tower-http = { version = "0.6", default-features = false, features = ["catch-panic"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "env-filter", "json", "registry"] }
+url = "2"
+webpki-root-certs = "1"
+zip = { version = "9", default-features = false }
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+# Smaller binary in the image; the symbols are not needed to run it
+strip = true

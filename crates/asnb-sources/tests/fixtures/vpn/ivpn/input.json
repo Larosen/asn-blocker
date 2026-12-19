@@ -1,0 +1,15 @@
+{
+ "config": {"api_ips": ["1.1.1.1"]},
+ "wireguard": [
+  {"gateway": "se-sto.wg.ivpn.net", "country_code": "SE", "country": "Sweden", "city": "Stockholm",
+   "hosts": [{"hostname": "se-sto.wg.ivpn.net", "host": "185.38.148.1", "public_key": "x"},
+             {"hostname": "se-sto2.wg.ivpn.net", "host": "2a03:1b20:6:f011::b0f"}]},
+  {"gateway": "us-ny.wg.ivpn.net", "country_code": "us", "country": "USA", "city": "New York",
+   "hosts": [{"hostname": "us-ny1.wg.ivpn.net", "host": "198.54.130.1"}, {"hostname": "no-host"}]}
+ ],
+ "openvpn": [
+  {"gateway": "gb.gw.ivpn.net", "country_code": "GBR", "country": "United Kingdom",
+   "hosts": [{"hostname": "gb1.gw.ivpn.net", "host": "81.92.205.1"}]},
+  {"gateway": "empty", "country_code": "CH", "country": "Switzerland", "hosts": [{"host": ""}]}
+ ]
+}

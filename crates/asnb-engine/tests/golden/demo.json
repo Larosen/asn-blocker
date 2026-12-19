@@ -1,0 +1,705 @@
+{
+ "exempt": [
+  [
+   "198.51.100.30/32",
+   "VPN Mullvad NL"
+  ],
+  [
+   "198.51.100.20/32",
+   "VPN NordVPN DE"
+  ],
+  [
+   "198.51.100.10/32",
+   "VPN NordVPN SE"
+  ],
+  [
+   "198.51.100.11/32",
+   "VPN NordVPN SE"
+  ],
+  [
+   "111.104.0.0/22",
+   "Exempt AS64509"
+  ],
+  [
+   "121.249.0.0/21",
+   "Exempt AS64509"
+  ],
+  [
+   "123.55.0.0/21",
+   "Exempt AS64509"
+  ],
+  [
+   "139.218.0.0/16",
+   "Exempt AS64509"
+  ],
+  [
+   "15.109.0.0/18",
+   "Exempt AS64509"
+  ],
+  [
+   "153.127.0.0/19",
+   "Exempt AS64509"
+  ],
+  [
+   "171.170.0.0/16",
+   "Exempt AS64509"
+  ],
+  [
+   "173.97.0.0/17",
+   "Exempt AS64509"
+  ],
+  [
+   "2001:db8:fbfd::/48",
+   "Exempt AS64509"
+  ],
+  [
+   "41.97.0.0/16",
+   "Exempt AS64509"
+  ],
+  [
+   "92.26.0.0/18",
+   "Exempt AS64509"
+  ],
+  [
+   "203.0.113.0/28",
+   "Manual: partner"
+  ],
+  [
+   "0.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "10.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "100.64.0.0/10",
+   "Non-public range"
+  ],
+  [
+   "127.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "169.254.0.0/16",
+   "Non-public range"
+  ],
+  [
+   "172.16.0.0/12",
+   "Non-public range"
+  ],
+  [
+   "192.0.0.0/24",
+   "Non-public range"
+  ],
+  [
+   "192.0.2.0/24",
+   "Non-public range"
+  ],
+  [
+   "192.168.0.0/16",
+   "Non-public range"
+  ],
+  [
+   "198.18.0.0/15",
+   "Non-public range"
+  ],
+  [
+   "198.51.100.0/24",
+   "Non-public range"
+  ],
+  [
+   "203.0.113.0/24",
+   "Non-public range"
+  ],
+  [
+   "224.0.0.0/3",
+   "Non-public range"
+  ],
+  [
+   "::/8",
+   "Non-public range"
+  ],
+  [
+   "100::/64",
+   "Non-public range"
+  ],
+  [
+   "2001:db8::/32",
+   "Non-public range"
+  ],
+  [
+   "fc00::/7",
+   "Non-public range"
+  ],
+  [
+   "fe80::/10",
+   "Non-public range"
+  ],
+  [
+   "ff00::/8",
+   "Non-public range"
+  ],
+  [
+   "198.51.100.42/32",
+   "Self-protection: home"
+  ]
+ ],
+ "explain": {
+  "10.0.0.1": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [
+    "Non-public range"
+   ],
+   "matches": []
+  },
+  "102.231.0.0": {
+   "capped": false,
+   "decision": null,
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "64504",
+     "cap",
+     true,
+     "102.231.0.0/18",
+     false
+    ]
+   ]
+  },
+  "105.26.0.0": {
+   "capped": false,
+   "decision": "captcha",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "64502",
+     "captcha",
+     false,
+     "105.26.0.0/19",
+     true
+    ]
+   ]
+  },
+  "106.215.0.0": {
+   "capped": false,
+   "decision": "ban",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "64506",
+     "ban",
+     false,
+     "106.215.0.0/18",
+     true
+    ]
+   ]
+  },
+  "111.104.0.0": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "64509",
+     "allow",
+     false,
+     "111.104.0.0/22",
+     true
+    ]
+   ]
+  },
+  "113.212.0.0": {
+   "capped": false,
+   "decision": "ban",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "64500",
+     "ban",
+     false,
+     "113.212.0.0/21",
+     true
+    ]
+   ]
+  },
+  "114.6.0.0": {
+   "capped": false,
+   "decision": "ban",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "64501",
+     "ban",
+     false,
+     "114.6.0.0/18",
+     true
+    ]
+   ]
+  },
+  "13.179.0.0": {
+   "capped": false,
+   "decision": "captcha",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "64503",
+     "captcha",
+     false,
+     "13.179.0.0/21",
+     true
+    ]
+   ]
+  },
+  "198.51.100.10": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [
+    "Non-public range"
+   ],
+   "matches": [
+    [
+     "vpn",
+     "nordvpn:SE",
+     "allow",
+     false,
+     "198.51.100.10/32",
+     true
+    ]
+   ]
+  },
+  "198.51.100.42": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [
+    "Non-public range"
+   ],
+   "matches": [
+    [
+     "ip",
+     "198.51.100.42",
+     "allow",
+     true,
+     "198.51.100.42",
+     true
+    ]
+   ]
+  },
+  "203.0.113.200": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [
+    "Non-public range"
+   ],
+   "matches": []
+  },
+  "203.0.113.5": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [
+    "Non-public range"
+   ],
+   "matches": [
+    [
+     "cidr",
+     "203.0.113.0/28",
+     "allow",
+     false,
+     "203.0.113.0/28",
+     true
+    ]
+   ]
+  },
+  "8.8.8.8": {
+   "capped": false,
+   "decision": null,
+   "implicit": [],
+   "matches": []
+  }
+ },
+ "inputs": {
+  "asn_names": {
+   "64500": "EXAMPLE-CLOUD",
+   "64501": "EXAMPLE-HOSTING",
+   "64502": "EXAMPLE-VPS",
+   "64503": "EXAMPLE-TRANSIT",
+   "64504": "EXAMPLE-HOME-ISP",
+   "64505": "EXAMPLE-MOBILE",
+   "64506": "EXAMPLE-SCRAPER",
+   "64507": "EXAMPLE-BULLETPROOF",
+   "64508": "EXAMPLE-VPN",
+   "64509": "EXAMPLE-CDN"
+  },
+  "include_ipv6": false,
+  "now": 1765550000.0,
+  "policies": [
+   {
+    "created": 1765550000.0,
+    "effect": "ban",
+    "expires_at": null,
+    "id": 1,
+    "locked": false,
+    "name": "EXAMPLE-CLOUD",
+    "note": "scrapers",
+    "origin": "manual",
+    "source": "asn",
+    "updated": 1765550000.0,
+    "value": "64500"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "ban",
+    "expires_at": null,
+    "id": 2,
+    "locked": false,
+    "name": "EXAMPLE-HOSTING",
+    "note": "edited after the run",
+    "origin": "manual",
+    "source": "asn",
+    "updated": 1765550000.0,
+    "value": "64501"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "captcha",
+    "expires_at": 1768142000.0,
+    "id": 3,
+    "locked": false,
+    "name": "EXAMPLE-VPS",
+    "note": "",
+    "origin": "manual",
+    "source": "asn",
+    "updated": 1765550000.0,
+    "value": "64502"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "captcha",
+    "expires_at": null,
+    "id": 4,
+    "locked": false,
+    "name": "EXAMPLE-TRANSIT",
+    "note": "transit",
+    "origin": "manual",
+    "source": "asn",
+    "updated": 1765550000.0,
+    "value": "64503"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "cap",
+    "expires_at": null,
+    "id": 12,
+    "locked": true,
+    "name": "",
+    "note": "home ISP",
+    "origin": "manual",
+    "source": "asn",
+    "updated": 1765550000.0,
+    "value": "64504"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "ban",
+    "expires_at": 1773326000.0,
+    "id": 5,
+    "locked": false,
+    "name": "EXAMPLE-SCRAPER",
+    "note": "attacking network",
+    "origin": "manual",
+    "source": "asn",
+    "updated": 1765550000.0,
+    "value": "64506"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "allow",
+    "expires_at": null,
+    "id": 7,
+    "locked": false,
+    "name": "",
+    "note": "CDN",
+    "origin": "manual",
+    "source": "asn",
+    "updated": 1765550000.0,
+    "value": "64509"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "allow",
+    "expires_at": null,
+    "id": 6,
+    "locked": false,
+    "name": "",
+    "note": "partner",
+    "origin": "manual",
+    "source": "cidr",
+    "updated": 1765550000.0,
+    "value": "203.0.113.0/28"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "allow",
+    "expires_at": null,
+    "id": 11,
+    "locked": true,
+    "name": "",
+    "note": "home",
+    "origin": "manual",
+    "source": "ip",
+    "updated": 1765550000.0,
+    "value": "198.51.100.42"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "allow",
+    "expires_at": null,
+    "id": 10,
+    "locked": false,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "vpn",
+    "updated": 1765550000.0,
+    "value": "mullvad:NL"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "allow",
+    "expires_at": null,
+    "id": 9,
+    "locked": false,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "vpn",
+    "updated": 1765550000.0,
+    "value": "nordvpn:DE"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "allow",
+    "expires_at": null,
+    "id": 8,
+    "locked": false,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "vpn",
+    "updated": 1765550000.0,
+    "value": "nordvpn:SE"
+   }
+  ],
+  "prefixes": {
+   "64500": [
+    "113.212.0.0/21",
+    "148.127.0.0/21",
+    "156.9.0.0/21",
+    "187.46.0.0/18",
+    "20.118.0.0/22",
+    "2001:db8:fbf4::/48",
+    "27.159.0.0/21",
+    "40.213.0.0/16",
+    "67.19.0.0/21"
+   ],
+   "64501": [
+    "114.6.0.0/18",
+    "145.63.0.0/21",
+    "146.50.0.0/17",
+    "2001:db8:fbf5::/48",
+    "93.87.0.0/17",
+    "95.99.0.0/18"
+   ],
+   "64502": [
+    "105.26.0.0/19",
+    "177.93.0.0/20",
+    "2001:db8:fbf6::/48",
+    "49.145.0.0/18",
+    "66.165.0.0/21"
+   ],
+   "64503": [
+    "13.179.0.0/21",
+    "142.38.0.0/22",
+    "157.89.0.0/17",
+    "165.253.0.0/19",
+    "2001:db8:fbf7::/48",
+    "22.6.0.0/18",
+    "40.94.0.0/22",
+    "92.110.0.0/19"
+   ],
+   "64504": [
+    "102.231.0.0/18",
+    "112.128.0.0/19",
+    "120.83.0.0/17",
+    "126.42.0.0/17",
+    "176.174.0.0/18",
+    "180.93.0.0/22",
+    "2001:db8:fbf8::/48",
+    "26.249.0.0/22",
+    "43.84.0.0/20",
+    "70.144.0.0/22",
+    "71.181.0.0/19"
+   ],
+   "64505": [
+    "148.201.0.0/21",
+    "2001:db8:fbf9::/48",
+    "50.23.0.0/18",
+    "63.147.0.0/17",
+    "80.51.0.0/18",
+    "83.49.0.0/17",
+    "89.216.0.0/21"
+   ],
+   "64506": [
+    "106.215.0.0/18",
+    "109.239.0.0/19",
+    "122.196.0.0/21",
+    "155.44.0.0/22",
+    "157.59.0.0/22",
+    "167.127.0.0/19",
+    "178.11.0.0/16",
+    "180.102.0.0/16",
+    "2001:db8:fbfa::/48",
+    "26.16.0.0/17",
+    "62.139.0.0/22",
+    "63.237.0.0/18"
+   ],
+   "64507": [
+    "115.179.0.0/16",
+    "117.169.0.0/17",
+    "118.43.0.0/20",
+    "160.189.0.0/21",
+    "178.124.0.0/19",
+    "182.171.0.0/21",
+    "185.47.0.0/20",
+    "2001:db8:fbfb::/48",
+    "35.230.0.0/17",
+    "69.12.0.0/16"
+   ],
+   "64508": [
+    "119.128.0.0/16",
+    "119.135.0.0/22",
+    "135.20.0.0/18",
+    "138.118.0.0/20",
+    "188.254.0.0/16",
+    "2001:db8:fbfc::/48",
+    "58.129.0.0/17",
+    "84.104.0.0/16"
+   ],
+   "64509": [
+    "111.104.0.0/22",
+    "121.249.0.0/21",
+    "123.55.0.0/21",
+    "139.218.0.0/16",
+    "15.109.0.0/18",
+    "153.127.0.0/19",
+    "171.170.0.0/16",
+    "173.97.0.0/17",
+    "2001:db8:fbfd::/48",
+    "41.97.0.0/16",
+    "92.26.0.0/18"
+   ]
+  },
+  "problems": [],
+  "routing": {
+   "fresh": true,
+   "prefixes": 1000000,
+   "updated": 1765532000.0
+  },
+  "sessions": [],
+  "spamhaus": [
+   {
+    "asn": 64507,
+    "cc": "RU",
+    "name": "EXAMPLE-BULLETPROOF"
+   }
+  ],
+  "vpn": {
+   "mullvad": {
+    "by_country": {
+     "NL": [
+      "198.51.100.30"
+     ]
+    },
+    "name": "Mullvad"
+   },
+   "nordvpn": {
+    "by_country": {
+     "DE": [
+      "198.51.100.20"
+     ],
+     "SE": [
+      "198.51.100.10",
+      "198.51.100.11"
+     ]
+    },
+    "name": "NordVPN"
+   }
+  },
+  "vpn_modes": {}
+ },
+ "log": [
+  "Collecting exemptions",
+  "  Mullvad NL: 1 server IPs",
+  "  NordVPN DE: 1 server IPs",
+  "  NordVPN SE: 2 server IPs",
+  "  Exempt AS64509: 11 prefixes",
+  "  Self-protection: 1 IPs, 0 ASNs never blocked, 1 ASNs at most captcha",
+  "Collecting ASN ranges \u2013 local routing table (1,000,000 prefixes, 5 h old)",
+  "  AS64500 EXAMPLE-CLOUD -> ban: 8 prefixes",
+  "  AS64501 EXAMPLE-HOSTING -> ban: 5 prefixes",
+  "  AS64502 EXAMPLE-VPS -> captcha: 4 prefixes",
+  "  AS64503 EXAMPLE-TRANSIT -> captcha: 7 prefixes",
+  "  AS64506 EXAMPLE-SCRAPER -> ban: 11 prefixes",
+  "Carving out exemptions",
+  "  ban: 24 ranges, captcha: 11 ranges, 29 exempt networks"
+ ],
+ "ranges": {
+  "ban": [
+   "20.118.0.0/22",
+   "26.16.0.0/17",
+   "27.159.0.0/21",
+   "40.213.0.0/16",
+   "62.139.0.0/22",
+   "63.237.0.0/18",
+   "67.19.0.0/21",
+   "93.87.0.0/17",
+   "95.99.0.0/18",
+   "106.215.0.0/18",
+   "109.239.0.0/19",
+   "113.212.0.0/21",
+   "114.6.0.0/18",
+   "122.196.0.0/21",
+   "145.63.0.0/21",
+   "146.50.0.0/17",
+   "148.127.0.0/21",
+   "155.44.0.0/22",
+   "156.9.0.0/21",
+   "157.59.0.0/22",
+   "167.127.0.0/19",
+   "178.11.0.0/16",
+   "180.102.0.0/16",
+   "187.46.0.0/18"
+  ],
+  "captcha": [
+   "13.179.0.0/21",
+   "22.6.0.0/18",
+   "40.94.0.0/22",
+   "49.145.0.0/18",
+   "66.165.0.0/21",
+   "92.110.0.0/19",
+   "105.26.0.0/19",
+   "142.38.0.0/22",
+   "157.89.0.0/17",
+   "165.253.0.0/19",
+   "177.93.0.0/20"
+  ]
+ }
+}

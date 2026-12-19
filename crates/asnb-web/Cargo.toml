@@ -1,0 +1,51 @@
+[package]
+name = "asnb-web"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Fake resolver and similar helpers, also used by demo mode.
+test-support = ["dep:rcgen"]
+
+[dependencies]
+askama.workspace = true
+asnb-engine = { path = "../asnb-engine" }
+asnb-net.workspace = true
+asnb-store = { path = "../asnb-store" }
+axum = { workspace = true, features = ["form", "query", "json", "multipart"] }
+asnb-sources = { path = "../asnb-sources" }
+jsonwebtoken.workspace = true
+reqwest.workspace = true
+rcgen = { workspace = true, optional = true }
+url.workspace = true
+tokio-util.workspace = true
+webpki-root-certs.workspace = true
+base64.workspace = true
+dns-lookup.workspace = true
+flate2.workspace = true
+futures-core.workspace = true
+getrandom.workspace = true
+hmac.workspace = true
+include_dir.workspace = true
+scrypt.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["net", "time", "sync", "signal", "macros"] }
+tower-http.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+asnb-web = { path = ".", features = ["test-support"] }
+asnb-crowdsec = { path = "../asnb-crowdsec" }
+asnb-sources = { path = "../asnb-sources" }
+tempfile.workspace = true
+http-body-util = "0.1"
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "time", "test-util"] }
+tower = { version = "0.5", features = ["util"] }

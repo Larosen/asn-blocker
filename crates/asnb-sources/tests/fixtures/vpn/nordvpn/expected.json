@@ -1,0 +1,92 @@
+{
+ "entries": [
+  [
+   "SE",
+   "Sweden",
+   "185.213.155.1"
+  ],
+  [
+   "SE",
+   "Sweden",
+   "185.213.155.2"
+  ],
+  [
+   "SE",
+   "Sweden",
+   "2a03:1b20:1:f410::2"
+  ],
+  [
+   "DE",
+   "Germany",
+   "37.120.200.5"
+  ],
+  [
+   "DE",
+   "Germany",
+   "37.120.200.6"
+  ],
+  [
+   "GB\u2026",
+   "United Kingdom",
+   "81.92.200.4"
+  ],
+  [
+   "NL",
+   "Netherlands",
+   "5.5.5.5"
+  ]
+ ],
+ "request": {
+  "params": {
+   "fields[servers.ips.ip.ip]": "",
+   "fields[servers.locations.country.code]": "",
+   "fields[servers.locations.country.name]": "",
+   "fields[servers.station]": "",
+   "limit": 20000
+  },
+  "timeout": 180,
+  "url": "https://api.nordvpn.com/v1/servers"
+ },
+ "rows": [
+  [
+   "SE",
+   "Sweden",
+   "185.213.155.1"
+  ],
+  [
+   "SE",
+   "Sweden",
+   "185.213.155.2"
+  ],
+  [
+   "SE",
+   "Sweden",
+   "2a03:1b20:1:f410::2"
+  ],
+  [
+   "de",
+   "Germany",
+   "37.120.200.5"
+  ],
+  [
+   "de",
+   "Germany",
+   "37.120.200.6"
+  ],
+  [
+   "GBR",
+   "United Kingdom",
+   "81.92.200.4"
+  ],
+  [
+   "NL",
+   "Netherlands",
+   "5.5.5.5"
+  ],
+  [
+   "",
+   "",
+   "9.9.9.9"
+  ]
+ ]
+}

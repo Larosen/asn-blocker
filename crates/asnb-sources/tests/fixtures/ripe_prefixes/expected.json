@@ -1,0 +1,59 @@
+[
+ {
+  "name": "sorted_deduped",
+  "ok": [
+   "",
+   "1.0.0.0/24",
+   "10.0.0.0/8",
+   "2001:DB8::/32",
+   "2606:4700::/32",
+   "not a prefix"
+  ]
+ },
+ {
+  "name": "junk_entries_dropped",
+  "ok": [
+   "8.8.4.0/24"
+  ]
+ },
+ {
+  "name": "empty_list",
+  "ok": []
+ },
+ {
+  "error": "AS64501: invalid response from RIPEstat",
+  "name": "prefixes_missing"
+ },
+ {
+  "error": "AS64502: invalid response from RIPEstat",
+  "name": "prefixes_null"
+ },
+ {
+  "error": "AS64503: invalid response from RIPEstat",
+  "name": "prefixes_object"
+ },
+ {
+  "error": "AS64504: invalid response from RIPEstat",
+  "name": "prefixes_string"
+ },
+ {
+  "error": "AS64505: invalid response from RIPEstat",
+  "name": "prefixes_zero"
+ },
+ {
+  "error": "AS64506: invalid response from RIPEstat",
+  "name": "data_missing"
+ },
+ {
+  "name": "body_is_a_list",
+  "raises": "AttributeError"
+ },
+ {
+  "name": "data_is_null",
+  "raises": "AttributeError"
+ },
+ {
+  "error": "AS0: invalid response from RIPEstat",
+  "name": "asn_zero_in_message"
+ }
+]

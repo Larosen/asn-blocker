@@ -1,4 +1,5 @@
 # Minimal: one container, one volume. Everything else is set up in the UI.
+# The image has its own health check and runs as UID 10001; there is no Docker socket mount.
 services:
   asn-blocker:
     image: ghcr.io/larosen/asn-blocker:latest
@@ -16,12 +17,13 @@ services:
     # For temporary access without a reverse proxy (SSH tunnel), publish on localhost only:
     # ports: ["127.0.0.1:18080:8080"]
 
-    # Hardening – keep these: the app needs none of the dropped privileges
+    # Hardening – keep these: the app needs none of the dropped privileges.
+    # The root file system can stay read-only: asn-blocker writes only to /data and /tmp.
     read_only: true
     tmpfs: ["/tmp:size=16m,noexec,nosuid,nodev"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    mem_limit: 256m
+    mem_limit: 256m   # measure with `docker stats` before lowering it
     pids_limit: 128
     cpus: 1
 

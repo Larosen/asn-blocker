@@ -1,0 +1,359 @@
+{
+ "exempt": [
+  [
+   "0.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "10.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "100.64.0.0/10",
+   "Non-public range"
+  ],
+  [
+   "127.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "169.254.0.0/16",
+   "Non-public range"
+  ],
+  [
+   "172.16.0.0/12",
+   "Non-public range"
+  ],
+  [
+   "192.0.0.0/24",
+   "Non-public range"
+  ],
+  [
+   "192.0.2.0/24",
+   "Non-public range"
+  ],
+  [
+   "192.168.0.0/16",
+   "Non-public range"
+  ],
+  [
+   "198.18.0.0/15",
+   "Non-public range"
+  ],
+  [
+   "198.51.100.0/24",
+   "Non-public range"
+  ],
+  [
+   "203.0.113.0/24",
+   "Non-public range"
+  ],
+  [
+   "224.0.0.0/3",
+   "Non-public range"
+  ],
+  [
+   "::/8",
+   "Non-public range"
+  ],
+  [
+   "100::/64",
+   "Non-public range"
+  ],
+  [
+   "2001:db8::/32",
+   "Non-public range"
+  ],
+  [
+   "fc00::/7",
+   "Non-public range"
+  ],
+  [
+   "fe80::/10",
+   "Non-public range"
+  ],
+  [
+   "ff00::/8",
+   "Non-public range"
+  ],
+  [
+   "84.150.3.10/32",
+   "Self-protection: home connection"
+  ],
+  [
+   "88.198.50.23/32",
+   "SSH session root@pts/1"
+  ],
+  [
+   "2001:4860::8888/128",
+   "SSH session alice@pts/2"
+  ],
+  [
+   "84.150.0.0/16",
+   "Self-protection AS5"
+  ]
+ ],
+ "explain": {
+  "12.0.0.1": {
+   "capped": false,
+   "decision": null,
+   "implicit": [],
+   "matches": []
+  },
+  "2001:4860::8888": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [
+    "SSH session alice@pts/2"
+   ],
+   "matches": []
+  },
+  "84.150.200.1": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "5",
+     "allow",
+     true,
+     "84.150.0.0/16",
+     true
+    ],
+    [
+     "asn",
+     "5",
+     "ban",
+     false,
+     "84.150.0.0/16",
+     false
+    ]
+   ]
+  },
+  "84.150.3.10": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "5",
+     "allow",
+     true,
+     "84.150.0.0/16",
+     true
+    ],
+    [
+     "ip",
+     "84.150.3.10",
+     "allow",
+     true,
+     "84.150.3.10",
+     false
+    ],
+    [
+     "asn",
+     "5",
+     "ban",
+     false,
+     "84.150.0.0/16",
+     false
+    ]
+   ]
+  },
+  "84.150.3.11": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "5",
+     "allow",
+     true,
+     "84.150.0.0/16",
+     true
+    ],
+    [
+     "asn",
+     "5",
+     "ban",
+     false,
+     "84.150.0.0/16",
+     false
+    ]
+   ]
+  },
+  "88.198.1.1": {
+   "capped": false,
+   "decision": "ban",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "88.198.0.0/16",
+     true
+    ]
+   ]
+  },
+  "88.198.50.23": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [
+    "SSH session root@pts/1"
+   ],
+   "matches": [
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "88.198.0.0/16",
+     true
+    ]
+   ]
+  },
+  "88.198.50.24": {
+   "capped": false,
+   "decision": "ban",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "88.198.0.0/16",
+     true
+    ]
+   ]
+  }
+ },
+ "inputs": {
+  "asn_names": {
+   "1": "One",
+   "5": "Own"
+  },
+  "include_ipv6": false,
+  "now": 1765550000.0,
+  "policies": [
+   {
+    "created": 1765550000.0,
+    "effect": "ban",
+    "expires_at": null,
+    "id": 1,
+    "locked": false,
+    "name": "a",
+    "note": "",
+    "origin": "manual",
+    "source": "asn",
+    "updated": 1765550000.0,
+    "value": "1"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "ban",
+    "expires_at": null,
+    "id": 2,
+    "locked": false,
+    "name": "own",
+    "note": "",
+    "origin": "manual",
+    "source": "asn",
+    "updated": 1765550000.0,
+    "value": "5"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "allow",
+    "expires_at": null,
+    "id": 4,
+    "locked": true,
+    "name": "",
+    "note": "home connection (84.150.3.10)",
+    "origin": "manual",
+    "source": "asn",
+    "updated": 1765550000.0,
+    "value": "5"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "allow",
+    "expires_at": null,
+    "id": 3,
+    "locked": true,
+    "name": "",
+    "note": "home connection",
+    "origin": "manual",
+    "source": "ip",
+    "updated": 1765550000.0,
+    "value": "84.150.3.10"
+   }
+  ],
+  "prefixes": {
+   "1": [
+    "88.198.0.0/16"
+   ],
+   "5": [
+    "84.150.0.0/16"
+   ]
+  },
+  "problems": [],
+  "routing": {
+   "fresh": true,
+   "prefixes": 1000000,
+   "updated": 1765532000.0
+  },
+  "sessions": [
+   {
+    "ip": "88.198.50.23",
+    "line": "pts/1",
+    "since": 1700000000,
+    "user": "root"
+   },
+   {
+    "ip": "2001:4860::8888",
+    "line": "pts/2",
+    "since": 1700000100,
+    "user": "alice"
+   }
+  ],
+  "spamhaus": null,
+  "vpn": {},
+  "vpn_modes": {}
+ },
+ "log": [
+  "Collecting exemptions",
+  "  Self-protection: 3 IPs, 1 ASNs never blocked, 0 ASNs at most captcha",
+  "Collecting ASN ranges \u2013 local routing table (1,000,000 prefixes, 5 h old)",
+  "  AS5 is protected (self-protection) \u2013 rule ignored",
+  "  AS1 a -> ban: 1 prefixes",
+  "Carving out exemptions",
+  "  ban: 16 ranges, captcha: 0 ranges, 22 exempt networks"
+ ],
+ "ranges": {
+  "ban": [
+   "88.198.0.0/19",
+   "88.198.32.0/20",
+   "88.198.48.0/23",
+   "88.198.50.0/28",
+   "88.198.50.16/30",
+   "88.198.50.20/31",
+   "88.198.50.22/32",
+   "88.198.50.24/29",
+   "88.198.50.32/27",
+   "88.198.50.64/26",
+   "88.198.50.128/25",
+   "88.198.51.0/24",
+   "88.198.52.0/22",
+   "88.198.56.0/21",
+   "88.198.64.0/18",
+   "88.198.128.0/17"
+  ],
+  "captcha": []
+ }
+}

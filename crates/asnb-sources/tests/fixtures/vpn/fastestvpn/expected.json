@@ -1,0 +1,51 @@
+{
+ "entries": [
+  [
+   "IT",
+   "Italy",
+   "95.1.1.1"
+  ],
+  [
+   "HK",
+   "Hong Kong",
+   "96.1.1.1"
+  ],
+  [
+   "ES",
+   "Spain",
+   "95.2.2.2"
+  ],
+  [
+   "ES",
+   "Spain",
+   "2001:db8::2"
+  ]
+ ],
+ "request": {
+  "params": null,
+  "timeout": 60,
+  "url": "https://raw.githubusercontent.com/qdm12/gluetun-servers/main/pkg/servers/fastestvpn.json"
+ },
+ "rows": [
+  [
+   "IT",
+   "Italy",
+   "95.1.1.1"
+  ],
+  [
+   "HK",
+   "Hong Kong",
+   "96.1.1.1"
+  ],
+  [
+   "ES",
+   "Spain",
+   "95.2.2.2"
+  ],
+  [
+   "ES",
+   "Spain",
+   "2001:db8::2"
+  ]
+ ]
+}

@@ -1,0 +1,332 @@
+{
+ "exempt": [
+  [
+   "30.1.200.0/24",
+   "Exempt AS3"
+  ],
+  [
+   "0.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "10.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "100.64.0.0/10",
+   "Non-public range"
+  ],
+  [
+   "127.0.0.0/8",
+   "Non-public range"
+  ],
+  [
+   "169.254.0.0/16",
+   "Non-public range"
+  ],
+  [
+   "172.16.0.0/12",
+   "Non-public range"
+  ],
+  [
+   "192.0.0.0/24",
+   "Non-public range"
+  ],
+  [
+   "192.0.2.0/24",
+   "Non-public range"
+  ],
+  [
+   "192.168.0.0/16",
+   "Non-public range"
+  ],
+  [
+   "198.18.0.0/15",
+   "Non-public range"
+  ],
+  [
+   "198.51.100.0/24",
+   "Non-public range"
+  ],
+  [
+   "203.0.113.0/24",
+   "Non-public range"
+  ],
+  [
+   "224.0.0.0/3",
+   "Non-public range"
+  ],
+  [
+   "::/8",
+   "Non-public range"
+  ],
+  [
+   "100::/64",
+   "Non-public range"
+  ],
+  [
+   "2001:db8::/32",
+   "Non-public range"
+  ],
+  [
+   "fc00::/7",
+   "Non-public range"
+  ],
+  [
+   "fe80::/10",
+   "Non-public range"
+  ],
+  [
+   "ff00::/8",
+   "Non-public range"
+  ]
+ ],
+ "explain": {
+  "30.0.1.1": {
+   "capped": false,
+   "decision": "ban",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "30.0.0.0/16",
+     true
+    ],
+    [
+     "asn",
+     "2",
+     "captcha",
+     false,
+     "30.0.0.0/16",
+     false
+    ]
+   ]
+  },
+  "30.1.1.1": {
+   "capped": true,
+   "decision": "captcha",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "4",
+     "cap",
+     false,
+     "30.1.0.0/20",
+     false
+    ],
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "30.1.0.0/16",
+     true
+    ]
+   ]
+  },
+  "30.1.130.1": {
+   "capped": false,
+   "decision": "ban",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "30.1.0.0/16",
+     true
+    ],
+    [
+     "asn",
+     "2",
+     "captcha",
+     false,
+     "30.1.128.0/17",
+     false
+    ]
+   ]
+  },
+  "30.1.15.1": {
+   "capped": true,
+   "decision": "captcha",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "4",
+     "cap",
+     false,
+     "30.1.0.0/20",
+     false
+    ],
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "30.1.0.0/16",
+     true
+    ]
+   ]
+  },
+  "30.1.200.5": {
+   "capped": false,
+   "decision": "allow",
+   "implicit": [],
+   "matches": [
+    [
+     "asn",
+     "3",
+     "allow",
+     false,
+     "30.1.200.0/24",
+     true
+    ],
+    [
+     "asn",
+     "1",
+     "ban",
+     false,
+     "30.1.0.0/16",
+     false
+    ],
+    [
+     "asn",
+     "2",
+     "captcha",
+     false,
+     "30.1.128.0/17",
+     false
+    ]
+   ]
+  },
+  "30.2.0.1": {
+   "capped": false,
+   "decision": null,
+   "implicit": [],
+   "matches": []
+  }
+ },
+ "inputs": {
+  "asn_names": {
+   "1": "One",
+   "2": "Two"
+  },
+  "include_ipv6": false,
+  "now": 1765550000.0,
+  "policies": [
+   {
+    "created": 1765550000.0,
+    "effect": "ban",
+    "expires_at": null,
+    "id": 1,
+    "locked": false,
+    "name": "One",
+    "note": "",
+    "origin": "manual",
+    "source": "asn",
+    "updated": 1765550000.0,
+    "value": "1"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "captcha",
+    "expires_at": null,
+    "id": 2,
+    "locked": false,
+    "name": "Two",
+    "note": "",
+    "origin": "manual",
+    "source": "asn",
+    "updated": 1765550000.0,
+    "value": "2"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "allow",
+    "expires_at": null,
+    "id": 3,
+    "locked": false,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "asn",
+    "updated": 1765550000.0,
+    "value": "3"
+   },
+   {
+    "created": 1765550000.0,
+    "effect": "cap",
+    "expires_at": null,
+    "id": 4,
+    "locked": false,
+    "name": "",
+    "note": "",
+    "origin": "manual",
+    "source": "asn",
+    "updated": 1765550000.0,
+    "value": "4"
+   }
+  ],
+  "prefixes": {
+   "1": [
+    "30.0.0.0/16",
+    "30.1.0.0/16"
+   ],
+   "2": [
+    "30.0.0.0/16",
+    "30.1.128.0/17"
+   ],
+   "3": [
+    "30.1.200.0/24"
+   ],
+   "4": [
+    "30.1.0.0/20"
+   ]
+  },
+  "problems": [],
+  "routing": {
+   "fresh": true,
+   "prefixes": 1000000,
+   "updated": 1765532000.0
+  },
+  "sessions": [],
+  "spamhaus": null,
+  "vpn": {},
+  "vpn_modes": {}
+ },
+ "log": [
+  "Collecting exemptions",
+  "  Exempt AS3: 1 prefixes",
+  "  Self-protection: 0 IPs, 0 ASNs never blocked, 1 ASNs at most captcha",
+  "Collecting ASN ranges \u2013 local routing table (1,000,000 prefixes, 5 h old)",
+  "  AS1 One -> ban: 2 prefixes",
+  "  AS2 Two -> captcha: 2 prefixes",
+  "Carving out exemptions",
+  "  1 ranges in networks protected against bans: captcha instead of ban",
+  "  ban: 11 ranges, captcha: 1 ranges, 20 exempt networks"
+ ],
+ "ranges": {
+  "ban": [
+   "30.0.0.0/16",
+   "30.1.16.0/20",
+   "30.1.32.0/19",
+   "30.1.64.0/18",
+   "30.1.128.0/18",
+   "30.1.192.0/21",
+   "30.1.201.0/24",
+   "30.1.202.0/23",
+   "30.1.204.0/22",
+   "30.1.208.0/20",
+   "30.1.224.0/19"
+  ],
+  "captcha": [
+   "30.1.0.0/20"
+  ]
+ }
+}
