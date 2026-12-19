@@ -245,12 +245,29 @@ async fn redirect_to_http_or_another_host_is_refused() {
         .get_bytes(&format!("http://127.0.0.1:{port}/"), &[], fetch(1024))
         .await
         .unwrap_err();
-    assert_eq!(reason(&e), "refused redirect to http://127.0.0.1");
+    assert_eq!(reason(&e), "refused redirect to http://127.0.0.1:1");
     assert_eq!(
         hits.load(Ordering::SeqCst),
         1,
         "the redirect is not followed, nor retried"
     );
+}
+
+#[tokio::test]
+async fn a_redirect_without_location_or_with_another_3xx_status_fails() {
+    for (status, headers) in [
+        ("302 Found", ""),
+        ("304 Not Modified", "Location: /x\r\n"),
+        ("300 Multiple Choices", "Location: /x\r\n"),
+    ] {
+        let (port, hits) = serve(move |_, s| async move { respond(s, status, headers, b"body").await }).await;
+        let e = client()
+            .get_bytes(&format!("http://127.0.0.1:{port}/"), &[], fetch(1024))
+            .await
+            .unwrap_err();
+        assert!(reason(&e).starts_with("HTTP 30"), "{status}: {}", reason(&e));
+        assert_eq!(hits.load(Ordering::SeqCst), 1, "{status}: not retried");
+    }
 }
 
 #[tokio::test]

@@ -88,6 +88,17 @@ fn cli_commands() {
     assert_eq!(code, 1);
     assert!(out.contains("not a public address"), "{out}");
     assert_eq!(count(d, "protect.add"), 0);
+    // a typo or a second address is a usage error, not a silent protect of the IP alone
+    for args in [
+        &["protect", "8.8.8.8", "--asn-exmpt"][..],
+        &["protect", "8.8.8.8", "1.1.1.1"],
+        &["protect", "8.8.8.8", "--list"],
+        &["protect", "--asn", "--asn-exempt", "8.8.8.8"],
+    ] {
+        let (code, out) = run(d, args);
+        assert_eq!(code, 2, "{args:?}: {out}");
+    }
+    assert_eq!(count(d, "protect.add"), 0);
     let (code, out) = run(d, &["protect", "8.8.8.8", "--asn"]);
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("Protected: 8.8.8.8, AS15169 (at most captcha)"), "{out}");
@@ -117,4 +128,25 @@ fn cli_commands() {
     // clap's usage error
     let (code, _) = run(d, &["frobnicate"]);
     assert_eq!(code, 2);
+}
+
+#[test]
+fn migrate_dry_run_works_in_the_data_dir_and_leaves_nothing() {
+    let dir = v5_dir();
+    let d = dir.path();
+    let before: Vec<_> = std::fs::read_dir(d).unwrap().map(|e| e.unwrap().file_name()).collect();
+    // /tmp is unusable: the scratch copy must live in the data directory
+    let out = common::command(d)
+        .env("TMPDIR", "/nonexistent")
+        .args(["migrate", "--dry-run"])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    assert!(text.contains("Schema 5 -> 6"), "{text}");
+    let mut after: Vec<_> = std::fs::read_dir(d).unwrap().map(|e| e.unwrap().file_name()).collect();
+    let mut before = before;
+    before.sort();
+    after.sort();
+    assert_eq!(before, after, "no scratch directory or backup left in the data dir");
 }

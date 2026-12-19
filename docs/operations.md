@@ -29,8 +29,9 @@ and the CrowdSec credentials, plus the routing table. The files are listed in th
 
 Before a database upgrade, a copy is kept next to it as `asn-blocker.db.schema-v<old version>.bak`. An upgrade to 1.0
 also leaves `asn-blocker.db.schema-v5.bak`, the state 0.7.x can start on again; see "Rolling back" in the
-[README](../README.md#rolling-back). Stop the container with `docker stop` (SIGTERM): it finishes the current step,
-writes the database back and exits within 5 seconds, leaving no `-wal` file.
+[README](../README.md#rolling-back). Stop the container with `docker stop` (SIGTERM): it finishes the current step
+(a database upgrade is never interrupted midway, so a stop during start-up waits for it), writes the database back and
+exits, leaving no `-wal` file. Once running, that takes at most 5 seconds.
 
 ## Versions
 

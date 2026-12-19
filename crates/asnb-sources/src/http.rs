@@ -14,8 +14,8 @@ use crate::SourceError;
 
 pub const DEFAULT_USER_AGENT: &str = "asn-blocker (+https://github.com/larosen/asn-blocker)";
 
-/// Redirect hops followed before giving up.
-const MAX_HOPS: usize = 4;
+/// Redirects followed before giving up: at most 4, so at most 5 requests.
+const MAX_REDIRECTS: usize = 4;
 /// Upper bound for the connect and read-inactivity timeouts.
 const IDLE_CAP: Duration = Duration::from_secs(30);
 
@@ -230,7 +230,7 @@ async fn run(client: &Client, url: &str, query: &[(&str, &str)], f: Fetch, sink:
     if !query.is_empty() {
         current.query_pairs_mut().extend_pairs(query);
     }
-    for _ in 0..=MAX_HOPS {
+    for _ in 0..=MAX_REDIRECTS {
         let mut resp = client
             .get(current.clone())
             .send()
@@ -238,11 +238,14 @@ async fn run(client: &Client, url: &str, query: &[(&str, &str)], f: Fetch, sink:
             .map_err(|e| transport(&e, f.timeout))?;
         let status = resp.status();
         if status.is_redirection() {
+            if !is_followed_redirect(status) {
+                return Err(Failure::fatal(format!("HTTP {}", status.as_u16())));
+            }
             let location = resp
                 .headers()
                 .get(reqwest::header::LOCATION)
                 .and_then(|v| v.to_str().ok())
-                .unwrap_or("");
+                .ok_or_else(|| Failure::fatal(format!("HTTP {} without a Location", status.as_u16())))?;
             current = redirect_target(&current, location).map_err(Failure::fatal)?;
             continue;
         }
@@ -303,12 +306,23 @@ fn chain(e: &dyn std::error::Error) -> String {
     s
 }
 
-/// Where a redirect from `current` to `location` may lead: https on the same host, nothing else.
+/// The statuses that are followed; any other 3xx (300, 304, 305, ...) is a failure.
+fn is_followed_redirect(status: StatusCode) -> bool {
+    matches!(status.as_u16(), 301 | 302 | 303 | 307 | 308)
+}
+
+/// Where a redirect from `current` to `location` may lead: https, the same host and port, no credentials.
 pub fn redirect_target(current: &Url, location: &str) -> Result<Url, String> {
     let next = current.join(location).map_err(|e| e.to_string())?;
-    if next.scheme() != "https" || next.host_str() != current.host_str() {
+    let same_origin = next.scheme() == "https"
+        && next.host_str() == current.host_str()
+        && next.port_or_known_default() == current.port_or_known_default()
+        && next.username().is_empty()
+        && next.password().is_none();
+    if !same_origin {
+        let port = next.port().map_or_else(String::new, |p| format!(":{p}"));
         return Err(format!(
-            "refused redirect to {}://{}",
+            "refused redirect to {}://{}{port}",
             next.scheme(),
             next.host_str().unwrap_or("")
         ));
@@ -330,6 +344,35 @@ async fn discard_partial(dest: &Path, reason: String) -> String {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+
+    #[test]
+    fn redirects_stay_on_the_same_origin() {
+        let cur = Url::parse("https://bgp.tools/table.jsonl").unwrap();
+        assert_eq!(
+            redirect_target(&cur, "/other").unwrap().as_str(),
+            "https://bgp.tools/other"
+        );
+        assert!(redirect_target(&cur, "https://bgp.tools:443/x").is_ok());
+        for bad in [
+            "http://bgp.tools/x",
+            "https://evil.example/x",
+            "https://bgp.tools:8443/x",
+            "https://user@bgp.tools/x",
+            "https://user:pw@bgp.tools/x",
+        ] {
+            assert!(redirect_target(&cur, bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn only_five_statuses_are_followed() {
+        for code in [301, 302, 303, 307, 308] {
+            assert!(is_followed_redirect(StatusCode::from_u16(code).unwrap()), "{code}");
+        }
+        for code in [300, 304, 305, 306] {
+            assert!(!is_followed_redirect(StatusCode::from_u16(code).unwrap()), "{code}");
+        }
+    }
 
     #[tokio::test]
     async fn a_partial_file_that_cannot_be_removed_is_reported() {

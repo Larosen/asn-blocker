@@ -53,8 +53,17 @@ pub enum Command {
     },
     /// Protect an address (and with --asn / --asn-exempt its ASN), or list the protections (--list).
     Protect {
-        #[arg(num_args = 0.., allow_hyphen_values = true, trailing_var_arg = true)]
-        args: Vec<String>,
+        /// The address to protect; without it `SSH_CLIENT` or `SSH_CONNECTION` is used.
+        ip: Option<String>,
+        /// Also protect the address's ASN at most captcha.
+        #[arg(long, conflicts_with_all = ["asn_exempt", "list"])]
+        asn: bool,
+        /// Also exempt the address's ASN: never blocked.
+        #[arg(long, conflicts_with = "list")]
+        asn_exempt: bool,
+        /// List the protections instead.
+        #[arg(long, conflicts_with = "ip")]
+        list: bool,
     },
     /// Check every external data source.
     CheckSources,
@@ -94,7 +103,12 @@ pub async fn run(command: Command) -> ExitCode {
         Command::ResetAuth => reset_auth().await,
         Command::TrustProxy { args } => trust_proxy(&args).await,
         Command::UntrustProxy { args } => untrust_proxy(&args).await,
-        Command::Protect { args } => protect(&args).await,
+        Command::Protect {
+            ip,
+            asn,
+            asn_exempt,
+            list,
+        } => protect(ip, asn, asn_exempt, list).await,
         Command::CheckSources => check_sources().await,
         #[cfg(feature = "demo")]
         Command::Demo { data, port, auth } => return crate::demo::run(data, port, auth).await,
@@ -152,7 +166,6 @@ fn migrate_dry_run() -> ExitCode {
 fn dry_run() -> Result<(), String> {
     let dir = wiring::data_dir();
     let file = dir.join("asn-blocker.db");
-    let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
     if !file.is_file() {
         println!(
             "No database in {} yet: a new one would be created at schema {}.",
@@ -161,6 +174,7 @@ fn dry_run() -> Result<(), String> {
         );
         return Ok(());
     }
+    let tmp = temp_in(&dir)?;
     for name in [
         "asn-blocker.db",
         "asn-blocker.db-wal",
@@ -191,6 +205,15 @@ fn dry_run() -> Result<(), String> {
         println!("Note: {}", clean(note, 300));
     }
     Ok(())
+}
+
+/// A scratch directory inside the data directory: `/tmp` is a small tmpfs in the shipped compose file. Removed when
+/// the returned guard is dropped.
+fn temp_in(dir: &Path) -> Result<tempfile::TempDir, String> {
+    tempfile::Builder::new()
+        .prefix(".asnb-tmp-")
+        .tempdir_in(dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))
 }
 
 fn copy_if_present(from: &Path, to: &Path, name: &str) -> Result<(), String> {
@@ -337,13 +360,12 @@ fn mode_text(mode: &str) -> &'static str {
     }
 }
 
-async fn protect(args: &[String]) -> Result<ExitCode, String> {
+async fn protect(given: Option<String>, asn: bool, asn_exempt: bool, list: bool) -> Result<ExitCode, String> {
     let db = open_db()?;
     let w = wiring::wire(db, &wiring::data_dir())?;
-    if args.iter().any(|a| a == "--list") {
+    if list {
         return protect_list(&w).await;
     }
-    let given = args.iter().find(|a| !a.starts_with("--")).cloned();
     let ssh = |name: &str| {
         std::env::var(name)
             .ok()
@@ -363,9 +385,9 @@ async fn protect(args: &[String]) -> Result<ExitCode, String> {
             "{ip} is not a public address. Protect the public IP your SSH session is seen from instead."
         )));
     }
-    let mode = if args.iter().any(|a| a == "--asn-exempt") {
+    let mode = if asn_exempt {
         Some(ProtectMode::Exempt)
-    } else if args.iter().any(|a| a == "--asn") {
+    } else if asn {
         Some(ProtectMode::Captcha)
     } else {
         None
@@ -437,7 +459,7 @@ async fn check_sources() -> Result<ExitCode, String> {
     let w = wiring::wire(db, &wiring::data_dir())?;
     let s = w.sources.clone();
     let google: IpAddr = IpAddr::from([8, 8, 8, 8]);
-    let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let tmp = temp_in(&wiring::data_dir())?;
     let mut rows: Vec<(String, f64, Result<String, String>)> = Vec::new();
     let mut add = |name: &str, started: Instant, r: Result<String, String>| {
         rows.push((name.to_owned(), started.elapsed().as_secs_f64(), r));
