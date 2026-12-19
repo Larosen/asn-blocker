@@ -1,6 +1,6 @@
-# 1.0.0 review: bug hunt and security review of the Rust rewrite
+# 0.8.0 review: bug hunt and security review of the Rust rewrite
 
-Three independent reviews covered the whole branch before 1.0.0: web and sign-in, engine/CrowdSec/store, and
+Three independent reviews covered the whole branch before 0.8.0: web and sign-in, engine/CrowdSec/store, and
 sources/network math/container/CI/docs. Each finding below was verified against the code; fixed findings have a
 test that fails without the fix.
 
@@ -36,7 +36,7 @@ Found while finishing the UI and the image: browsers sent `Origin: null` under `
 made the first demo run fail, the binary tests never ran in CI, a global `+crt-static` broke the musl image build,
 and the command palette could take the focus back from a dialog it had opened.
 
-## Open, accepted for 1.0.0
+## Open, accepted for 0.8.0
 
 - The LAPI client trusts only the built-in Mozilla roots; a LAPI behind a private CA is not supported (documented).
 - Listing own decisions loads the whole alert list into memory (body capped at 256 MiB).

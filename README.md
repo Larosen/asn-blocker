@@ -250,10 +250,10 @@ The overview is also available as a dark theme; **Auto**, **Light**, **Dark** an
 
 More on lockout protection, VPN exemptions and how rules combine: [docs/rules.md](docs/rules.md).
 
-## Upgrading from 0.x
+## Upgrading from 0.7 or older
 
 Pull the new image over the same volume. Rules, exemptions, settings, accounts, run history and attacker history are
-carried over; the database is migrated in place. **Read the [release notes](docs/release-notes-1.0.0.md) first**: the
+carried over; the database is migrated in place. **Read the [release notes](docs/release-notes-0.8.0.md) first**: the
 Docker template and the commands change.
 
 - Before the first change, the database is copied to `asn-blocker.db.schema-v<N>.bak` in the `/data` volume. For an
@@ -263,7 +263,7 @@ Docker template and the commands change.
   backup to restore.
 - `docker run --rm -v <your data volume>:/data ghcr.io/larosen/asn-blocker:latest migrate --dry-run` shows what an
   upgrade would do, on a copy. Compose prefixes the volume name with the project name; `docker volume ls` shows it.
-- If CrowdSec was connected through the Docker socket (removed in 1.0), the connection shows as "not connected"
+- If CrowdSec was connected through the Docker socket (removed in 0.8), the connection shows as "not connected"
   until you enter the LAPI credentials. The first apply afterwards takes over the decisions the old mode had written.
 
 ### Rolling back
@@ -273,7 +273,7 @@ Docker template and the commands change.
 3. Delete `asn-blocker.db-wal` and `asn-blocker.db-shm` if they exist.
 4. Start `ghcr.io/larosen/asn-blocker:0.7.17` (0.7.16 works as well).
 
-Changes made under 1.0 are lost by a rollback. Step 3 matters: SQLite would replay a leftover `-wal` file over the
+Changes made under 0.8 are lost by a rollback. Step 3 matters: SQLite would replay a leftover `-wal` file over the
 restored copy. After a clean stop there is none.
 
 ## Updating and removing
@@ -283,7 +283,7 @@ docker compose pull asn-blocker && docker compose up -d asn-blocker
 ```
 
 `:latest` is only published after the image passed a vulnerability scan. To pin a version, use a release tag such as
-`:1`, `:1.0` or `:1.0.0`. All state is in the `/data` volume; back it up, or export the rules under
+`:0.8` or `:0.8.0`. All state is in the `/data` volume; back it up, or export the rules under
 **Settings → Data**.
 
 To remove asn-blocker, delete the container. Its decisions expire after their lifetime (7 days by default). To remove
@@ -392,7 +392,7 @@ Open `http://127.0.0.1:8090`. The demo is not part of the release image.
 - [docs/notifications.md](docs/notifications.md): ntfy, Gotify, webhooks
 - [docs/operations.md](docs/operations.md): settings, backup, versions, command line
 - [docs/export-format.md](docs/export-format.md): the export and import file
-- [docs/release-notes-1.0.0.md](docs/release-notes-1.0.0.md), [CHANGELOG.md](CHANGELOG.md)
+- [docs/release-notes-0.8.0.md](docs/release-notes-0.8.0.md), [CHANGELOG.md](CHANGELOG.md)
 - [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## License

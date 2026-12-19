@@ -7,5 +7,5 @@ fn prints_version() {
         .output()
         .unwrap();
     assert!(out.status.success());
-    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "asn-blocker 1.0.0");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "asn-blocker 0.8.0");
 }

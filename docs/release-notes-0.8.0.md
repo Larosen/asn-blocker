@@ -1,6 +1,6 @@
-# asn-blocker 1.0.0
+# asn-blocker 0.8.0
 
-1.0.0 is a rewrite in Rust. The image name, the volume, the port, the user (UID 10001) and the data are the same.
+0.8.0 is a rewrite in Rust. The image name, the volume, the port, the user (UID 10001) and the data are the same.
 Your rules, exemptions, settings, accounts, run history and attacker history are carried over automatically.
 
 ## Before you update
@@ -112,7 +112,7 @@ The database is migrated in place on the first start. Nothing else has to be don
 - Two processes never migrate at the same time. A command such as `docker exec ... protect` that starts during the
   migration waits for it.
 - A database from a newer release is refused, untouched, with a message that names the backup to restore.
-- Step 6, the first of 1.0:
+- Step 6, the first of 0.8:
   - CrowdSec Docker mode becomes "not connected" (see above).
   - A random server secret is created (CSRF tokens, OpenID Connect state).
   - A table for the previewed state is added, so **Apply** applies exactly what you previewed.
@@ -124,7 +124,7 @@ The database is migrated in place on the first start. Nothing else has to be don
   - A hard limit (ranges, IPv4 addresses, IPv6) that the last applied state already exceeds is raised to that state
     plus 10 %, so the upgrade does not stop your blocking. The limits are now settings.
 - Preview the upgrade without changing anything: `docker run --rm -v <your data volume>:/data
-  ghcr.io/larosen/asn-blocker:1.0.0 migrate --dry-run` (it works on a copy).
+  ghcr.io/larosen/asn-blocker:0.8.0 migrate --dry-run` (it works on a copy).
 - Old installations that still have a `config.json` from 0.1: valid entries are imported, invalid ones are skipped and
   listed in the migration notes. 0.x imported all or nothing.
 - A stored `spamhaus_asndrop` value that is not valid JSON is removed, with a note.
@@ -136,10 +136,10 @@ The database is migrated in place on the first start. Nothing else has to be don
 3. Delete `asn-blocker.db-wal` and `asn-blocker.db-shm`, if they exist.
 4. Start 0.7.16 or newer 0.7 (for example `ghcr.io/larosen/asn-blocker:0.7.17`) with the old compose file.
 
-Changes made under 1.0 are lost. Step 3 is not optional: SQLite replays a leftover `-wal` file over the restored copy.
-1.0 writes the log back on a clean stop, so after `docker stop` there is none; after a kill there can be one. The
+Changes made under 0.8 are lost. Step 3 is not optional: SQLite replays a leftover `-wal` file over the restored copy.
+0.8 writes the log back on a clean stop, so after `docker stop` there is none; after a kill there can be one. The
 release's CI tests both cases. Release 0.7.15 and older do not check the schema version and must not be started on a
-1.0 database.
+0.8 database.
 
 ## What changed
 

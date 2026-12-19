@@ -1,4 +1,4 @@
-//! The Rust evaluator against the Python one: the golden files of `scripts/rewrite/make_engine_golden.py` (removed in 1.0 with the Python code; the files stay).
+//! The Rust evaluator against the Python one: the golden files of `scripts/rewrite/make_engine_golden.py` (removed in 0.8 with the Python code; the files stay).
 //!
 //! Every file holds `inputs` and what `app.policy.evaluate` / `app.policy.explain` made of them. Ranges, exempt
 //! networks and the log must be identical. Explain is compared per address and field. The intended differences are

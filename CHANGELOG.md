@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.0.0 (unreleased)
+## 0.8.0 (2026-12-19)
 
-asn-blocker is rewritten in Rust. Read [docs/release-notes-1.0.0.md](docs/release-notes-1.0.0.md) first: it starts
+asn-blocker is rewritten in Rust. Read [docs/release-notes-0.8.0.md](docs/release-notes-0.8.0.md) first: it starts
 with what you have to change in your Docker setup, then describes the migration and how to roll back.
 
 ### Before you update
@@ -19,8 +19,8 @@ with what you have to change in your Docker setup, then describes the migration 
   (`asn-blocker.db.schema-v<N>.bak`, and `schema-v5.bak` for every upgrade). A backup is now made for version-0
   databases too. A database from a newer release is refused without touching it.
 - Rollback: restore `asn-blocker.db.schema-v5.bak`, delete `asn-blocker.db-wal` and `-shm`, start 0.7.16 or newer.
-  1.0 writes the log back on a clean stop. CI tests the rollback after a clean stop and after a kill.
-- The prototype import of a 0.1 `config.json` keeps the valid entries and notes the rest. 0.x imported all or nothing.
+  0.8 writes the log back on a clean stop. CI tests the rollback after a clean stop and after a kill.
+- The prototype import of a 0.1 `config.json` keeps the valid entries and notes the rest. 0.7 imported all or nothing.
 - A stored `spamhaus_asndrop` value that is not JSON is removed, with a note.
 - The decision lifetime is raised to three times the update interval if it was shorter. The hard limits (ranges,
   IPv4 addresses, IPv6) are settings now; an upgrade raises a limit to the last applied state plus 10 % where that
@@ -55,7 +55,7 @@ with what you have to change in your Docker setup, then describes the migration 
 - The access log leaves out the query string (it can carry sign-in codes).
 - The JSON API under `/api` is gone with the old front end; `/api/ranges/<file>` redirects to `/ranges/<file>`. The
   event stream is `/events`.
-- The 0.x web pages "Paste list" and "Suggestions" are not part of 1.0.0.
+- The 0.7 web pages "Paste list" and "Suggestions" are not part of 0.8.0.
 
 ## 0.7.17 (2026-12-12)
 - **Complete instructions for going back**: the message shown when the database was upgraded by a newer release now
@@ -64,7 +64,7 @@ with what you have to change in your Docker setup, then describes the migration 
 
 ## 0.7.16 (2026-12-12)
 - **Safe way back from a newer release**: if the database was already upgraded by a newer release (such as the
-  coming 1.0), asn-blocker no longer starts on it but stops with a message naming the backup to restore
+  coming 0.8), asn-blocker no longer starts on it but stops with a message naming the backup to restore
   (`asn-blocker.db.schema-v5.bak`). Before, it started and worked on a database it did not understand.
 
 ## 0.7.15 (2026-11-14)

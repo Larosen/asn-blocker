@@ -1,6 +1,6 @@
 //! Step 6, the first migration of the Rust version (spec §7.2), in one transaction:
 //!
-//! 1. CrowdSec's Docker-socket mode, which 1.0 no longer has (§7.5), becomes "not connected", and the decisions
+//! 1. CrowdSec's Docker-socket mode, which 0.8 no longer has (§7.5), becomes "not connected", and the decisions
 //!    `cscli` wrote are marked for adoption by the first LAPI apply; `docker_container` goes in every mode.
 //! 2. A random `server_secret` (CSRF tokens, OIDC state cookies), unless there is one.
 //! 3. The `plan_snapshot` table.
@@ -10,7 +10,7 @@
 //! 6. The decision duration raised to 3 × the run interval where it is shorter (D-11.5).
 //! 7. The hard limits raised to the last applied state plus 10 % where that state is already above them (§7.6).
 //!
-//! Only these rows are written: the other settings of 1.0 (OIDC, unraised limits) stay absent and read as their code
+//! Only these rows are written: the other settings of 0.8 (OIDC, unraised limits) stay absent and read as their code
 //! defaults. Like the steps before it this step is frozen: key names and defaults are literals here, not
 //! `crate::settings::keys`, so a later change of a default does not change what it did; a test checks that they still
 //! equal today's keys.
@@ -67,7 +67,7 @@ const MAX_V6_UNITS: Cap = Cap {
 const PLAN_SNAPSHOT: &str = "CREATE TABLE plan_snapshot (run_id INTEGER NOT NULL, type TEXT NOT NULL, \
                              value TEXT NOT NULL, PRIMARY KEY (run_id, type, value)) WITHOUT ROWID";
 
-const DOCKER_NOTE: &str = "CrowdSec was connected through the Docker socket, which 1.0 no longer supports. Set up the \
+const DOCKER_NOTE: &str = "CrowdSec was connected through the Docker socket, which 0.8 no longer supports. Set up the \
                            LAPI connection in Settings → CrowdSec.";
 
 pub(super) fn rust_release(tx: &Transaction<'_>, notes: &mut Vec<String>) -> Result<(), StoreError> {
@@ -250,7 +250,7 @@ fn dead_secrets(tx: &Transaction<'_>) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// D-11.5 (ruling R10): the values as 1.0 reads them, the defaults where there is none.
+/// D-11.5 (ruling R10): the values as 0.8 reads them, the defaults where there is none.
 fn decision_hours(tx: &Transaction<'_>, notes: &mut Vec<String>) -> Result<(), StoreError> {
     let interval = decoded::<u32>(tx, INTERVAL_HOURS.0)?.unwrap_or(INTERVAL_HOURS.1);
     let decision = decoded::<u32>(tx, DECISION_HOURS.0)?.unwrap_or(DECISION_HOURS.1);

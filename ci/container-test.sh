@@ -96,7 +96,7 @@ d=$(fresh_dir upgrade)
 [ "$(q "$d" 'PRAGMA user_version')" = 5 ] || die "fixture is not at schema 5"
 before_all=$(counts "q $d" "$ALL_TABLES")
 before_audit=$(q "$d" 'SELECT count(*) FROM audit_log')
-# both releases delete expired policies (the fixture has one; 0.7.17 on start, 1.0 on its first tick): count live ones
+# both releases delete expired policies (the fixture has one; 0.7.17 on start, 0.8 on its first tick): count live ones
 live() { $1 "SELECT count(*) FROM policies WHERE expires_at IS NULL OR expires_at > unixepoch()"; }
 before_live="$(counts "q $d" "$KEPT") live_policies=$(live "q $d")"
 [ "$(q "$d" 'SELECT count(*) FROM policies')" -gt 0 ] || die "fixture has no policies"

@@ -14,7 +14,7 @@ use common::{DB_NAME, PROTOTYPE_NOW, assert_same_dump, connect, expected, load_f
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
-const DOCKER_NOTE: &str = "CrowdSec was connected through the Docker socket, which 1.0 no longer supports. Set up the \
+const DOCKER_NOTE: &str = "CrowdSec was connected through the Docker socket, which 0.8 no longer supports. Set up the \
                            LAPI connection in Settings → CrowdSec.";
 /// The table step 6 adds, as the plan gives it (the canonical dump collapses whitespace; this text has no runs of it).
 const PLAN_SNAPSHOT_SQL: &str = "CREATE TABLE plan_snapshot (run_id INTEGER NOT NULL, type TEXT NOT NULL, value TEXT NOT \

@@ -35,7 +35,7 @@ Append a step to `STEPS` in `crates/asnb-store/src/migrate.rs` and raise `LATEST
 Python releases and are frozen; step 6 is the first of the Rust version. Each step runs once, in its own transaction,
 after a backup. A step needs a fixture test: `crates/asnb-store/tests/fixtures/<name>/input.sql` and
 `expected-v5.json` for the old shapes, `migrate_v6.rs` for step 6. The fixtures were generated from the Python code
-of 0.7.x, which is no longer in the repository (see the history before the 1.0 merge); they are committed and not
+of 0.7.x, which is no longer in the repository (see the history before the 0.8 merge); they are committed and not
 regenerated.
 
 ## Tests
