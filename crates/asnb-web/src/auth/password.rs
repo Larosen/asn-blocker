@@ -85,7 +85,7 @@ impl HashSlots {
     /// A free slot, or `None` when both are taken.
     pub fn try_take(&self) -> Option<SlotGuard> {
         self.used
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < SLOTS).then_some(n + 1))
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < SLOTS).then_some(n + 1))
             .ok()
             .map(|_| SlotGuard {
                 used: Arc::clone(&self.used),
