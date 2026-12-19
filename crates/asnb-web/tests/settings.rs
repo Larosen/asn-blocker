@@ -78,7 +78,16 @@ async fn settings_tabs() {
         )
         .await;
     assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert!(toast(&bad).contains("at least twice"));
+    assert!(toast(&bad).contains("at least three times"));
+    // two to three intervals long would renew every decision on every run
+    let bad = w
+        .post(
+            "/settings/schedule",
+            &form.replace("decision_hours=72", "decision_hours=71"),
+        )
+        .await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(toast(&bad).contains("renews every decision on every run"));
     let bad = w
         .post(
             "/settings/schedule",
