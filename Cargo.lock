@@ -122,7 +122,7 @@ dependencies = [
 
 [[package]]
 name = "asn-blocker"
-version = "1.0.0-dev"
+version = "1.0.0"
 dependencies = [
  "asnb-crowdsec",
  "asnb-engine",
@@ -184,7 +184,7 @@ dependencies = [
 
 [[package]]
 name = "asnb-crowdsec"
-version = "1.0.0-dev"
+version = "1.0.0"
 dependencies = [
  "asnb-net",
  "axum",
@@ -199,7 +199,7 @@ dependencies = [
 
 [[package]]
 name = "asnb-engine"
-version = "1.0.0-dev"
+version = "1.0.0"
 dependencies = [
  "asnb-crowdsec",
  "asnb-engine",
@@ -224,7 +224,7 @@ dependencies = [
 
 [[package]]
 name = "asnb-net"
-version = "1.0.0-dev"
+version = "1.0.0"
 dependencies = [
  "ipnet",
  "proptest",
@@ -232,7 +232,7 @@ dependencies = [
 
 [[package]]
 name = "asnb-sources"
-version = "1.0.0-dev"
+version = "1.0.0"
 dependencies = [
  "asnb-net",
  "flate2",
@@ -252,7 +252,7 @@ dependencies = [
 
 [[package]]
 name = "asnb-store"
-version = "1.0.0-dev"
+version = "1.0.0"
 dependencies = [
  "asnb-net",
  "getrandom 0.4.4",
@@ -268,7 +268,7 @@ dependencies = [
 
 [[package]]
 name = "asnb-web"
-version = "1.0.0-dev"
+version = "1.0.0"
 dependencies = [
  "askama",
  "asnb-crowdsec",

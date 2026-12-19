@@ -29,11 +29,11 @@ commit.
 |---|---|---|
 | 1 Foundation (done) | `2026-12-12-rust-rewrite-phase1-foundation.md` | Workspace + CI job, `asnb-net` (prefix math, `is_global`, map coverage), `asnb-store` (open, migrations 1–6, settings), migration fixtures generated from the Python code |
 | 2 Data access (done) | `…-phase2-data.md` | `asnb-store` repositories for every table; `asnb-sources` (HTTP policy, bgp.tools, RIPEstat, Spamhaus, 20 VPN providers) with fakes; `asnb-crowdsec` (LAPI client + in-memory fake, LAPI integration test in CI) |
-| 3 Engine | `…-phase3-engine.md` | `asnb-engine`: policy evaluation + explain (one code path), runs, sanity checks, scheduler tasks, attackers, self-protection, notifications, events; golden tests generated from the Python engine; the §9 fixes |
+| 3 Engine (done) | `…-phase3-engine.md` | `asnb-engine`: policy evaluation + explain (one code path), runs, sanity checks, scheduler tasks, attackers, self-protection, notifications, events; golden tests generated from the Python engine; the §9 fixes |
 | 4 Web core (done) | `…-phase4-web.md` | `asnb-web`: guard middleware, CSRF, sessions, local + proxy + OIDC sign-in, setup flow, SSE, static assets, layout shell; `demo` subcommand; CLI subcommands; Dex integration test in CI |
-| 5 UI (prototype in progress) | `…-phase5-ui.md` | Overview + Networks first → **owner review gate** → all other pages; Playwright suite (a11y, feedback, flows, layout, live, runs) against the demo mode |
-| 6 Ship | `…-phase6-ship.md` | Dockerfile (static binary, distroless, UID 10001, HEALTHCHECK), CI image build + Trivy + in-container migration test, README and docs rewritten, screenshots, CHANGELOG 1.0.0, Python code removed, draft PR |
-| 7 Review | `…-phase7-review.md` | Full bug hunt and security review of the whole branch, findings fixed and documented in `docs/plans/` |
+| 5 UI (done; the owner dropped the review gate on 2026-12-18) | `…-phase5-ui.md` | All pages; Playwright suite (a11y, feedback, flows, layout, live, runs) against the demo mode |
+| 6 Ship (done) | this roadmap (no separate plan) | Dockerfile (static binary, distroless, UID 10001, HEALTHCHECK), CI image build + Trivy + in-container migration test, README and docs rewritten, screenshots, CHANGELOG 1.0.0, Python code removed, draft PR |
+| 7 Review (done) | `docs/plans/2026-12-19-rust-review.md` | Full bug hunt and security review of the whole branch, findings fixed and documented in `docs/plans/` |
 
 ## Global Constraints
 
