@@ -108,7 +108,7 @@ echo "$dry" | grep -q "Schema 5 -> 7" || { echo "$dry"; die "migrate --dry-run d
 [ "$(sudo ls -A "$d")" = "asn-blocker.db" ] || die "migrate --dry-run left files in the data directory: $(sudo ls -A "$d")"
 start ct-upgrade "$NEW" "$d"
 wait_healthy ct-upgrade 90
-docker logs ct-upgrade 2>&1 | grep -q "migrated from schema 5 to 6" || { docker logs ct-upgrade; die "no migration line in the log"; }
+docker logs ct-upgrade 2>&1 | grep -q "migrated from schema 5 to 7" || { docker logs ct-upgrade; die "no migration line in the log"; }
 docker exec ct-upgrade asn-blocker protect --list >/dev/null || die "protect --list failed on the migrated data"
 docker stop -t 10 ct-upgrade >/dev/null
 [ "$(docker inspect -f '{{.State.ExitCode}}' ct-upgrade)" = 0 ] || die "the stop was not clean"
