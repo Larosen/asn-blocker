@@ -468,17 +468,17 @@ fn failed_step_6_is_rolled_back() {
 
 #[test]
 fn fresh_database_ends_at_latest() {
-    assert_eq!(migrate::LATEST, 6);
+    assert_eq!(migrate::LATEST, 7);
     let dir = tempfile::tempdir().unwrap();
     let db = Db::open(dir.path()).unwrap();
     let report = db.migration_report();
-    assert_eq!((report.from, report.to), (0, 6));
+    assert_eq!((report.from, report.to), (0, 7));
     assert!(report.backups.is_empty(), "{:?}", report.backups);
     assert!(report.notes.is_empty(), "{:?}", report.notes);
     drop(db);
 
     let c = connect(&dir.path().join(DB_NAME));
-    assert_eq!(user_version(&c), 6);
+    assert_eq!(user_version(&c), 7);
     let actual = dump::canonical(&c, dir.path()).unwrap();
     assert_eq!(actual["backups"], json!([]));
     // R16: only the secret is written; every other key of step 6 reads as its code default

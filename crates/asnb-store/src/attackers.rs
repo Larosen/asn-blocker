@@ -14,6 +14,9 @@ use crate::StoreError;
 const MAX_SCENARIOS: usize = 20;
 /// Scenarios shown per IP by [`ips_of`].
 const SHOWN_SCENARIOS: usize = 5;
+/// Paths kept per row and shown per IP.
+const MAX_PATHS: usize = 20;
+const SHOWN_PATHS: usize = 10;
 
 /// What one IP did on one day, as collected in one go.
 #[derive(Debug, Clone, PartialEq)]
@@ -26,11 +29,13 @@ pub struct DayHit {
     pub as_name: String,
     pub alerts: u64,
     pub scenarios: BTreeSet<String>,
+    /// Request lines such as `GET /wp-login.php`; empty when the alerts carried none.
+    pub paths: BTreeSet<String>,
     pub last_seen: f64,
 }
 
-/// One IP of a network: `(ip, alerts, last_seen, first scenarios)`.
-pub type IpRow = (String, u64, f64, Vec<String>);
+/// One IP of a network: `(ip, alerts, last_seen, first scenarios, first paths)`.
+pub type IpRow = (String, u64, f64, Vec<String>, Vec<String>);
 
 /// One attacking network over a window.
 #[derive(Debug, Clone, PartialEq)]
@@ -56,26 +61,38 @@ fn scenarios_json(names: &BTreeSet<String>) -> Result<String, StoreError> {
     Ok(out)
 }
 
+/// JSON text of a list of strings, the first `max` of them.
+fn list_json(names: &BTreeSet<String>, max: usize) -> Result<String, StoreError> {
+    Ok(serde_json::to_string(&names.iter().take(max).collect::<Vec<_>>())?)
+}
+
 /// Adds hits to the history: alerts add up, scenarios are the union with the stored ones (sorted, the first 20), the
 /// last sighting is the later one, and a known ASN or name is never replaced by an unknown one.
 pub fn record(tx: &Transaction<'_>, hits: &[DayHit]) -> Result<(), StoreError> {
-    let mut old = tx.prepare_cached("SELECT scenarios FROM attack_ips WHERE day=? AND ip=?")?;
+    let mut old = tx.prepare_cached("SELECT scenarios, paths FROM attack_ips WHERE day=? AND ip=?")?;
     let mut upsert = tx.prepare_cached(
-        "INSERT INTO attack_ips(day, ip, asn, as_name, alerts, scenarios, last_seen) VALUES(?,?,?,?,?,?,?) \
-         ON CONFLICT(day, ip) DO UPDATE SET alerts=alerts+excluded.alerts, scenarios=excluded.scenarios, \
+        "INSERT INTO attack_ips(day, ip, asn, as_name, alerts, scenarios, paths, last_seen) VALUES(?,?,?,?,?,?,?,?) \
+         ON CONFLICT(day, ip) DO UPDATE SET alerts=alerts+excluded.alerts, scenarios=excluded.scenarios, paths=excluded.paths, \
          last_seen=max(last_seen, excluded.last_seen), asn=coalesce(excluded.asn, asn), \
          as_name=CASE WHEN excluded.as_name<>'' THEN excluded.as_name ELSE as_name END",
     )?;
     for h in hits {
         let ip = h.ip.to_string();
         let mut names = h.scenarios.clone();
-        if let Some(stored) = old
-            .query_row(params![h.day, ip], |r| r.get::<_, String>(0))
+        let mut paths = h.paths.clone();
+        if let Some((stored, stored_paths)) = old
+            .query_row(params![h.day, ip], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })
             .optional()?
         {
             match serde_json::from_str::<Vec<String>>(&stored) {
                 Ok(old) => names.extend(old),
                 Err(_) => tracing::warn!(day = %h.day, ip = %ip, "stored scenarios do not parse; replaced"),
+            }
+            match serde_json::from_str::<Vec<String>>(&stored_paths) {
+                Ok(old) => paths.extend(old),
+                Err(_) => tracing::warn!(day = %h.day, ip = %ip, "stored paths do not parse; replaced"),
             }
         }
         upsert.execute(params![
@@ -85,6 +102,7 @@ pub fn record(tx: &Transaction<'_>, hits: &[DayHit]) -> Result<(), StoreError> {
             h.as_name,
             i64::try_from(h.alerts).unwrap_or(i64::MAX),
             scenarios_json(&names)?,
+            list_json(&paths, MAX_PATHS)?,
             h.last_seen
         ])?;
     }
@@ -160,22 +178,32 @@ pub fn scenario_counts(c: &Connection, since_day: &str) -> Result<BTreeMap<u32, 
 /// The IPs of one network since `since_day`, most alerts first: `(ip, alerts, last_seen, first 5 scenarios)`.
 pub fn ips_of(c: &Connection, asn: u32, since_day: &str, limit: usize) -> Result<Vec<IpRow>, StoreError> {
     let mut st = c.prepare_cached(
-        "SELECT ip, sum(alerts) alerts, max(last_seen), json_group_array(scenarios) FROM attack_ips \
+        "SELECT ip, sum(alerts) alerts, max(last_seen), json_group_array(scenarios), json_group_array(paths) FROM attack_ips \
          WHERE asn=? AND day >= ? GROUP BY ip ORDER BY alerts DESC, ip LIMIT ?",
     )?;
-    let rows: Vec<(String, u64, f64, String)> = st
+    let rows: Vec<(String, u64, f64, String, String)> = st
         .query_map(params![asn, since_day, limit_i64(limit)], |r| {
-            Ok((r.get(0)?, count(r, 1)?, r.get(2)?, r.get(3)?))
+            Ok((r.get(0)?, count(r, 1)?, r.get(2)?, r.get(3)?, r.get(4)?))
         })?
         .collect::<Result<_, _>>()?;
     let mut out = Vec::with_capacity(rows.len());
-    for (ip, alerts, last_seen, rows_json) in rows {
+    for (ip, alerts, last_seen, rows_json, paths_json) in rows {
         let mut names = BTreeSet::new();
         // an array of the rows' own JSON texts, so a name containing any character stays whole
         for part in serde_json::from_str::<Vec<String>>(&rows_json)? {
             names.extend(parse_scenarios(&part).unwrap_or_default());
         }
-        out.push((ip, alerts, last_seen, names.into_iter().take(SHOWN_SCENARIOS).collect()));
+        let mut seen = BTreeSet::new();
+        for part in serde_json::from_str::<Vec<String>>(&paths_json)? {
+            seen.extend(parse_scenarios(&part).unwrap_or_default());
+        }
+        out.push((
+            ip,
+            alerts,
+            last_seen,
+            names.into_iter().take(SHOWN_SCENARIOS).collect(),
+            seen.into_iter().take(SHOWN_PATHS).collect(),
+        ));
     }
     Ok(out)
 }

@@ -40,6 +40,7 @@ async fn seed(w: &common::Web) {
                         as_name: String::new(),
                         alerts: 2,
                         scenarios: BTreeSet::from(["crowdsecurity/ssh-bf".to_owned()]),
+                        paths: BTreeSet::new(),
                         last_seen: common::T0 - 60.0,
                     });
                 }

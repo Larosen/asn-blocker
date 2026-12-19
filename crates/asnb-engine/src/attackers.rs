@@ -141,6 +141,7 @@ pub struct AttackerIp {
     pub alerts: u64,
     pub last_seen: f64,
     pub scenarios: Vec<String>,
+    pub paths: Vec<String>,
 }
 
 fn block_text<S: Serializer>(b: &Option<Block>, s: S) -> Result<S::Ok, S::Error> {
@@ -198,6 +199,7 @@ struct Counted {
     asn: Option<u32>,
     name: String,
     scenario: String,
+    paths: Vec<String>,
     ts: f64,
 }
 
@@ -222,6 +224,7 @@ fn counted(a: &Alert, now: f64) -> Option<Counted> {
         asn,
         name: clean(src.as_name.as_deref().unwrap_or_default(), 120),
         scenario: a.scenario.clone(),
+        paths: a.paths.iter().map(|p| clean(p, 200)).collect(),
         ts: stamp_text(a).and_then(parse_rfc3339).unwrap_or(now),
     })
 }
@@ -372,6 +375,7 @@ impl Engine {
                     as_name: String::new(),
                     alerts: 0,
                     scenarios: BTreeSet::new(),
+                    paths: BTreeSet::new(),
                     last_seen: 0.0,
                 });
                 hit.asn = hit.asn.or(asn);
@@ -380,6 +384,7 @@ impl Engine {
                 }
                 hit.alerts += 1;
                 hit.scenarios.insert(c.scenario);
+                hit.paths.extend(c.paths);
                 hit.last_seen = hit.last_seen.max(c.ts);
                 n_counted += 1;
             }
@@ -541,11 +546,12 @@ impl Engine {
             .await?;
         Ok(rows
             .into_iter()
-            .map(|(ip, alerts, last_seen, scenarios)| AttackerIp {
+            .map(|(ip, alerts, last_seen, scenarios, paths)| AttackerIp {
                 ip,
                 alerts,
                 last_seen,
                 scenarios,
+                paths,
             })
             .collect())
     }

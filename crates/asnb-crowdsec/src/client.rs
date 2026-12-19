@@ -80,7 +80,14 @@ pub struct Alert {
     pub source: AlertSource,
     pub start_at: Option<String>,
     pub created_at: Option<String>,
+    /// What the events asked for, as `GET /path`: at most [`MAX_PATHS`], each cut to [`MAX_PATH_CHARS`].
+    pub paths: Vec<String>,
 }
+
+/// Paths kept per alert.
+pub const MAX_PATHS: usize = 5;
+/// Characters kept per path.
+pub const MAX_PATH_CHARS: usize = 200;
 
 #[derive(Clone, Copy, Debug)]
 pub struct AlertQuery {
@@ -223,7 +230,48 @@ fn parse_alert(v: &Value) -> Option<Alert> {
         },
         start_at: opt_text(v, "start_at"),
         created_at: opt_text(v, "created_at"),
+        paths: event_paths(v),
     })
+}
+
+/// The request lines of an alert's events: the meta `http_path` (or `target_uri`) with its `http_verb`.
+fn event_paths(alert: &Value) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let events = alert
+        .get("events")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    for event in events {
+        let meta = event
+            .get("meta")
+            .and_then(Value::as_array)
+            .map_or(&[][..], Vec::as_slice);
+        let find = |keys: &[&str]| {
+            keys.iter().find_map(|k| {
+                meta.iter().find_map(|m| {
+                    (m.get("key").and_then(Value::as_str) == Some(*k))
+                        .then(|| m.get("value").and_then(Value::as_str))
+                        .flatten()
+                        .filter(|v| !v.is_empty())
+                })
+            })
+        };
+        let Some(path) = find(&["http_path", "target_uri"]) else {
+            continue;
+        };
+        let line = match find(&["http_verb"]) {
+            Some(verb) => format!("{verb} {path}"),
+            None => path.to_owned(),
+        };
+        let line: String = line.chars().filter(|c| !c.is_control()).take(MAX_PATH_CHARS).collect();
+        if !out.contains(&line) {
+            out.push(line);
+        }
+        if out.len() >= MAX_PATHS {
+            break;
+        }
+    }
+    out
 }
 
 fn own_decision(d: &Value, now: f64, remaining: f64) -> Result<OwnDecision, LapiError> {
@@ -648,5 +696,29 @@ impl Lapi for LapiClient {
         origins: &'a [&'a str],
     ) -> BoxFuture<'a, Result<u64, LapiError>> {
         Box::pin(self.delete_scenario(scenario, origins))
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod path_tests {
+    use super::*;
+
+    #[test]
+    fn event_paths_pair_verb_and_path_dedupe_and_cap() {
+        let ev = |verb: Option<&str>, path: &str| {
+            let mut meta = vec![json!({"key": "http_path", "value": path})];
+            if let Some(v) = verb {
+                meta.push(json!({"key": "http_verb", "value": v}));
+            }
+            json!({"meta": meta})
+        };
+        let mut events = vec![ev(Some("GET"), "/.env"), ev(Some("GET"), "/.env"), ev(None, "/x\ny")];
+        events.extend((0..10).map(|i| ev(Some("POST"), &format!("/p{i}"))));
+        let alert = json!({"scenario": "s", "events": events});
+        let paths = parse_alert(&alert).unwrap().paths;
+        assert_eq!(paths.len(), MAX_PATHS);
+        assert_eq!(&paths[..2], ["GET /.env", "/xy"]);
+        assert!(parse_alert(&json!({"scenario": "s"})).unwrap().paths.is_empty());
     }
 }

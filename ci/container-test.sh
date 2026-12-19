@@ -5,7 +5,7 @@
 #
 # 1. The image runs as UID 10001, has a health check, and starts healthy on a new named volume.
 # 2. Upgrade: a Python-era data directory (schema 5, the committed fixture v5_full) is started with the new image.
-#    It must come up healthy, have migrated to schema 6 without losing a row, and have written schema-v5.bak.
+#    It must come up healthy, have migrated to schema 7 without losing a row, and have written schema-v5.bak.
 #    Before that, `migrate --dry-run` runs on it with a 16 MB /tmp.
 # 3. Rollback (spec 11.2 and 7.4): restore schema-v5.bak, delete -wal and -shm, start the old release. It must start
 #    on schema 5 with the v5 data. Once after a clean stop of the new image, once after it was killed (SIGKILL), when
@@ -103,19 +103,19 @@ before_live="$(counts "q $d" "$KEPT") live_policies=$(live "q $d")"
 # the dry run works with the 16 MB /tmp of the shipped compose file (its scratch copy lives in /data), changes nothing
 # and leaves nothing behind
 dry=$(docker run --rm --tmpfs /tmp:size=16m,noexec -v "$d:/data" "$NEW" migrate --dry-run) || { echo "$dry"; die "migrate --dry-run failed"; }
-echo "$dry" | grep -q "Schema 5 -> 6" || { echo "$dry"; die "migrate --dry-run does not report the upgrade"; }
+echo "$dry" | grep -q "Schema 5 -> 7" || { echo "$dry"; die "migrate --dry-run does not report the upgrade"; }
 [ "$(q "$d" 'PRAGMA user_version')" = 5 ] || die "migrate --dry-run changed the database"
 [ "$(sudo ls -A "$d")" = "asn-blocker.db" ] || die "migrate --dry-run left files in the data directory: $(sudo ls -A "$d")"
 start ct-upgrade "$NEW" "$d"
 wait_healthy ct-upgrade 90
-docker logs ct-upgrade 2>&1 | grep -q "migrated from schema 5 to 6" || { docker logs ct-upgrade; die "no migration line in the log"; }
+docker logs ct-upgrade 2>&1 | grep -q "migrated from schema 5 to 7" || { docker logs ct-upgrade; die "no migration line in the log"; }
 docker exec ct-upgrade asn-blocker protect --list >/dev/null || die "protect --list failed on the migrated data"
 docker stop -t 10 ct-upgrade >/dev/null
 [ "$(docker inspect -f '{{.State.ExitCode}}' ct-upgrade)" = 0 ] || die "the stop was not clean"
 # before any sqlite3 call: a read-only open of a WAL database as root creates -wal and -shm and leaves them
 sudo test ! -e "$d/asn-blocker.db-wal" || die "a -wal file is left after a clean stop"
 sudo test ! -e "$d/asn-blocker.db-shm" || die "a -shm file is left after a clean stop"
-[ "$(q "$d" 'PRAGMA user_version')" = 6 ] || die "schema is not 6 after the upgrade"
+[ "$(q "$d" 'PRAGMA user_version')" = 7 ] || die "schema is not 7 after the upgrade"
 after="$(counts "q $d" "$KEPT") live_policies=$(live "q $d")"
 [ "$before_live" = "$after" ] || die "rows changed by the upgrade: before:$before_live after:$after"
 [ "$(q "$d" 'SELECT count(*) FROM audit_log')" -ge "$before_audit" ] || die "audit rows were lost"

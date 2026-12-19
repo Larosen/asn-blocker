@@ -119,6 +119,7 @@ struct IpRow {
     ip: String,
     alerts: u64,
     scenarios: String,
+    paths: Vec<String>,
     last: String,
 }
 
@@ -340,6 +341,7 @@ async fn ips(
                 .map(|s| clean(short(s), 40))
                 .collect::<Vec<_>>()
                 .join(", "),
+            paths: i.paths.iter().map(|p| clean(p, 200)).collect(),
             last: format!("{} ago", span_text(now - i.last_seen)),
         })
         .collect();

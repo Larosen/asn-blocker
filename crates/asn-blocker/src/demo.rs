@@ -167,6 +167,7 @@ fn seed(db: &Db, auth: Auth, issuer: Option<String>) -> impl std::future::Future
                             scenarios: ["crowdsecurity/ssh-bf", "crowdsecurity/http-probing"]
                                 .map(str::to_owned)
                                 .into(),
+                            paths: Default::default(),
                             last_seen: t - f64::from(i) * 600.0,
                         });
                     }

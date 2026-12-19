@@ -20,6 +20,7 @@ fn hit(day: &str, ip: &str, asn: Option<u32>, name: &str, alerts: u64, sc: &[&st
         as_name: name.into(),
         alerts,
         scenarios: sc.iter().map(|s| (*s).to_owned()).collect::<BTreeSet<_>>(),
+        paths: BTreeSet::new(),
         last_seen: last,
     }
 }
@@ -205,9 +206,16 @@ fn scenario_counts_and_ips_of() {
                 "198.51.100.1".to_owned(),
                 5,
                 9.0,
-                vec!["a/x".to_owned(), "b/y".to_owned(), "c/z".to_owned()]
+                vec!["a/x".to_owned(), "b/y".to_owned(), "c/z".to_owned()],
+                Vec::<String>::new()
             ),
-            ("198.51.100.2".to_owned(), 1, 7.0, vec!["a/x".to_owned()]),
+            (
+                "198.51.100.2".to_owned(),
+                1,
+                7.0,
+                vec!["a/x".to_owned()],
+                Vec::<String>::new()
+            ),
         ]
     );
     assert_eq!(
@@ -263,4 +271,20 @@ fn rows_with_unparsable_scenarios_are_skipped() {
         &db,
         &[hit("2026-01-05", "198.51.100.2", Some(64500), "A", 1, &["y"], 2.0)],
     );
+}
+
+#[test]
+fn request_paths_merge_per_day_and_show_per_ip() {
+    let (_d, db) = db();
+    let mut a = hit("2026-01-05", "198.51.100.1", Some(1), "", 1, &["a/x"], 5.0);
+    a.paths.insert("GET /wp-login.php".to_owned());
+    let mut b = hit("2026-01-05", "198.51.100.1", Some(1), "", 1, &["a/x"], 6.0);
+    b.paths.insert("GET /.env".to_owned());
+    let mut c = hit("2026-01-06", "198.51.100.1", Some(1), "", 1, &["a/x"], 7.0);
+    c.paths.insert("GET /.env".to_owned());
+    put(&db, &[a]);
+    put(&db, &[b, c]);
+    let ips = db.blocking_read(|c| attackers::ips_of(c, 1, "2026-01-05", 10)).unwrap();
+    assert_eq!(ips.len(), 1);
+    assert_eq!(ips[0].4, vec!["GET /.env".to_owned(), "GET /wp-login.php".to_owned()]);
 }
