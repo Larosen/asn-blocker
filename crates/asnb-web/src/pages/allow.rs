@@ -9,7 +9,7 @@ use asnb_store::asn_names;
 use asnb_store::audit;
 use asnb_store::policies::exemptions::{self, Exempt};
 use asnb_store::policies::protection::{self, ProtectMode, Protected};
-use asnb_store::policies::{Origin, rules, vpn};
+use asnb_store::policies::{self, Effect, Filter, Order, Origin, Source, rules, vpn};
 use asnb_store::settings::bump_rev;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -244,6 +244,8 @@ struct Fields {
     note: String,
     kind: String,
     value: String,
+    /// Undo of a removal: where the exemption came from.
+    origin: String,
 }
 
 async fn finish(state: &AppState, parts: &Parts, toast: serde_json::Value) -> Result<Response, WebError> {
@@ -451,12 +453,17 @@ async fn protect_delete(
     finish(&state, &parts, toast).await
 }
 
-/// The stored text of an exempt network, or why it is refused.
-fn exempt_net(s: &str) -> Result<IpNet, WebError> {
+/// The stored text of a network named by `s`, whatever its size (deleting an exemption must work for any value).
+fn parsed_net(s: &str) -> Result<IpNet, WebError> {
     let nets = parse_lenient([s.trim()]);
     let Some(net) = nets.first().copied() else {
         return Err(bad(format!("Not an address or network: {}", clean(s, 64))));
     };
+    Ok(net.trunc())
+}
+
+/// Refuses an exempt network that is too large (also used by the import).
+pub(crate) fn check_exempt_size(net: &IpNet) -> Result<(), WebError> {
     let min = match net {
         IpNet::V4(_) => MIN_PREFIX_V4,
         IpNet::V6(_) => MIN_PREFIX_V6,
@@ -464,7 +471,33 @@ fn exempt_net(s: &str) -> Result<IpNet, WebError> {
     if net.prefix_len() < min {
         return Err(bad(format!("{net} is too large for an exemption (at most /{min})")));
     }
-    Ok(net.trunc())
+    Ok(())
+}
+
+/// The stored text of an exempt network to add, or why it is refused.
+fn exempt_net(s: &str) -> Result<IpNet, WebError> {
+    let net = parsed_net(s)?;
+    check_exempt_size(&net)?;
+    Ok(net)
+}
+
+/// Where the exemption `item` is stored: its source and value text.
+fn exempt_key(item: &Exempt) -> (Source, String) {
+    match item {
+        Exempt::Asn(a) => (Source::Asn, a.to_string()),
+        Exempt::Cidr(n) => (Source::Cidr, n.trunc().to_string()),
+    }
+}
+
+/// The filter that finds the stored exemption at `key`.
+fn exempt_filter(key: &(Source, String)) -> Filter<'_> {
+    Filter {
+        source: Some(key.0),
+        value: Some(&key.1),
+        effects: Some(&[Effect::Allow]),
+        locked: Some(false),
+        active_at: None,
+    }
 }
 
 async fn exempt_add(
@@ -486,20 +519,40 @@ async fn exempt_add(
         _ => return Err(bad("The kind must be asn or cidr")),
     };
     let note = clean(&f.note, 300);
+    let origin = if f.origin.is_empty() {
+        Origin::Manual
+    } else {
+        Origin::from(clean(&f.origin, 64))
+    };
     let (now, user) = (state.engine().env().now(), ident.user.clone());
+    let key = exempt_key(&item);
     let row = (item, note);
     let detail = json!({"kind": kind, "value": value});
-    state
+    let previous = state
         .db()
         .write(move |tx| {
-            exemptions::add(tx, &[row], Origin::Manual, now)?;
+            let previous = policies::list(tx, &exempt_filter(&key), Order::Id)?.into_iter().next();
+            exemptions::add(tx, &[row], origin, now)?;
             audit::record(tx, now, &user, "exemption.add", Some(&detail))?;
-            Ok(())
+            Ok(previous)
         })
         .await?;
+    // An add that replaced an exemption goes back to it; a new one goes away again.
+    let undo = match previous {
+        Some(old) => undo(
+            "/rules/allow/exempt",
+            TARGET,
+            json!({"kind": kind, "value": value, "note": old.note, "origin": old.origin.as_str()}),
+        ),
+        None => undo(
+            "/rules/allow/exempt/delete",
+            TARGET,
+            json!({"kind": kind, "value": value}),
+        ),
+    };
     let toast = json!({
         "text": format!("{shown} is exempt. It takes effect with the next run."),
-        "undo": undo("/rules/allow/exempt/delete", TARGET, json!({"kind": kind, "value": value})),
+        "undo": undo,
     });
     finish(&state, &parts, toast).await
 }
@@ -517,20 +570,18 @@ async fn exempt_delete(
             (Exempt::Asn(a), "asn", a.to_string(), format!("AS{a}"))
         }
         "cidr" => {
-            let n = exempt_net(&f.value)?;
+            let n = parsed_net(&f.value)?;
             (Exempt::Cidr(n), "cidr", n.to_string(), n.to_string())
         }
         _ => return Err(bad("The kind must be asn or cidr")),
     };
     let (now, user) = (state.engine().env().now(), ident.user.clone());
     let (k, v) = (kind, value.clone());
-    let note = state
+    let key = exempt_key(&item);
+    let old = state
         .db()
         .write(move |tx| {
-            let note = exemptions::list(tx)?
-                .into_iter()
-                .find(|(e, _)| *e == item)
-                .map(|(_, n)| n);
+            let old = policies::list(tx, &exempt_filter(&key), Order::Id)?.into_iter().next();
             if exemptions::delete(tx, &item)? == 0 {
                 return Ok(None);
             }
@@ -541,10 +592,10 @@ async fn exempt_delete(
                 "exemption.delete",
                 Some(&json!({"kind": k, "value": v})),
             )?;
-            Ok(note)
+            Ok(old)
         })
         .await?;
-    let Some(note) = note else {
+    let Some(old) = old else {
         return Ok(refuse(
             StatusCode::CONFLICT,
             "That exemption no longer exists. Reload the page.",
@@ -552,7 +603,7 @@ async fn exempt_delete(
     };
     let toast = json!({
         "text": format!("{shown} is no longer exempt"),
-        "undo": undo("/rules/allow/exempt", TARGET, json!({"kind": kind, "value": value, "note": note})),
+        "undo": undo("/rules/allow/exempt", TARGET, json!({"kind": kind, "value": value, "note": old.note, "origin": old.origin.as_str()})),
     });
     finish(&state, &parts, toast).await
 }

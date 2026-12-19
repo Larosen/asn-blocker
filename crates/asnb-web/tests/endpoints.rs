@@ -300,3 +300,17 @@ async fn events_and_transfer() {
     // Wrong version and a missing token are refused too.
     assert_eq!(t.import(r#"{"version":3}"#, &[]).await.status, StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn import_enforces_the_exemption_size_limit() {
+    let t = t().await;
+    for value in ["0.0.0.0/0", "8.0.0.0/7", "::/0", "2000::/15"] {
+        let doc = format!(r#"{{"version":2,"exemptions":[{{"kind":"cidr","value":"{value}","note":""}}]}}"#);
+        let r = t.import(&doc, &[]).await;
+        assert!(r.status.is_client_error(), "{value}: {}", r.body);
+        assert!(r.body.contains("too large"), "{value}: {}", r.body);
+    }
+    // The limits themselves are fine.
+    let ok = r#"{"version":2,"exemptions":[{"kind":"cidr","value":"8.0.0.0/8","note":""},{"kind":"cidr","value":"2000::/16","note":""}]}"#;
+    assert_eq!(t.import(ok, &[]).await.status, StatusCode::OK);
+}

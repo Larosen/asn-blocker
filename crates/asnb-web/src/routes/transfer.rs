@@ -292,6 +292,10 @@ fn validate(bytes: &[u8]) -> Result<Plan, WebError> {
             _ => None,
         };
         let item = item.ok_or_else(|| bad(format!("Invalid: {}", clean(&e.value, 64))))?;
+        // The same limit as the Allow page: one broken line must not exempt a large part of the internet.
+        if let Exempt::Cidr(net) = &item {
+            crate::pages::allow::check_exempt_size(net)?;
+        }
         exemptions.push((item, e.note.clone()));
     }
     let mut watch = Vec::new();

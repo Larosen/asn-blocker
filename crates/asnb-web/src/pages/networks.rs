@@ -134,6 +134,8 @@ struct Fields {
     until: String,
     note: Option<String>,
     name: String,
+    /// Undo of a removal: where the rule came from.
+    origin: String,
     effect: String,
     q: String,
     /// `1` once the user confirmed a rule for the network the request comes from.
@@ -277,7 +279,8 @@ async fn done(state: &AppState, q: &str, toast: Value) -> Result<Response, WebEr
 const PROTECTED_TEXT: &str = "This network is protected. Rules for it are refused. Change it under Allow & protect.";
 
 enum Put {
-    Done,
+    /// Stored; the rule it replaced, if any.
+    Done(Option<AsnRule>),
     Protected,
     Missing,
     /// The rule would be new and covers the network the request comes from.
@@ -336,19 +339,14 @@ enum Own {
     Confirmed,
 }
 
-/// Whether a new rule for `asn` covers the network the request comes from.
-async fn covers_own_network(state: &AppState, parts: &Parts, asn: u32) -> Option<std::net::IpAddr> {
-    let ip = own::client_ip(state, parts).await?;
-    own::asns_of(state, ip).await.contains(&asn).then_some(ip)
-}
-
 async fn put(state: &AppState, user: &str, new: NewAsnRule, must_exist: bool, own: Own) -> Result<Put, WebError> {
     let now = state.engine().env().now();
     let user = user.to_owned();
     Ok(state
         .db()
         .write(move |tx| {
-            let exists = rules::list(tx)?.iter().any(|r| r.asn == new.asn);
+            let previous = rules::list(tx)?.into_iter().find(|r| r.asn == new.asn);
+            let exists = previous.is_some();
             if must_exist && !exists {
                 return Ok(Put::Missing);
             }
@@ -369,7 +367,7 @@ async fn put(state: &AppState, user: &str, new: NewAsnRule, must_exist: bool, ow
                 "asn.put",
                 Some(&json!([rule_json(&new, own == Own::Confirmed)])),
             )?;
-            Ok(Put::Done)
+            Ok(Put::Done(previous))
         })
         .await?)
 }
@@ -407,13 +405,17 @@ async fn add(
         name: clean(&name, 200),
         action,
         note: clean(f.note.as_deref().unwrap_or(""), 500),
-        origin: Origin::Manual,
+        origin: if f.origin.is_empty() {
+            Origin::Manual
+        } else {
+            Origin::from(clean(&f.origin, 64))
+        },
         expires_at: expiry(&f, now, None)?,
     };
     let (own, ip) = if f.confirm_own == "1" {
         (Own::Confirmed, None)
     } else {
-        match covers_own_network(&state, &parts, asn).await {
+        match own::covers_own_network(&state, &parts, asn).await {
             Some(ip) => (Own::Guard, Some(ip)),
             None => (Own::Ignore, None),
         }
@@ -454,8 +456,18 @@ async fn add(
         }
         Put::Protected => Ok(refuse(StatusCode::CONFLICT, PROTECTED_TEXT)),
         Put::Missing => Ok(refuse(StatusCode::CONFLICT, "That rule no longer exists.")),
-        Put::Done => {
-            let undo = json!({"url": format!("/rules/networks/{asn}/delete"), "target": "#rules"});
+        Put::Done(previous) => {
+            // An add that replaced a rule goes back to that rule; a new rule goes away again.
+            let undo = match &previous {
+                Some(old) => {
+                    let mut values = restore(old);
+                    values["asn"] = json!(asn.to_string());
+                    values["name"] = json!(old.name);
+                    values["origin"] = json!(old.origin.as_str());
+                    json!({"url": "/rules/networks", "values": values, "target": "#rules"})
+                }
+                None => json!({"url": format!("/rules/networks/{asn}/delete"), "target": "#rules"}),
+            };
             let mut r = done(
                 &state,
                 &f.q,
@@ -522,7 +534,7 @@ async fn change(
             StatusCode::CONFLICT,
             "That rule no longer exists. Reload the page.",
         )),
-        Put::Done => {
+        Put::Done(_) => {
             let undo = json!({"url": format!("/rules/networks/{asn}"), "values": restore(&old), "target": "#rules"});
             done(&state, &f.q, json!({"text": text, "undo": undo})).await
         }
@@ -559,6 +571,7 @@ async fn remove(
     let mut values = restore(&old);
     values["asn"] = json!(asn.to_string());
     values["name"] = json!(old.name);
+    values["origin"] = json!(old.origin.as_str());
     let undo = json!({"url": "/rules/networks", "values": values, "target": "#rules"});
     done(&state, &f.q, json!({"text": format!("AS{asn} removed"), "undo": undo})).await
 }
