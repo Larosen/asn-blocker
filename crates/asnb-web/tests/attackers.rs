@@ -45,6 +45,15 @@ async fn seed(w: &common::Web) {
                 }
             }
             attackers::record(tx, &hits)?;
+            // a collection caches the network sizes; without one the recommendation stays at captcha
+            for asn in [24940_u32, 64500] {
+                asnb_store::cache::put(
+                    tx,
+                    &asnb_store::cache::asnsize_key(asn),
+                    &65_536_u64,
+                    common::T0 - 100.0,
+                )?;
+            }
             // A collection sets this, and the overview hint is cached per collection.
             settings::put(tx, &keys::ATTACKERS_UPDATED, &Some(common::T0 - 100.0)).map(|_| ())
         })
