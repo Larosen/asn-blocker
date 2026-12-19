@@ -4,7 +4,7 @@
 # Build: a musl toolchain on each target architecture, so the binary is static and no cross compiler is needed.
 # rust-toolchain.toml is deliberately not copied: the image's own 1.97.0 is the pinned toolchain, and rustup
 # would otherwise try to download clippy and rustfmt.
-FROM rust:1.97.0-alpine3.23@sha256:ca0daf101eef0c8cd1e49dfc137154a220efb8c458c85a3eacacc7dfd5d9e04c AS build
+FROM rust:1.100.1-alpine3.23@sha256:226a19bf7e90a828425ed382f5cba449b855835b79499e7417db928b7732ba67 AS build
 RUN apk add --no-cache build-base cmake perl
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
