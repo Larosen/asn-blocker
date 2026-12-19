@@ -114,9 +114,34 @@ fn secret_key(k: &str) -> bool {
     !k.ends_with("_set") && !k.ends_with("_changed") && ["secret", "password", "token"].iter().any(|s| k.contains(s))
 }
 
+/// `user:password@` in front of the host of a URL is replaced by `***@`; other text stays as it is.
+fn hide_userinfo(s: &str) -> String {
+    let Some((scheme, rest)) = s.split_once("://") else {
+        return s.to_owned();
+    };
+    if scheme.is_empty()
+        || !scheme
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
+    {
+        return s.to_owned();
+    }
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (authority, tail) = rest.split_at(end);
+    match authority.rfind('@') {
+        Some(at) => format!("{scheme}://***@{}{tail}", &authority[at + 1..]),
+        None => s.to_owned(),
+    }
+}
+
+/// The key of a notification URL: its path and query hold the secret.
+fn url_secret_key(k: &str) -> bool {
+    k.to_lowercase().contains("notify_url")
+}
+
 fn plain(v: &Value) -> String {
     match v {
-        Value::String(s) => s.clone(),
+        Value::String(s) => hide_userinfo(s),
         Value::Array(a) => a.iter().map(plain).collect::<Vec<_>>().join(","),
         Value::Null => "none".to_owned(),
         other => other.to_string(),
@@ -128,6 +153,12 @@ fn pairs(o: &serde_json::Map<String, Value>) -> String {
         .map(|(k, v)| {
             if secret_key(k) {
                 format!("{k}=***")
+            } else if url_secret_key(k) {
+                match v {
+                    Value::String(s) if !s.is_empty() => format!("{k}={}", super::settings::mask_secret_url(s)),
+                    Value::String(_) | Value::Null => format!("{k}={}", plain(v)),
+                    _ => format!("{k}=***"),
+                }
             } else {
                 format!("{k}={}", plain(v))
             }
@@ -177,7 +208,7 @@ pub fn summary(action: Option<Action>, raw: &str) -> String {
                 other => plain(other),
             })
         }
-        Err(_) => raw.to_owned(),
+        Err(_) => hide_userinfo(raw),
     };
     clean(&text, DETAIL_LIMIT)
 }
@@ -398,5 +429,23 @@ mod tests {
             "client_secret=*** token_set=true"
         );
         assert_eq!(summary(None, "not json"), "not json");
+        assert_eq!(
+            summary(
+                Some(Action::CrowdsecPut),
+                r#"{"url":"http://bouncer:s3cret@lapi:8080/v1","machine":"m"}"#
+            ),
+            "machine=m url=http://***@lapi:8080/v1"
+        );
+        assert_eq!(
+            summary(
+                Some(Action::SettingsPut),
+                r#"{"notify_url":"https://ntfy.example/topic-secret?x=1"}"#
+            ),
+            "notify_url=https://ntfy.example/***"
+        );
+        assert_eq!(
+            summary(Some(Action::SettingsPut), r#"{"notify_url":"not a url"}"#),
+            "notify_url=***"
+        );
     }
 }

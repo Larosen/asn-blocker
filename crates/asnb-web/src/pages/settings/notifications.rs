@@ -54,7 +54,7 @@ fn parse_format(s: &str) -> Option<NotifyFormat> {
 }
 
 /// `scheme://host[:port]/***`: the part of a URL that is safe to show. The path and query can hold a secret.
-pub(super) fn mask(url: &str) -> String {
+pub(crate) fn mask(url: &str) -> String {
     url::Url::parse(url)
         .ok()
         .and_then(|u| {
