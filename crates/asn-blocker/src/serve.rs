@@ -84,7 +84,42 @@ async fn record_migration(db: &Db) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// The stop signals, installed before anything else so a stop during start-up is not lost.
+struct Stop {
+    term: tokio::signal::unix::Signal,
+    int: tokio::signal::unix::Signal,
+}
+
+impl Stop {
+    fn install() -> Result<Self, String> {
+        Ok(Self {
+            term: signal(SignalKind::terminate()).map_err(|e| e.to_string())?,
+            int: signal(SignalKind::interrupt()).map_err(|e| e.to_string())?,
+        })
+    }
+
+    /// Whether a stop signal has arrived since the handlers were installed (does not wait).
+    async fn requested(&mut self) -> bool {
+        tokio::select! {
+            biased;
+            _ = self.term.recv() => true,
+            _ = self.int.recv() => true,
+            () = std::future::ready(()) => false,
+        }
+    }
+}
+
+/// Closes the database off the async threads.
+async fn close_db(db: Db) {
+    match tokio::task::spawn_blocking(move || db.close()).await {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => tracing::error!("Closing the database: {e}"),
+        Err(e) => tracing::error!("Closing the database: {e}"),
+    }
+}
+
 async fn serve() -> Result<(), String> {
+    let mut stop_signals = Stop::install()?;
     let dir = wiring::data_dir();
     let db = {
         let dir = dir.clone();
@@ -93,6 +128,12 @@ async fn serve() -> Result<(), String> {
             .map_err(|e| e.to_string())?
             .map_err(|e| e.to_string())?
     };
+    // The migration has run to its end (it is never interrupted midway); a stop that came meanwhile ends it here.
+    if stop_signals.requested().await {
+        tracing::info!("Stop signal during start-up: shutting down");
+        close_db(db).await;
+        return Ok(());
+    }
     record_migration(&db).await?;
     let wired = wiring::wire(db.clone(), &dir)?;
     let engine = wired.engine;
@@ -117,12 +158,16 @@ async fn serve() -> Result<(), String> {
         Err(e) => tracing::error!("The sign-in mode in the database is damaged: {e}"),
     }
 
+    if stop_signals.requested().await {
+        tracing::info!("Stop signal during start-up: shutting down");
+        close_db(db).await;
+        return Ok(());
+    }
     let restarted = engine.startup().await.map_err(|e| e.to_string())?;
     if !restarted.is_empty() {
         tracing::warn!("{} run(s) were interrupted by the last stop", restarted.len());
     }
-    let mut term = signal(SignalKind::terminate()).map_err(|e| e.to_string())?;
-    let mut int = signal(SignalKind::interrupt()).map_err(|e| e.to_string())?;
+    let Stop { mut term, mut int } = stop_signals;
     let addr = listen_addr();
     let listener = tokio::net::TcpListener::bind(addr)
         .await
@@ -170,12 +215,7 @@ async fn serve() -> Result<(), String> {
         (Some(r), _) | (None, Ok(Some(r))) => Some(r),
         _ => None,
     };
-    let closed = tokio::task::spawn_blocking(move || db.close()).await;
-    match closed {
-        Ok(Ok(())) => {}
-        Ok(Err(e)) => tracing::error!("Closing the database: {e}"),
-        Err(e) => tracing::error!("Closing the database: {e}"),
-    }
+    close_db(db).await;
     match outcome {
         Some(Ok(Ok(()))) | None => Ok(()),
         Some(Ok(Err(e))) => Err(format!("server: {e}")),
