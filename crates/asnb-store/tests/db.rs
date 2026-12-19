@@ -259,6 +259,26 @@ fn newer_schema_is_refused_before_anything_changes() {
 }
 
 #[test]
+fn negative_schema_version_is_refused_before_anything_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join(DB_NAME);
+    {
+        let c = Connection::open(&file).unwrap();
+        c.pragma_update(None, "journal_mode", "DELETE").unwrap();
+        c.pragma_update(None, "user_version", -1).unwrap();
+    }
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+
+    let err = Db::open(dir.path()).unwrap_err();
+    assert!(matches!(err, StoreError::Invalid(_)), "{err:?}");
+
+    assert_eq!(mode(&file), 0o644);
+    let c = Connection::open(&file).unwrap();
+    let journal: String = c.query_row("PRAGMA journal_mode", [], |r| r.get(0)).unwrap();
+    assert_eq!(journal, "delete");
+}
+
+#[test]
 fn panic_in_write_rolls_back_and_the_writer_stays_usable() {
     let dir = tempfile::tempdir().unwrap();
     let db = Db::open(dir.path()).unwrap();

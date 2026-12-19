@@ -657,3 +657,55 @@ async fn auto_rules_and_notifications() {
     );
     assert_eq!(t.f.db.read(rules::list).await.unwrap().len(), 13);
 }
+
+#[tokio::test]
+async fn unknown_size_and_own_networks_never_get_a_ban() {
+    let t = fixture().await;
+    t.names(&[
+        (24940, "HETZNER-AS", "Content"),
+        (51167, "CONTABO", "Content"),
+        (64500, "ADMIN-NET", "Content"),
+    ])
+    .await;
+    t.attack(24940, "HETZNER-AS", 6);
+    t.attack(51167, "CONTABO", 6);
+    t.attack(64500, "ADMIN-NET", 6);
+    // the routing table puts 1.0.0.5 into AS64500
+    t.f.table_updated(60.0).await;
+    t.f.env.set_sessions(vec![asnb_engine::inputs::Session {
+        ip: "1.0.0.5".parse().unwrap(),
+        user: "admin".to_owned(),
+        line: "pts/0".to_owned(),
+        since: 0,
+    }]);
+    t.engine.collect_attackers("admin").await.unwrap();
+    // the size of AS24940 could not be fetched; that of AS51167 is known
+    t.f.db
+        .write(|tx| {
+            tx.execute("DELETE FROM cache WHERE key = ?", [cache::asnsize_key(24940)])?;
+            cache::put(tx, &cache::asnsize_key(51167), &(1u64 << 12), T0)
+        })
+        .await
+        .unwrap();
+    let rep = t.engine.attackers_report(7).await.unwrap();
+    let by: BTreeMap<u32, _> = rep.rows.iter().map(|r| (r.asn, r)).collect();
+
+    let unknown = &by[&24940].recommendation;
+    assert_eq!((unknown.kind, unknown.action), (Kind::Recommend, Some(Block::Captcha)));
+    assert!(unknown.reason.contains("size unknown"), "{}", unknown.reason);
+    let known = &by[&51167].recommendation;
+    assert_eq!((known.kind, known.action), (Kind::Recommend, Some(Block::Ban)));
+    let own = &by[&64500].recommendation;
+    assert_eq!((own.kind, own.action), (Kind::Protected, None));
+
+    t.engine
+        .set_auto(Some(AttackersAuto::Recommended), 30, "admin")
+        .await
+        .unwrap();
+    let asns: Vec<u32> = t.f.db.read(rules::list).await.unwrap().iter().map(|r| r.asn).collect();
+    assert_eq!(
+        asns,
+        [51167],
+        "no automatic rule for the unknown size or the session's network"
+    );
+}

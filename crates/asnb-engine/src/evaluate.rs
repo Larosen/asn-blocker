@@ -108,6 +108,8 @@ pub struct Evaluation {
     pub contributions: Vec<Contribution>,
     /// Addresses that must never be blocked, with their labels.
     pub guard: Vec<(IpNet, String)>,
+    /// Everything that must stay out of the ranges: the guard, protected networks and non-public space.
+    pub protected: Vec<(IpNet, String)>,
 }
 
 struct Rule {
@@ -678,30 +680,37 @@ pub fn evaluate_with(i: &Inputs, log: &mut dyn FnMut(String), sub: &Subtract) ->
     let ranges = Ranges { ban, captcha };
 
     // hard final check: nothing protected may end up in a block (always with the real subtraction)
-    let blocked = collapse(ranges.ban.iter().chain(&ranges.captcha).copied());
-    let all: Vec<IpNet> = protected.iter().map(|(n, _)| *n).collect();
-    if !subtract(&all, &subtract(&all, &blocked)).is_empty() {
-        for (n, label) in &protected {
-            let hit = [(Block::Ban, &ranges.ban), (Block::Captcha, &ranges.captcha)]
-                .into_iter()
-                .find(|(_, r)| subtract(&[*n], r) != vec![*n])
-                .map(|(b, _)| b);
-            if let Some(b) = hit {
-                return Err(EvalError::SelfProtectionViolated(format!(
-                    "Self-protection violated: {} ({label}) would be hit by {} – run aborted",
-                    show(n),
-                    b.as_str()
-                )));
-            }
-        }
-        return Err(EvalError::SelfProtectionViolated(
-            "Self-protection violated: a protected network would be hit – run aborted".to_owned(),
-        ));
-    }
+    check_protected(&ranges, &protected)?;
     Ok(Evaluation {
         ranges,
         exempt: exempt.into_iter().map(|(n, l)| (n.to_string(), l)).collect(),
         contributions,
         guard,
+        protected,
     })
+}
+
+/// Fails when a block range overlaps something protected. Always uses the real subtraction.
+pub fn check_protected(ranges: &Ranges, protected: &[(IpNet, String)]) -> Result<(), EvalError> {
+    let blocked = collapse(ranges.ban.iter().chain(&ranges.captcha).copied());
+    let all: Vec<IpNet> = protected.iter().map(|(n, _)| *n).collect();
+    if subtract(&all, &subtract(&all, &blocked)).is_empty() {
+        return Ok(());
+    }
+    for (n, label) in protected {
+        let hit = [(Block::Ban, &ranges.ban), (Block::Captcha, &ranges.captcha)]
+            .into_iter()
+            .find(|(_, r)| subtract(&[*n], r) != vec![*n])
+            .map(|(b, _)| b);
+        if let Some(b) = hit {
+            return Err(EvalError::SelfProtectionViolated(format!(
+                "Self-protection violated: {} ({label}) would be hit by {} – run aborted",
+                show(n),
+                b.as_str()
+            )));
+        }
+    }
+    Err(EvalError::SelfProtectionViolated(
+        "Self-protection violated: a protected network would be hit – run aborted".to_owned(),
+    ))
 }

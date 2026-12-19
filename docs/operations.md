@@ -7,7 +7,7 @@ Under **Settings → Schedule & safety**:
 | Setting | Default | |
 |---|---|---|
 | Update every | 48 h | How often a run starts (6 h to 14 days) |
-| Decision lifetime | 168 h (7 days) | At least twice the update interval; an upgrade from 0.x raises a shorter stored value to three times the interval |
+| Decision lifetime | 168 h (7 days) | At least three times the update interval; an upgrade from 0.x raises a shorter stored value to three times the interval |
 | Sanity limit | 30 % | Largest change in ranges or blocked addresses a run may make without confirmation (5 to 100) |
 | Also block IPv6 prefixes | off | Changing it makes the next run recompute the ranges |
 | Hard limits | 150,000 ranges, 2^29 IPv4 addresses, 2^36 IPv6 /48 networks | A run above a limit stops before it writes anything, even a confirmed one. An upgrade raises a limit to the size of the last applied state plus 10 % where that state was already above it |

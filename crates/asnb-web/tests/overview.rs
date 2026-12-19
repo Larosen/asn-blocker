@@ -93,3 +93,23 @@ async fn overview_renders_numbers_and_attention() {
     assert!(html.contains("&#60;b&#62;down&#60;/b&#62;") || html.contains("&lt;b&gt;down&lt;/b&gt;"));
     assert!(!html.contains("<b>down</b>"));
 }
+
+#[tokio::test]
+async fn a_stopped_run_with_lapsing_coverage_is_called_out() {
+    let w = common::Web::new().await;
+    let now = w.f.env.now();
+    let lapse = serde_json::json!({"coverage_lapses_at": now + 3.0 * 3600.0});
+    w.f.db
+        .write(move |tx| {
+            let id = runs::create(tx, runs::RunKind::Apply, "scheduler", now - 60.0)?;
+            runs::finish(tx, id, runs::RunStatus::Blocked, &lapse, now - 30.0)
+        })
+        .await
+        .unwrap();
+    let html = w.get("/").await.text();
+    assert!(html.contains("stopped by a safety check."), "{html}");
+    assert!(
+        html.contains("Coverage will lapse: the oldest active decision expires in 3 h"),
+        "{html}"
+    );
+}

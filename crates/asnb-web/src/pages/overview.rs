@@ -176,13 +176,29 @@ async fn overview(State(state): State<AppState>, ident: Identity, parts: Parts) 
         .as_ref()
         .filter(|r| !running && matches!(r.status, RunStatus::Failed | RunStatus::Blocked))
     {
-        let what = if r.status == RunStatus::Failed {
-            "The last run failed."
+        let mut what = if r.status == RunStatus::Failed {
+            "The last run failed.".to_owned()
         } else {
-            "The last run was stopped by a safety check."
+            "The last run was stopped by a safety check.".to_owned()
         };
+        let lapse = r
+            .summary
+            .as_ref()
+            .filter(|_| r.status == RunStatus::Blocked)
+            .and_then(|s| s.get("coverage_lapses_at"))
+            .and_then(serde_json::Value::as_f64);
+        if let Some(t) = lapse {
+            what.push_str(&format!(
+                " Coverage will lapse: the oldest active decision expires {}, before the next run.",
+                if t > now {
+                    format!("in {}", span_text(t - now))
+                } else {
+                    "now".to_owned()
+                }
+            ));
+        }
         attention.push(Attention {
-            text: what.to_owned(),
+            text: what,
             href: Some(format!("/runs/{}", r.id)),
             link: "View run",
         });

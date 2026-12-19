@@ -73,7 +73,14 @@ impl RunKind {
         }
     }
     fn parse(s: &str) -> RunKind {
-        if s == "apply" { RunKind::Apply } else { RunKind::Plan }
+        match s {
+            "apply" => RunKind::Apply,
+            "plan" => RunKind::Plan,
+            other => {
+                tracing::warn!("Unknown run kind {other:?} in the database, read as plan");
+                RunKind::Plan
+            }
+        }
     }
 }
 
@@ -237,9 +244,16 @@ pub fn finish(
             e => Err(e),
         })?;
     if let Some(oldest) = oldest {
+        // the newest apply run stays however many plan runs follow it: the scheduler's next run is anchored on it
+        let anchor: i64 = tx.query_row("SELECT COALESCE(MAX(id), 0) FROM runs WHERE kind='apply'", [], |r| {
+            r.get(0)
+        })?;
         for table in ["run_changes", "run_log", "plan_snapshot", "runs"] {
             let column = if table == "runs" { "id" } else { "run_id" };
-            tx.execute(&format!("DELETE FROM {table} WHERE {column} < ?"), [oldest])?;
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE {column} < ? AND {column} != ?"),
+                [oldest, anchor],
+            )?;
         }
     }
     Ok(())
@@ -406,4 +420,44 @@ pub fn load_plan(c: &Connection, run_id: i64) -> Result<Option<Ranges>, StoreErr
         return Ok(None);
     }
     Ok(Some(ranges_of(c, "plan_snapshot", "run_id", Some(run_id))?))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use std::io;
+    use std::sync::{Arc, Mutex};
+
+    use super::RunKind;
+
+    #[derive(Clone, Default)]
+    struct Capture(Arc<Mutex<Vec<u8>>>);
+
+    impl io::Write for Capture {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn an_unknown_run_kind_is_logged() {
+        let out = Capture::default();
+        let writer = out.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(move || writer.clone())
+            .with_ansi(false)
+            .finish();
+        tracing::subscriber::with_default(subscriber, || {
+            assert_eq!(RunKind::parse("apply"), RunKind::Apply);
+            assert_eq!(RunKind::parse("plan"), RunKind::Plan);
+            assert!(out.0.lock().unwrap().is_empty());
+            assert_eq!(RunKind::parse("sync"), RunKind::Plan);
+        });
+        let text = String::from_utf8(out.0.lock().unwrap().clone()).unwrap();
+        assert!(text.contains("Unknown run kind \"sync\""), "{text}");
+    }
 }

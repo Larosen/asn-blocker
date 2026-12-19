@@ -30,6 +30,8 @@ const TYPES: [(&str, Block, DecisionType); 2] = [
     ("ban", Block::Ban, DecisionType::Ban),
     ("captcha", Block::Captcha, DecisionType::Captcha),
 ];
+/// The summary key of a stopped run whose coverage ends before the next run: when the oldest decision expires.
+pub const LAPSE_KEY: &str = "coverage_lapses_at";
 /// Deletions between two progress updates.
 const DELETE_BATCH: usize = 200;
 
@@ -259,6 +261,12 @@ impl Engine {
                 log_or_warn(cx.log("CrowdSec unchanged – confirm in the UI to apply anyway.").await);
                 st.summary.insert("stopped".to_owned(), json!(reasons));
                 notice = reasons.join("; ");
+                if let Some(t) = st.summary.get(LAPSE_KEY).and_then(Value::as_f64) {
+                    let hours = ((t - self.inner.env.now()).max(0.0) / 3600.0).ceil();
+                    notice.push_str(&format!(
+                        ". Coverage will lapse: the oldest active decision expires in {hours} h, before the next run"
+                    ));
+                }
                 RunStatus::Blocked
             }
             Err(Stop::Failed(m)) => {
@@ -398,6 +406,13 @@ impl Ctx {
         let desired = match &job.plan {
             Some((id, _, ranges)) => {
                 self.log(&format!("Applying the stored plan of run #{id}")).await?;
+                // the stored ranges get the same guard as freshly evaluated ones
+                let nets = |l: &[String]| parse_lenient(l.iter().map(String::as_str));
+                let stored = evaluate::Ranges {
+                    ban: nets(&ranges.ban),
+                    captcha: nets(&ranges.captcha),
+                };
+                evaluate::check_protected(&stored, &eval.protected)?;
                 ranges.clone()
             }
             None => store_ranges(&eval.ranges),
@@ -550,6 +565,21 @@ impl Ctx {
             return Ok(());
         }
         if !reasons.is_empty() {
+            // a stopped run renews nothing: say when the oldest decision runs out if that is before the next run
+            let next = inner.env.now() + f64::from(cfg.interval_hours) * 3600.0;
+            let oldest = listed
+                .then(|| {
+                    current
+                        .iter()
+                        .flatten()
+                        .map(|d| d.until)
+                        .filter(|u| u.is_finite())
+                        .reduce(f64::min)
+                })
+                .flatten();
+            if let Some(t) = oldest.filter(|t| *t < next) {
+                st.summary.insert(LAPSE_KEY.to_owned(), json!(t));
+            }
             return Err(Stop::Blocked(reasons));
         }
         if let Some((id, _)) = &job.confirmed {
