@@ -21,6 +21,7 @@ FIXTURE=$ROOT/crates/asnb-store/tests/fixtures/v5_full/input.sql
 # Rows the server never changes on its own: they must survive the upgrade and the rollback in number. The others
 # (runs, attackers, sessions, cache) are pruned by age on the first scheduler tick, and settings gains step 6's keys.
 TABLES="policies asn_names watch_ips applied"
+KEPT="asn_names watch_ips applied"
 # Every table of schema 5: the backup is a copy taken before any step, so all of them must match the original.
 ALL_TABLES="$TABLES attack_ips audit_log cache exempt_index run_changes run_log runs sessions settings"
 
@@ -93,9 +94,11 @@ echo "ok"
 say "2. upgrade from schema 5"
 d=$(fresh_dir upgrade)
 [ "$(q "$d" 'PRAGMA user_version')" = 5 ] || die "fixture is not at schema 5"
-before=$(counts "q $d")
 before_all=$(counts "q $d" "$ALL_TABLES")
 before_audit=$(q "$d" 'SELECT count(*) FROM audit_log')
+# both releases delete expired policies (the fixture has one; 0.7.17 on start, 1.0 on its first tick): count live ones
+live() { $1 "SELECT count(*) FROM policies WHERE expires_at IS NULL OR expires_at > unixepoch()"; }
+before_live="$(counts "q $d" "$KEPT") live_policies=$(live "q $d")"
 [ "$(q "$d" 'SELECT count(*) FROM policies')" -gt 0 ] || die "fixture has no policies"
 # the dry run works with the 16 MB /tmp of the shipped compose file (its scratch copy lives in /data), changes nothing
 # and leaves nothing behind
@@ -113,8 +116,8 @@ docker stop -t 10 ct-upgrade >/dev/null
 sudo test ! -e "$d/asn-blocker.db-wal" || die "a -wal file is left after a clean stop"
 sudo test ! -e "$d/asn-blocker.db-shm" || die "a -shm file is left after a clean stop"
 [ "$(q "$d" 'PRAGMA user_version')" = 6 ] || die "schema is not 6 after the upgrade"
-after=$(counts "q $d")
-[ "$before" = "$after" ] || die "rows changed by the upgrade: before:$before after:$after"
+after="$(counts "q $d" "$KEPT") live_policies=$(live "q $d")"
+[ "$before_live" = "$after" ] || die "rows changed by the upgrade: before:$before_live after:$after"
 [ "$(q "$d" 'SELECT count(*) FROM audit_log')" -ge "$before_audit" ] || die "audit rows were lost"
 [ "$(q "$d" "SELECT count(*) FROM sqlite_master WHERE name='plan_snapshot'")" = 1 ] || die "no plan_snapshot table"
 sudo test -f "$d/asn-blocker.db.schema-v5.bak" || die "no schema-v5.bak"
@@ -131,7 +134,8 @@ rollback() { # <dir> <label>: restore the backup, delete -wal/-shm, start the ol
   wait_healthy "$c" 120
   docker stop -t 10 "$c" >/dev/null
   [ "$(q "$d" 'PRAGMA user_version')" = 5 ] || die "$label: the old release is not on schema 5"
-  [ "$(counts "q $d")" = "$before" ] || die "$label: the v5 data differs after the rollback: before:$before after:$(counts "q $d")"
+  local after; after="$(counts "q $d" "$KEPT") live_policies=$(live "q $d")"
+  [ "$after" = "$before_live" ] || die "$label: the v5 data differs after the rollback: before:$before_live after:$after"
   echo "ok"
 }
 
