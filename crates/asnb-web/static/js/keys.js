@@ -62,6 +62,18 @@
     }
   });
 
+  // The apply bar links to the running run; on that run's own page it is redundant, so it hides itself there.
+  function markHere() {
+    var host = document.getElementById("apply-bar");
+    var link = host && host.querySelector("a[href^='/runs/']");
+    if (host) {
+      host.setAttribute("data-here", link && link.getAttribute("href") === window.location.pathname ? "true" : "false");
+    }
+  }
+  document.addEventListener("DOMContentLoaded", markHere);
+  document.addEventListener("htmx:afterSettle", markHere);
+  document.addEventListener("htmx:sseMessage", markHere);
+
   // Not on a reload, back or the first visit: a reader who has just followed a link starts at the heading.
   document.addEventListener("DOMContentLoaded", function () {
     var nav = window.performance && performance.getEntriesByType ? performance.getEntriesByType("navigation")[0] : null;

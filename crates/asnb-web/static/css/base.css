@@ -122,6 +122,10 @@ select, input, textarea { font: inherit; color: var(--text); background: var(--s
 .toast.error { border-left-color: var(--block); }
 .apply-bar { position: fixed; left: 50%; bottom: var(--s4); transform: translateX(-50%); padding: var(--s2) var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 4px 16px oklch(0 0 0 / 0.2); z-index: 10; }
 .apply-bar[data-pending="false"][data-running="false"] { display: none; }
+/* On the page of the running run the bar's "View" would lead nowhere, so the bar steps aside. */
+#apply-bar[data-here="true"] .apply-bar[data-running="true"] { display: none; }
+/* A heading that only takes the focus after navigation is not a control: no ring around it. */
+h1[tabindex="-1"]:focus { outline: none; }
 .apply-bar[data-pending="true"] { border-color: var(--captcha); }
 .box { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: var(--s4); }
 .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
