@@ -124,7 +124,7 @@ fn cli_commands() {
     let listing = names(v5.path());
     let (code, out) = run(v5.path(), &["migrate", "--dry-run"]);
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("Schema 5 -> 6"), "{out}");
+    assert!(out.contains("Schema 5 -> 7"), "{out}");
     assert_eq!(std::fs::read(v5.path().join("asn-blocker.db")).unwrap(), before);
     assert_eq!(names(v5.path()), listing);
 
@@ -146,7 +146,7 @@ fn migrate_dry_run_works_in_the_data_dir_and_leaves_nothing() {
         .unwrap();
     let text = String::from_utf8_lossy(&out.stdout);
     assert_eq!(out.status.code(), Some(0), "{text}");
-    assert!(text.contains("Schema 5 -> 6"), "{text}");
+    assert!(text.contains("Schema 5 -> 7"), "{text}");
     let mut after: Vec<_> = std::fs::read_dir(d).unwrap().map(|e| e.unwrap().file_name()).collect();
     let mut before = before;
     before.sort();
