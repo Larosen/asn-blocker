@@ -35,7 +35,7 @@ fn addr(a: &[u8]) -> Option<IpAddr> {
 /// The login sessions with a public remote address (at most [`MAX_SESSIONS`]); a trailing partial record is ignored.
 pub fn parse(bytes: &[u8]) -> Vec<Session> {
     let mut out = Vec::new();
-    for r in bytes.chunks_exact(SIZE) {
+    for r in bytes.as_chunks::<SIZE>().0 {
         if i16::from_le_bytes([r[0], r[1]]) != USER_PROCESS {
             continue;
         }
