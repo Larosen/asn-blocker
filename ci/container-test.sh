@@ -113,7 +113,7 @@ after=$(counts "q $d")
 [ "$before" = "$after" ] || die "rows changed by the upgrade: before:$before after:$after"
 [ "$(q "$d" 'SELECT count(*) FROM audit_log')" -ge "$before_audit" ] || die "audit rows were lost"
 [ "$(q "$d" "SELECT count(*) FROM sqlite_master WHERE name='plan_snapshot'")" = 1 ] || die "no plan_snapshot table"
-[ -f "$d/asn-blocker.db.schema-v5.bak" ] || die "no schema-v5.bak"
+sudo test -f "$d/asn-blocker.db.schema-v5.bak" || die "no schema-v5.bak"
 [ "$(bakq "$d" 'PRAGMA user_version')" = 5 ] || die "schema-v5.bak is not at schema 5"
 [ "$(counts "bakq $d" "$ALL_TABLES")" = "$before_all" ] || die "schema-v5.bak differs from the original data"
 sudo test ! -e "$d/asn-blocker.db-wal" || die "a -wal file is left after a clean stop"
