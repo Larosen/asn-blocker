@@ -49,11 +49,12 @@ wait_healthy() {
   die "$c did not become healthy"
 }
 
-# start <name> <image> <data dir or volume>
+# start <name> <image> <data dir or volume> [docker run options]
 start() {
-  docker run -d --name "$1" --health-interval 2s --health-start-period 0s --health-retries 30 \
-    -v "$3:/data" "$2" >/dev/null
-  containers+=("$1")
+  local name=$1 image=$2 data=$3; shift 3
+  docker run -d --name "$name" --health-interval 2s --health-start-period 0s --health-retries 30 \
+    -v "$data:/data" "$@" "$image" >/dev/null
+  containers+=("$name")
 }
 
 # fresh_dir <name>: a data directory with the schema-5 fixture, owned by UID 10001
@@ -125,11 +126,12 @@ rollback() { # <dir> <label>: restore the backup, delete -wal/-shm, start the ol
   local d=$1 label=$2 c=ct-rollback-$2
   sudo cp "$d/asn-blocker.db.schema-v5.bak" "$d/asn-blocker.db"
   sudo rm -f "$d/asn-blocker.db-wal" "$d/asn-blocker.db-shm"
-  start "$c" "$OLD" "$d"
+  # no network: with the fixture's empty asn_names table the old release would download the ASN list at once
+  start "$c" "$OLD" "$d" --network none
   wait_healthy "$c" 120
   docker stop -t 10 "$c" >/dev/null
   [ "$(q "$d" 'PRAGMA user_version')" = 5 ] || die "$label: the old release is not on schema 5"
-  [ "$(counts "q $d")" = "$before" ] || die "$label: the v5 data differs after the rollback"
+  [ "$(counts "q $d")" = "$before" ] || die "$label: the v5 data differs after the rollback: before:$before after:$(counts "q $d")"
   echo "ok"
 }
 
