@@ -108,6 +108,9 @@ docker logs ct-upgrade 2>&1 | grep -q "migrated from schema 5 to 6" || { docker 
 docker exec ct-upgrade asn-blocker protect --list >/dev/null || die "protect --list failed on the migrated data"
 docker stop -t 10 ct-upgrade >/dev/null
 [ "$(docker inspect -f '{{.State.ExitCode}}' ct-upgrade)" = 0 ] || die "the stop was not clean"
+# before any sqlite3 call: a read-only open of a WAL database as root creates -wal and -shm and leaves them
+sudo test ! -e "$d/asn-blocker.db-wal" || die "a -wal file is left after a clean stop"
+sudo test ! -e "$d/asn-blocker.db-shm" || die "a -shm file is left after a clean stop"
 [ "$(q "$d" 'PRAGMA user_version')" = 6 ] || die "schema is not 6 after the upgrade"
 after=$(counts "q $d")
 [ "$before" = "$after" ] || die "rows changed by the upgrade: before:$before after:$after"
@@ -116,8 +119,6 @@ after=$(counts "q $d")
 sudo test -f "$d/asn-blocker.db.schema-v5.bak" || die "no schema-v5.bak"
 [ "$(bakq "$d" 'PRAGMA user_version')" = 5 ] || die "schema-v5.bak is not at schema 5"
 [ "$(counts "bakq $d" "$ALL_TABLES")" = "$before_all" ] || die "schema-v5.bak differs from the original data"
-sudo test ! -e "$d/asn-blocker.db-wal" || die "a -wal file is left after a clean stop"
-sudo test ! -e "$d/asn-blocker.db-shm" || die "a -shm file is left after a clean stop"
 echo "ok"
 
 rollback() { # <dir> <label>: restore the backup, delete -wal/-shm, start the old release, check the v5 data
