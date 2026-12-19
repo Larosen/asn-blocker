@@ -10,6 +10,7 @@
 
 mod legacy;
 mod v6;
+mod v7;
 
 use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions, Permissions};
@@ -25,7 +26,7 @@ use crate::StoreError;
 pub use legacy::import_prototype;
 
 /// The highest schema version this release knows.
-pub const LATEST: u32 = 6;
+pub const LATEST: u32 = 7;
 
 /// The schema of the last Python release (0.7.16). Its refusal of a newer database names `<db>.schema-v5.bak`.
 const PYTHON_LAST: u32 = 5;
@@ -56,13 +57,14 @@ pub fn steps(from: u32, to: u32) -> Vec<(u32, &'static str)> {
 
 type Step = fn(&Transaction<'_>, &mut Vec<String>) -> Result<(), StoreError>;
 
-const STEPS: [(u32, &str, Step); 6] = [
+const STEPS: [(u32, &str, Step); 7] = [
     (1, "base schema", legacy::base_schema),
     (2, "self-protection mode per ASN", legacy::protection_mode),
     (3, "lifetime of ASN rules", legacy::rule_lifetime),
     (4, "all rules in one policy table", legacy::policies),
     (5, "append-only run log, run phase and progress", legacy::run_log),
     (6, "first Rust release (secret, clean-ups, limits)", v6::rust_release),
+    (7, "request paths of the attacker history", v7::attack_paths),
 ];
 
 /// Brings the database open on `conn` (the file `db_file`, where the backups and the lock go; another file is refused)

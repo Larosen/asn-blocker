@@ -128,6 +128,7 @@ async fn alerts_honour_since_and_until_by_their_time() {
         f.push_alert(Alert {
             id: Some(id),
             created_at: at.map(str::to_owned),
+            paths: Vec::new(),
             ..Alert::default()
         });
     }
@@ -136,6 +137,7 @@ async fn alerts_honour_since_and_until_by_their_time() {
         id: Some(5),
         created_at: Some("2027-01-15T07:55:00Z".to_owned()),
         start_at: Some("2027-01-15T04:00:00Z".to_owned()),
+        paths: Vec::new(),
         ..Alert::default()
     });
     let ids = |q: AlertQuery| {

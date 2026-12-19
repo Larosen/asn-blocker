@@ -101,6 +101,7 @@ impl T {
             source: source(scope, ip, asn, name),
             start_at: Some(stamp.clone()),
             created_at: Some(stamp),
+            paths: Vec::new(),
         }
     }
 
@@ -298,6 +299,7 @@ async fn collection_pages_and_survives_reset() {
             source: source("Ip", &ip, "24940", "HETZNER-AS"),
             start_at: Some(start),
             created_at: Some(stamp),
+            paths: Vec::new(),
         });
     }
     assert_eq!(t.engine.collect_attackers("admin").await.unwrap(), 12_000);
@@ -457,6 +459,7 @@ async fn report_and_recommend() {
                     as_name: "OLD".to_owned(),
                     alerts: 3,
                     scenarios: BTreeSet::from(["a/b".to_owned()]),
+                    paths: Default::default(),
                     last_seen: T0,
                 }],
             )?;
@@ -481,6 +484,7 @@ async fn report_and_recommend() {
                     as_name: "NEW".to_owned(),
                     alerts: 1,
                     scenarios: BTreeSet::from(["a/b".to_owned()]),
+                    paths: Default::default(),
                     last_seen: T0,
                 })
                 .collect();
