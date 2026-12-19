@@ -20,6 +20,7 @@ use serde_json::json;
 
 use super::hxutil::with_toast;
 use super::hxutil::{CLOSE_DIALOG, Dialog, DialogPost, count_of, dialog_response, refuse, render, wants_fragment};
+use super::own;
 use crate::auth::{Identity, Subject, check_unsafe};
 use crate::shell::{NavItem, render_page};
 use crate::util::{span_text, utc_text};
@@ -67,6 +68,8 @@ struct Fields {
     mode: String,
     days: u32,
     confirm: String,
+    /// `1` once the user confirmed a rule for the network the request comes from.
+    confirm_own: String,
 }
 
 struct Choice {
@@ -393,6 +396,8 @@ enum Put {
     Protected,
     Consumer,
     Exists,
+    /// A new rule for the network the request comes from.
+    OwnNetwork,
 }
 
 async fn add(
@@ -412,6 +417,13 @@ async fn add(
     let action = parse_block(&f.action)?;
     let life = life_of(f.life)?;
     let confirmed = f.confirm == "1";
+    // A rule for the network the request comes from can lock the user out of this page.
+    let own_ip = if f.confirm_own == "1" {
+        None
+    } else {
+        own::covers_own_network(&state, &parts, asn).await
+    };
+    let guard_own = own_ip.is_some();
     let now = state.engine().env().now();
     let user = ident.user.clone();
     let put = state
@@ -429,6 +441,9 @@ async fn add(
             let capped = action == Block::Ban && protection::asns(tx, Some(ProtectMode::Captcha))?.contains(&asn);
             if exempt || capped {
                 return Ok(Put::Protected);
+            }
+            if guard_own {
+                return Ok(Put::OwnNetwork);
             }
             let name = info.map(|n| n.name).unwrap_or_default();
             let rule = NewAsnRule {
@@ -461,6 +476,35 @@ async fn add(
             StatusCode::CONFLICT,
             "That network already has a rule. Reload the page.",
         )),
+        Put::OwnNetwork => {
+            let what = if action == Block::Ban { "Block" } else { "Captcha" };
+            let mut vals = json!({"asn": asn.to_string(), "action": block_value(action), "confirm_own": "1"});
+            if confirmed {
+                vals["confirm"] = json!("1");
+            }
+            let d = Dialog {
+                title: format!("{what} your own network?"),
+                lines: vec![
+                    format!(
+                        "AS{asn} is the network you are connected from ({}).",
+                        own_ip.map(|i| i.to_string()).unwrap_or_default()
+                    ),
+                    "A rule for it can lock you out of this page.".to_owned(),
+                ],
+                list: Vec::new(),
+                link: None,
+                post: Some(DialogPost {
+                    url: "/attackers/rule".to_owned(),
+                    vals: vals.to_string(),
+                    label: format!("{what} anyway"),
+                    danger: true,
+                    target: "#att".to_owned(),
+                    swap: "morph:outerHTML",
+                    include: "#att-opts".to_owned(),
+                }),
+            };
+            dialog_response(&d)
+        }
         Put::Done => {
             let undo = json!({
                 "url": format!("/attackers/rule/{asn}/delete"),

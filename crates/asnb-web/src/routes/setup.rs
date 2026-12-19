@@ -212,7 +212,7 @@ async fn setup_post(
     match f.mode.as_str() {
         "proxy" => setup_proxy(&state, &parts, f).await,
         "local" => setup_local(&state, &parts, f).await,
-        "oidc" => setup_oidc(&state, f).await,
+        "oidc" => setup_oidc(&state, &parts, f).await,
         _ => Err(unprocessable("Choose a sign-in mode")),
     }
 }
@@ -338,11 +338,24 @@ pub(crate) fn clean_public_url(text: &str) -> Result<Option<String>, WebError> {
     Ok(Some(url.to_owned()))
 }
 
+/// Refuses a public URL that the Origin of the current request would not pass: every later save would be rejected as
+/// "Origin mismatch" and the administrator locked out.
+pub(crate) async fn check_public_url_origin(state: &AppState, parts: &Parts, public_url: &str) -> Result<(), WebError> {
+    if auth::origin_matches(state, parts, Some(public_url)).await {
+        Ok(())
+    } else {
+        Err(unprocessable(
+            "Public URL does not match the address this page was opened at. Open the UI at the public URL, or fix the URL.",
+        ))
+    }
+}
+
 /// Stores the OIDC settings and sends the browser through the sign-in. The mode stays unset until
 /// [`finish_oidc_setup`] runs after the first successful sign-in.
-async fn setup_oidc(state: &AppState, f: SetupForm) -> Result<Response, WebError> {
+async fn setup_oidc(state: &AppState, parts: &Parts, f: SetupForm) -> Result<Response, WebError> {
     let public_url = clean_public_url(&f.public_url)?
         .ok_or_else(|| unprocessable("Public URL is required for OpenID Connect (the redirect address)"))?;
+    check_public_url_origin(state, parts, &public_url).await?;
     let issuer = f.oidc_issuer.trim().to_owned();
     let has_host = issuer
         .split_once("://")
@@ -422,20 +435,23 @@ async fn setup_oidc(state: &AppState, f: SetupForm) -> Result<Response, WebError
     if !done {
         return Err(already_set());
     }
-    state.auth().start_oidc_setup(now);
+    state
+        .auth()
+        .oidc_setup
+        .start(now, auth::pre_owner(&parts.headers).unwrap_or_default());
     Ok(Redirect::to("/auth/oidc/start?setup=1").into_response())
 }
 
 /// True while an OIDC setup was started within the last 30 minutes and is not finished.
 pub fn oidc_setup_pending(state: &AppState) -> bool {
-    state.auth().oidc_setup_open(state.engine().env().now())
+    state.auth().oidc_setup.open(state.engine().env().now())
 }
 
 /// Called by the OIDC callback after the first successful sign-in of a setup: sets the mode, ends the setup token and
 /// audits `setup.auth {mode: oidc}` for `user`, in one transaction.
 pub async fn finish_oidc_setup(state: &AppState, user: &str) -> Result<(), WebError> {
     let now = state.engine().env().now();
-    if !state.auth().oidc_setup_open(now) {
+    if !state.auth().oidc_setup.open(now) {
         return Err(WebError::status(
             StatusCode::FORBIDDEN,
             "The setup has expired, please start it again",
@@ -457,7 +473,7 @@ pub async fn finish_oidc_setup(state: &AppState, user: &str) -> Result<(), WebEr
     if !done {
         return Err(already_set());
     }
-    state.auth().clear_oidc_setup();
+    state.auth().oidc_setup.clear();
     Ok(())
 }
 

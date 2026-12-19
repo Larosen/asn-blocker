@@ -234,6 +234,8 @@ async fn reset_auth() -> Result<ExitCode, String> {
     let at = now();
     db.write(move |tx| {
         settings::put(tx, &keys::AUTH_MODE, &None)?;
+        // A wrong public URL would reject every POST of the setup page as an Origin mismatch.
+        settings::put(tx, &keys::PUBLIC_URL, &None)?;
         asnb_store::sessions::delete_all(tx)?;
         audit::record(tx, at, CLI_USER, "auth.reset", None)
     })

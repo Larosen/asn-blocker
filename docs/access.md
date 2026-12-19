@@ -41,7 +41,16 @@ In short:
 - Limit who may sign in with allowed users or groups. If both are empty, you have to tick that any account at the
   provider may sign in.
 - Tick **Keep local sign-in as a fallback** if you want the local account to work when the provider is down. If you
-  lock yourself out anyway, `docker exec asn-blocker asn-blocker reset-auth` returns to the setup page.
+  lock yourself out anyway, `docker exec asn-blocker asn-blocker reset-auth` returns to the setup page. The
+  fallback sign-in is on the `/login` page, and a local session ends as soon as the fallback is switched off.
+- The **Public URL** has to be the address you have open when you save: a URL the browser's `Origin` would not match
+  is refused, because every later save would fail. The default ports (`:443` for https, `:80` for http) may be
+  written or left out. `reset-auth` clears the public URL together with the sign-in mode, so a wrong one cannot
+  keep the setup page from working.
+- Saving a new local password or user name, or other allowed users, groups or provider settings ends every other
+  session. The session you save from stays signed in until it expires, even if the new rules would no longer admit
+  you, so you can still correct a mistake.
+- Trusted proxies shorter than `/8` (IPv4) or `/16` (IPv6) are refused.
 
 The sign-in error page names the reason: provider unreachable, wrong client secret, user not allowed, expired
 attempt. Failed and denied attempts are in the audit log (**Log**).

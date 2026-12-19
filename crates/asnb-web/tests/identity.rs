@@ -407,11 +407,53 @@ async fn proxy_sign_in_teaches_a_name_only_when_valid() {
     // A valid sign-in starts the learning.
     let r = t.get("/whoami", "10.0.0.7", &[("remote-user", "alice")]).await;
     assert_eq!(r.status, StatusCode::OK);
-    for _ in 0..200 {
+    // The lookup runs in a spawned task that first reads the database on a blocking thread: wait for it by time.
+    for _ in 0..2000 {
         if res.ptr_calls() > 0 {
             break;
         }
-        tokio::task::yield_now().await;
+        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
     }
     assert_eq!(res.ptr_calls(), 1);
+}
+
+#[tokio::test]
+async fn origin_check_ignores_default_ports() {
+    let t = t_with_local().await;
+    t.session("tok", 43_200.0).await;
+    let token = t.get("/csrf", "1.2.3.4", &[("cookie", "asnb_session=tok")]).await.body;
+    let status = |origin: &'static str, host: &'static str| {
+        let (t, token) = (&t, token.clone());
+        async move {
+            let h = [
+                ("cookie", "asnb_session=tok"),
+                ("x-csrf-token", token.as_str()),
+                ("origin", origin),
+                ("host", host),
+            ];
+            t.send(Method::POST, "/unsafe", "1.2.3.4", &h, "").await.status
+        }
+    };
+    // Host rules: a browser leaves the default port out of Origin, and a proxy may add it to Host.
+    assert_eq!(status("https://asnb.local", "asnb.local:443").await, StatusCode::OK);
+    assert_eq!(status("http://asnb.local", "asnb.local:80").await, StatusCode::OK);
+    assert_eq!(status("https://asnb.local:443", "asnb.local").await, StatusCode::OK);
+    assert_eq!(
+        status("http://asnb.local", "asnb.local:8080").await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        status("http://asnb.local", "asnb.local:443").await,
+        StatusCode::FORBIDDEN
+    );
+    // public_url, written with or without the default port.
+    t.set(&keys::PUBLIC_URL, Some("https://asnb.example:443".to_owned()))
+        .await;
+    assert_eq!(status("https://asnb.example", "x").await, StatusCode::OK);
+    t.set(&keys::PUBLIC_URL, Some("https://asnb.example".to_owned())).await;
+    assert_eq!(status("https://asnb.example:443", "x").await, StatusCode::OK);
+    t.set(&keys::PUBLIC_URL, Some("http://asnb.example:80".to_owned()))
+        .await;
+    assert_eq!(status("http://asnb.example", "x").await, StatusCode::OK);
+    assert_eq!(status("https://asnb.example:8443", "x").await, StatusCode::FORBIDDEN);
 }

@@ -74,51 +74,116 @@ impl NotifyGate {
     }
 }
 
-/// Runtime state of sign-in: the throttle and the hashing slots.
-#[derive(Default)]
+/// Runtime state of sign-in: the throttles and the hashing slots.
 pub struct AuthRuntime {
     pub throttle: Throttle,
+    /// Per client address, for `/auth/oidc/*`: a sign-in is two requests, so the limits are wider.
+    pub oidc_throttle: Throttle,
     pub slots: HashSlots,
-    oidc_setup_at: Mutex<Option<f64>>,
-    oidc_switch_at: Mutex<Option<f64>>,
+    /// A started OIDC setup, bound to the browser that posted the setup form.
+    pub(crate) oidc_setup: OidcWindow,
+    /// A started switch to OIDC, bound to the administrator's session.
+    pub(crate) oidc_switch: OidcWindow,
+    oidc_failed: Mutex<HashMap<String, f64>>,
 }
 
-/// How long a started OIDC setup may take to finish.
+impl Default for AuthRuntime {
+    fn default() -> AuthRuntime {
+        AuthRuntime {
+            throttle: Throttle::new(),
+            oidc_throttle: Throttle::with_limits(60, 240),
+            slots: HashSlots::default(),
+            oidc_setup: OidcWindow::default(),
+            oidc_switch: OidcWindow::default(),
+            oidc_failed: Mutex::new(HashMap::new()),
+        }
+    }
+}
+
+/// How long a started OIDC setup or switch may take to finish, and how often a failed OIDC sign-in is audited per
+/// address.
 const OIDC_SETUP_WINDOW: f64 = 1800.0;
+const OIDC_FAIL_WINDOW: f64 = 900.0;
+const OIDC_FAIL_KEYS: usize = 10_000;
+
+struct Window {
+    at: f64,
+    owner: String,
+    nonce: String,
+}
+
+/// An unfinished OIDC setup or switch: who started it, and the nonce of the sign-in that may finish it.
+#[derive(Default)]
+pub(crate) struct OidcWindow(Mutex<Option<Window>>);
+
+impl OidcWindow {
+    fn with<T>(&self, f: impl FnOnce(&mut Option<Window>) -> T) -> T {
+        f(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Opens the window at `now` for `owner`; an earlier nonce is forgotten.
+    pub(crate) fn start(&self, now: f64, owner: String) {
+        self.with(|w| {
+            *w = Some(Window {
+                at: now,
+                owner,
+                nonce: String::new(),
+            });
+        });
+    }
+
+    /// True while a window opened within the last 30 minutes is unfinished.
+    pub(crate) fn open(&self, now: f64) -> bool {
+        self.with(|w| w.as_ref().is_some_and(|w| now - w.at < OIDC_SETUP_WINDOW))
+    }
+
+    /// For the sign-in start: when the window is open and `owner` started it, remembers `nonce` as the one sign-in
+    /// that may finish it.
+    pub(crate) fn claim(&self, now: f64, owner: &str, nonce: &str) -> bool {
+        self.with(|w| match w {
+            Some(w)
+                if now - w.at < OIDC_SETUP_WINDOW && crate::auth::constant_eq(w.owner.as_bytes(), owner.as_bytes()) =>
+            {
+                w.nonce = nonce.to_owned();
+                true
+            }
+            _ => false,
+        })
+    }
+
+    /// For the callback: true when the window is open and `nonce` is the one [`OidcWindow::claim`] stored.
+    pub(crate) fn confirmed(&self, now: f64, nonce: &str) -> bool {
+        self.with(|w| {
+            w.as_ref().is_some_and(|w| {
+                now - w.at < OIDC_SETUP_WINDOW
+                    && !w.nonce.is_empty()
+                    && crate::auth::constant_eq(w.nonce.as_bytes(), nonce.as_bytes())
+            })
+        })
+    }
+
+    pub(crate) fn clear(&self) {
+        self.with(|w| *w = None);
+    }
+}
 
 impl AuthRuntime {
-    /// Notes that an OIDC setup was started at `now`.
-    pub fn start_oidc_setup(&self, now: f64) {
-        *self.oidc_setup_at.lock().unwrap_or_else(PoisonError::into_inner) = Some(now);
-    }
-
-    /// True while an OIDC setup started within the last 30 minutes is unfinished.
-    pub fn oidc_setup_open(&self, now: f64) -> bool {
-        self.oidc_setup_at
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .is_some_and(|at| now - at < OIDC_SETUP_WINDOW)
-    }
-
-    /// Notes that a switch to OIDC was started at `now` (it takes effect after a sign-in).
-    pub fn start_oidc_switch(&self, now: f64) {
-        *self.oidc_switch_at.lock().unwrap_or_else(PoisonError::into_inner) = Some(now);
-    }
-
-    /// True while a switch to OIDC started within the last 30 minutes is unfinished.
-    pub fn oidc_switch_open(&self, now: f64) -> bool {
-        self.oidc_switch_at
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .is_some_and(|at| now - at < OIDC_SETUP_WINDOW)
-    }
-
-    pub fn clear_oidc_switch(&self) {
-        *self.oidc_switch_at.lock().unwrap_or_else(PoisonError::into_inner) = None;
-    }
-
-    pub fn clear_oidc_setup(&self) {
-        *self.oidc_setup_at.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    /// True the first time a failed OIDC sign-in of `ip` is seen within 15 minutes: only that one is audited.
+    pub fn oidc_failure_unaudited(&self, ip: &str, now: f64) -> bool {
+        let mut m = self.oidc_failed.lock().unwrap_or_else(PoisonError::into_inner);
+        if m.len() > OIDC_FAIL_KEYS {
+            m.retain(|_, at| now - *at < OIDC_FAIL_WINDOW);
+            if m.len() > OIDC_FAIL_KEYS {
+                m.clear();
+            }
+        }
+        match m.get(ip) {
+            Some(at) if now - at < OIDC_FAIL_WINDOW => false,
+            _ => {
+                m.insert(ip.to_owned(), now);
+                true
+            }
+        }
     }
 }
 

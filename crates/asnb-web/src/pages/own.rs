@@ -33,6 +33,12 @@ pub(crate) async fn asns_of(state: &AppState, ip: IpAddr) -> Vec<u32> {
     asns
 }
 
+/// Whether a new rule for `asn` covers the network the request comes from: the address, if so.
+pub(crate) async fn covers_own_network(state: &AppState, parts: &Parts, asn: u32) -> Option<IpAddr> {
+    let ip = client_ip(state, parts).await?;
+    asns_of(state, ip).await.contains(&asn).then_some(ip)
+}
+
 /// What the last applied state does to `ip`, unless the address is protected (then nothing can happen to it).
 pub(crate) async fn applied_risk(state: &AppState, ip: IpAddr) -> Result<Option<Block>, WebError> {
     let (applied, protected) = state

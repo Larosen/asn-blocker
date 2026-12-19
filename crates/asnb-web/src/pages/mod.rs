@@ -4,7 +4,7 @@ use axum::Router;
 
 use crate::AppState;
 
-mod allow;
+pub(crate) mod allow;
 mod attackers;
 mod check;
 mod hxutil;

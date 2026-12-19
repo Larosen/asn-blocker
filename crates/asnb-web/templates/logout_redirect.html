@@ -1,0 +1,7 @@
+{% extends "plain_base.html" %}
+{% block head %}<meta http-equiv="refresh" content="0; url={{ url }}">{% endblock %}
+{% block title %}Signed out{% endblock %}
+{% block content %}
+<h1>Signed out</h1>
+<p><a href="{{ url }}">Continue to the identity provider to finish signing out</a></p>
+{% endblock %}

@@ -24,7 +24,7 @@ use sha2::{Digest, Sha256};
 use super::OidcError;
 use super::http::{Request, send};
 use super::provider::{Provider, discover};
-use crate::auth::{COOKIE, cookie_value, sign_in, token_hash};
+use crate::auth::{COOKIE, LOCAL_PREFIX, cookie_value, sign_in, token_hash};
 use crate::net;
 use crate::pages::settings::finish_oidc_switch;
 use crate::routes::setup::finish_oidc_setup;
@@ -125,12 +125,20 @@ async fn fail(state: &AppState, parts: &Parts, cfg: &Cfg, e: OidcError) -> Resul
         OidcError::Denied { username } => (clean(username, 200), "login.denied"),
         _ => ("-".to_owned(), "login.failed"),
     };
-    let detail = json!({"ip": ip, "mode": "oidc", "reason": e.reason()});
     let now = state.engine().env().now();
-    state
-        .db()
-        .write(move |tx| audit::record(tx, now, &user, action, Some(&detail)).map(|_| ()))
-        .await?;
+    // Hits of a deployment that does not use OIDC are noise, and failures are audited once per address and window.
+    let audited = match &e {
+        OidcError::NotConfigured if cfg.mode != Some(AuthMode::Oidc) => false,
+        OidcError::Denied { .. } => true,
+        _ => state.auth().oidc_failure_unaudited(&ip, now),
+    };
+    if audited {
+        let detail = json!({"ip": ip, "mode": "oidc", "reason": e.reason()});
+        state
+            .db()
+            .write(move |tx| audit::record(tx, now, &user, action, Some(&detail)).map(|_| ()))
+            .await?;
+    }
     let fallback = state
         .db()
         .read(|c| settings::get_strict(c, &keys::OIDC_LOCAL_FALLBACK))
@@ -175,6 +183,9 @@ struct Pending {
     /// A switch from another mode to OIDC (sign-in settings).
     #[serde(default)]
     w: bool,
+    /// Which sign-in may finish a pending setup or switch (see `OidcWindow`).
+    #[serde(default)]
+    b: String,
 }
 
 fn seal(secret: &str, p: &Pending) -> Result<String, WebError> {
@@ -184,6 +195,9 @@ fn seal(secret: &str, p: &Pending) -> Result<String, WebError> {
 }
 
 fn unseal(secret: &str, value: &str) -> Option<Pending> {
+    if secret.is_empty() {
+        return None;
+    }
     let (body, tag) = value.split_once('.')?;
     let bytes = unhex(tag)?;
     mac(secret, &format!("oidc:{body}")).ok()?.verify_slice(&bytes).ok()?;
@@ -199,14 +213,46 @@ async fn provider(state: &AppState, issuer: &str) -> Result<Arc<Provider>, OidcE
     Ok(p)
 }
 
+/// Counts the request against the per-address limit of the OIDC routes.
+async fn throttle(state: &AppState, parts: &Parts, now: f64) -> Result<(), WebError> {
+    let ip = client(state, parts).await;
+    if let Err(locked) = state.auth().oidc_throttle.attempt(&ip, now) {
+        if locked.audit {
+            crate::routes::audit_row(
+                state,
+                "-",
+                "login.locked",
+                json!({"ip": clean(&ip, 200), "mode": "oidc"}),
+            )
+            .await?;
+        }
+        return Err(WebError::status(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Too many sign-in attempts, please try again later",
+        ));
+    }
+    Ok(())
+}
+
 async fn start(State(state): State<AppState>, parts: Parts) -> Result<Response, WebError> {
     let cfg = load(&state).await?;
     let now = state.engine().env().now();
+    throttle(&state, &parts, now).await?;
     let q = query(&parts);
-    let setup = q.get("setup").is_some_and(|v| v == "1") && cfg.mode.is_none() && state.auth().oidc_setup_open(now);
+    let nonce = random_token(18)?;
+    // A setup belongs to the browser that posted the setup form, a switch to the administrator who saved it.
+    let setup = q.get("setup").is_some_and(|v| v == "1")
+        && cfg.mode.is_none()
+        && crate::auth::pre_owner(&parts.headers).is_some_and(|o| state.auth().oidc_setup.claim(now, &o, &nonce));
     let switch = q.get("switch").is_some_and(|v| v == "1")
         && cfg.mode.is_some_and(|m| m != AuthMode::Oidc)
-        && state.auth().oidc_switch_open(now);
+        && match crate::auth::identity_of(&state, &parts).await? {
+            Some(id) => state
+                .auth()
+                .oidc_switch
+                .claim(now, &crate::pages::settings::switch_owner(&id), &nonce),
+            None => false,
+        };
     if (cfg.mode != Some(AuthMode::Oidc) && !setup && !switch)
         || cfg.issuer.is_empty()
         || cfg.client_id.is_empty()
@@ -228,6 +274,7 @@ async fn start(State(state): State<AppState>, parts: Parts) -> Result<Response, 
         e: state.engine().env().now() + STATE_TTL,
         u: setup,
         w: switch,
+        b: nonce,
     };
     let challenge = B64.encode(Sha256::digest(pending.v.as_bytes()));
     let Ok(mut url) = url::Url::parse(&p.authorization_endpoint) else {
@@ -305,11 +352,30 @@ fn claim_str(claims: &Value, name: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// An e-mail address counts only when the provider says it is verified.
+fn email_verified(claims: &Value) -> bool {
+    match claims.get("email_verified") {
+        Some(Value::Bool(b)) => *b,
+        Some(Value::String(s)) => s.eq_ignore_ascii_case("true"),
+        _ => false,
+    }
+}
+
+/// The claim `name` as text; `email` only when verified.
+fn trusted_claim(claims: &Value, name: &str) -> Option<String> {
+    if name == "email" && !email_verified(claims) {
+        return None;
+    }
+    claim_str(claims, name)
+}
+
 fn username(cfg: &Cfg, claims: &Value) -> Option<String> {
     [cfg.username_claim.as_str(), "email", "sub"]
         .iter()
-        .find_map(|c| claim_str(claims, c))
+        .find_map(|c| trusted_claim(claims, c))
         .map(|u| clean(&u, 200))
+        // The prefix marks local sessions: a provider user never gets it.
+        .filter(|u| !u.starts_with(LOCAL_PREFIX))
 }
 
 fn groups(cfg: &Cfg, claims: &Value) -> Vec<String> {
@@ -329,7 +395,7 @@ fn allowed(cfg: &Cfg, claims: &Value, user: &str) -> bool {
         return true;
     }
     let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
-    let email = claim_str(claims, "email");
+    let email = trusted_claim(claims, "email");
     if cfg
         .allowed_users
         .iter()
@@ -378,6 +444,7 @@ async fn callback(State(state): State<AppState>, parts: Parts) -> Result<Respons
     let cfg = load(&state).await?;
     let q = query(&parts);
     let now = state.engine().env().now();
+    throttle(&state, &parts, now).await?;
     let result = complete(&state, &parts, &cfg, &q, now).await?;
     match result {
         Ok(r) => Ok(r),
@@ -403,11 +470,9 @@ async fn complete(
         let text = q.get("error_description").unwrap_or(e);
         return Ok(Err(OidcError::Provider(clean(text, 200))));
     }
-    let switch = pending.w && cfg.mode.is_some() && state.auth().oidc_switch_open(now);
-    if (cfg.mode != Some(AuthMode::Oidc) && !(pending.u && cfg.mode.is_none()) && !switch)
-        || cfg.issuer.is_empty()
-        || cfg.client_id.is_empty()
-    {
+    let setup = pending.u && cfg.mode.is_none() && state.auth().oidc_setup.confirmed(now, &pending.b);
+    let switch = pending.w && cfg.mode.is_some() && state.auth().oidc_switch.confirmed(now, &pending.b);
+    if (cfg.mode != Some(AuthMode::Oidc) && !setup && !switch) || cfg.issuer.is_empty() || cfg.client_id.is_empty() {
         return Ok(Err(OidcError::NotConfigured));
     }
     let Some(code) = q.get("code").filter(|c| !c.is_empty()) else {
@@ -432,7 +497,7 @@ async fn complete(
     if !allowed(cfg, &claims, &user) {
         return Ok(Err(OidcError::Denied { username: user }));
     }
-    if pending.u {
+    if setup {
         finish_oidc_setup(state, &user).await?;
     } else if switch && cfg.mode != Some(AuthMode::Oidc) {
         finish_oidc_switch(state, &user).await?;

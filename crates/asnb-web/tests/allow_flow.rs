@@ -371,3 +371,169 @@ async fn allow_vpn_flow() {
         StatusCode::NOT_FOUND
     );
 }
+
+fn undo_of(r: &common::Reply) -> serde_json::Value {
+    serde_json::from_str::<serde_json::Value>(&toast(r)).unwrap()["toast"]["undo"].clone()
+}
+
+/// The form an Undo button posts: its values as `k=v` pairs.
+fn undo_form(undo: &serde_json::Value) -> String {
+    undo["values"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(k, v)| format!("{k}={}", v.as_str().unwrap().replace(' ', "%20")))
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
+#[tokio::test]
+async fn exempt_delete_works_for_any_stored_size() {
+    let w = common::Web::with_data(data()).await;
+    // Stored before the size limit existed (or by an import): too large to add, but it can be removed.
+    w.f.db
+        .write(|tx| {
+            let big = [(exemptions::Exempt::Cidr("32.0.0.0/4".parse().unwrap()), String::new())];
+            exemptions::add(tx, &big, Origin::Manual, 1.0).map(|_| ())
+        })
+        .await
+        .unwrap();
+    let r = w
+        .post("/rules/allow/exempt/delete", "kind=cidr&value=32.0.0.0%2F4")
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    assert_eq!(w.f.db.read(exemptions::networks).await.unwrap().len(), 0);
+    // Adding one that large is still refused.
+    let r = w.post("/rules/allow/exempt", "kind=cidr&value=32.0.0.0%2F4").await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn attackers_add_guards_the_own_network() {
+    let w = common::Web::with_data(data()).await;
+    let r = post_from(&w, ME, "/attackers/rule", "asn=64500&action=ban").await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.headers["hx-retarget"], "#dialog");
+    let t = r.text();
+    assert!(
+        t.contains("connected from") && t.contains("Block anyway") && t.contains("confirm_own"),
+        "{t}"
+    );
+    assert!(rule_actions(&w).await.is_empty());
+    assert_eq!(w.audit_count("asn.put").await, 0);
+    // Another network, and a request from elsewhere, are not stopped.
+    assert_eq!(
+        post_from(&w, ME, "/attackers/rule", "asn=64501&action=ban")
+            .await
+            .status,
+        StatusCode::OK
+    );
+    assert_eq!(rule_actions(&w).await, vec![(64501, Block::Ban)]);
+    // Confirmed.
+    let r = post_from(&w, ME, "/attackers/rule", "asn=64500&action=ban&confirm_own=1").await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(rule_actions(&w).await.len(), 2);
+}
+
+#[tokio::test]
+async fn undo_of_an_add_that_replaced_restores_the_old_rule() {
+    let w = common::Web::with_data(data()).await;
+    w.f.db
+        .write(|tx| {
+            rules::upsert(
+                tx,
+                &[NewAsnRule {
+                    asn: 64510,
+                    name: "Old Net".to_owned(),
+                    action: Block::Ban,
+                    note: "first".to_owned(),
+                    origin: Origin::Import,
+                    expires_at: None,
+                }],
+                1.0,
+            )
+            .map(|_| ())
+        })
+        .await
+        .unwrap();
+    let r = w.post("/rules/networks", "asn=64510&action=captcha&note=second").await;
+    assert_eq!(r.status, StatusCode::OK);
+    let undo = undo_of(&r);
+    assert_eq!(undo["url"], "/rules/networks", "{undo}");
+    let r = w.post("/rules/networks", &undo_form(&undo)).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let kept =
+        w.f.db
+            .read(|c| Ok(rules::list(c)?.into_iter().find(|r| r.asn == 64510).unwrap()))
+            .await
+            .unwrap();
+    assert_eq!(
+        (kept.action, kept.note.as_str(), kept.origin.as_str()),
+        (Block::Ban, "first", "import")
+    );
+    // A new rule is undone by deleting it.
+    let r = w.post("/rules/networks", "asn=64511&action=ban").await;
+    assert_eq!(undo_of(&r)["url"], "/rules/networks/64511/delete");
+
+    // The undo of a removal keeps the origin.
+    let r = w.post("/rules/networks/64510/delete", "").await;
+    let undo = undo_of(&r);
+    assert_eq!(undo["values"]["origin"], "import", "{undo}");
+    w.post("/rules/networks", &undo_form(&undo)).await;
+    let back =
+        w.f.db
+            .read(|c| Ok(rules::list(c)?.into_iter().find(|r| r.asn == 64510).unwrap()))
+            .await
+            .unwrap();
+    assert_eq!(back.origin.as_str(), "import");
+}
+
+#[tokio::test]
+async fn undo_of_an_exemption_keeps_note_and_origin() {
+    let w = common::Web::with_data(data()).await;
+    w.f.db
+        .write(|tx| {
+            let old = [(
+                exemptions::Exempt::Cidr("203.0.113.0/24".parse().unwrap()),
+                "first".to_owned(),
+            )];
+            exemptions::add(tx, &old, Origin::Import, 1.0).map(|_| ())
+        })
+        .await
+        .unwrap();
+    let origin_of = || async {
+        w.f.db
+            .read(|c| {
+                Ok(asnb_store::policies::list(
+                    c,
+                    &asnb_store::policies::Filter {
+                        source: Some(asnb_store::policies::Source::Cidr),
+                        ..Default::default()
+                    },
+                    asnb_store::policies::Order::Id,
+                )?
+                .into_iter()
+                .map(|p| (p.note, p.origin.as_str().to_owned()))
+                .collect::<Vec<_>>())
+            })
+            .await
+            .unwrap()
+    };
+    // Re-adding replaces note and origin; its undo puts them back.
+    let r = w
+        .post("/rules/allow/exempt", "kind=cidr&value=203.0.113.0%2F24&note=second")
+        .await;
+    assert_eq!(origin_of().await, vec![("second".to_owned(), "manual".to_owned())]);
+    let undo = undo_of(&r);
+    assert_eq!(undo["url"], "/rules/allow/exempt", "{undo}");
+    w.post("/rules/allow/exempt", &undo_form(&undo)).await;
+    assert_eq!(origin_of().await, vec![("first".to_owned(), "import".to_owned())]);
+    // The undo of a removal keeps the origin too.
+    let r = w
+        .post("/rules/allow/exempt/delete", "kind=cidr&value=203.0.113.0%2F24")
+        .await;
+    let undo = undo_of(&r);
+    assert_eq!(undo["values"]["origin"], "import", "{undo}");
+    w.post("/rules/allow/exempt", &undo_form(&undo)).await;
+    assert_eq!(origin_of().await, vec![("first".to_owned(), "import".to_owned())]);
+}

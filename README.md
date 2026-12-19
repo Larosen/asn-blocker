@@ -299,7 +299,7 @@ The binary is `asn-blocker`. In the container: `docker exec asn-blocker asn-bloc
 | `serve` | Runs the web UI and the scheduler. The default when no command is given. |
 | `healthcheck` | Exits 0 if the server on this host answers `/healthz`. Used by the image's `HEALTHCHECK`. |
 | `migrate --dry-run` | Shows what an upgrade of the database would do, on a copy. `migrate` without `--dry-run` is an error: the server migrates by itself on start. |
-| `reset-auth` | Forgets the sign-in mode, ends all sessions and prints a new setup token. |
+| `reset-auth` | Forgets the sign-in mode and the public URL, ends all sessions and prints a new setup token. |
 | `trust-proxy <name \| IP \| CIDR>` | Trusts a reverse proxy for proxy sign-in. Audited only when it adds an entry. |
 | `untrust-proxy <name \| IP \| CIDR>` | Removes a trusted proxy. |
 | `protect [IP] [--asn \| --asn-exempt]` | Protects an address, and with `--asn` also its network at most captcha, with `--asn-exempt` never blocked. Without an IP it uses `SSH_CLIENT` or `SSH_CONNECTION`. |

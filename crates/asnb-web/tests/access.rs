@@ -244,7 +244,13 @@ async fn mode_switch_refuses_lockout() {
     assert!(details.iter().any(|d| d.contains("***")));
 
     // The switch completes after a sign-in with the provider in this browser.
-    let start = get_plain(&t.app, "/auth/oidc/start?switch=1", None).await;
+    // Only the administrator who saved the settings may start it: not an anonymous visitor, not another session.
+    let anonymous = get_plain(&t.app, "/auth/oidc/start?switch=1", None).await;
+    assert_eq!(anonymous.status(), StatusCode::BAD_REQUEST);
+    let (other_cookie, _) = t.local_login().await;
+    let other = get_plain(&t.app, "/auth/oidc/start?switch=1", Some(&other_cookie)).await;
+    assert_eq!(other.status(), StatusCode::BAD_REQUEST);
+    let start = get_plain(&t.app, "/auth/oidc/start?switch=1", Some(&cookie)).await;
     assert_eq!(start.status(), StatusCode::SEE_OTHER);
     let url = start.headers()["location"].to_str().unwrap().to_owned();
     let state_cookie = start
@@ -261,5 +267,105 @@ async fn mode_switch_refuses_lockout() {
     let r = get_plain(&t.app, &format!("/auth/oidc/callback?{query}"), Some(&state_cookie)).await;
     assert_eq!(r.status(), StatusCode::SEE_OTHER);
     assert_eq!(t.mode().await, Some(AuthMode::Oidc));
+    assert_eq!(t.sessions().await, 1);
+}
+
+#[tokio::test]
+async fn public_url_must_pass_the_origin_of_the_saving_request() {
+    let f = common::fixture();
+    let app = asnb_web::router(f.state.clone());
+    let t = T { f, app };
+    t.set(&keys::AUTH_MODE, Some(AuthMode::Local)).await;
+    t.set(&keys::SERVER_SECRET, Some("server-secret".to_owned())).await;
+    let (cookie, ident) = t.local_login().await;
+    let save = |url: &'static str, origin: &'static str, host: &'static str| {
+        let (t, ident, cookie) = (&t, &ident, &cookie);
+        async move {
+            let fields = [
+                ("mode", "local"),
+                ("username", "admin"),
+                ("password", "correct horse battery"),
+                ("public_url", url),
+            ];
+            t.post(
+                ident,
+                Some(cookie),
+                LOCAL_PEER,
+                &[("origin", origin), ("host", host)],
+                &fields,
+            )
+            .await
+        }
+    };
+    let stored = || t.f.db.read(|c| settings::get_strict(c, &keys::PUBLIC_URL));
+    // The browser opened the UI at other.test: saving app.test would reject every later save.
+    let r = save("http://app.test", "http://other.test", "other.test").await;
+    assert_eq!(r.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(stored().await.unwrap(), None);
+    // The same address with its default port written out passes, and later saves still work.
+    let r = save("http://app.test:80", "http://app.test", "app.test").await;
+    assert_eq!(r.status(), StatusCode::SEE_OTHER, "{:?}", r.headers());
+    assert_eq!(stored().await.unwrap().as_deref(), Some("http://app.test:80"));
+    let r = save("http://app.test", "http://app.test", "internal:8080").await;
+    assert_eq!(r.status(), StatusCode::SEE_OTHER);
+}
+
+#[tokio::test]
+async fn credential_and_rule_changes_end_the_other_sessions() {
+    let f = common::fixture();
+    let idp = FakeProvider::start(common::T0, "asnb", "client-secret").await.unwrap();
+    let app = asnb_web::router(f.state.clone());
+    let t = T { f, app };
+    t.set(&keys::AUTH_MODE, Some(AuthMode::Local)).await;
+    t.set(&keys::SERVER_SECRET, Some("server-secret".to_owned())).await;
+    let (cookie, ident) = t.local_login().await;
+    t.local_login().await;
+    t.local_login().await;
+    assert_eq!(t.sessions().await, 3);
+    let local = |password: &'static str| {
+        let (t, ident, cookie) = (&t, &ident, &cookie);
+        async move {
+            let fields = [("mode", "local"), ("username", "admin"), ("password", password)];
+            t.post(ident, Some(cookie), LOCAL_PEER, &[], &fields).await
+        }
+    };
+    // The first save needs a password and stores one; nothing else changes the sessions afterwards.
+    assert_eq!(local("correct horse battery").await.status(), StatusCode::SEE_OTHER);
+    assert_eq!(t.sessions().await, 1, "a new password ends the other sessions");
+    let (_, _) = (t.local_login().await, t.local_login().await);
+    assert_eq!(local("").await.status(), StatusCode::SEE_OTHER);
+    assert_eq!(t.sessions().await, 3, "saving without changes keeps them");
+    // The saving administrator stays signed in.
+    let hash = auth::token_hash(cookie.strip_prefix("asnb_session=").unwrap());
+    let kept =
+        t.f.db
+            .read(move |c| sessions::user_for(c, &hash, common::T0))
+            .await
+            .unwrap();
+    assert_eq!(kept.as_deref(), Some("admin"));
+
+    // OIDC: other access rules end the other sessions, the same rules do not.
+    t.set(&keys::AUTH_MODE, Some(AuthMode::Oidc)).await;
+    t.set(&keys::OIDC_ISSUER, Some(idp.issuer())).await;
+    t.set(&keys::OIDC_CLIENT_ID, "asnb".to_owned()).await;
+    t.set(&keys::OIDC_CLIENT_SECRET, "client-secret".to_owned()).await;
+    t.set(&keys::OIDC_ALLOWED_USERS, vec!["alice".to_owned()]).await;
+    let issuer = idp.issuer();
+    let oidc = |users: &'static str| {
+        let (t, ident, cookie, issuer) = (&t, &ident, &cookie, issuer.clone());
+        async move {
+            let fields = [
+                ("mode", "oidc"),
+                ("public_url", "http://app.test"),
+                ("oidc_issuer", issuer.as_str()),
+                ("oidc_client_id", "asnb"),
+                ("oidc_allowed_users", users),
+            ];
+            t.post(ident, Some(cookie), LOCAL_PEER, &[], &fields).await
+        }
+    };
+    assert_eq!(oidc("alice").await.status(), StatusCode::SEE_OTHER);
+    assert_eq!(t.sessions().await, 3);
+    assert_eq!(oidc("alice\nbob").await.status(), StatusCode::SEE_OTHER);
     assert_eq!(t.sessions().await, 1);
 }
