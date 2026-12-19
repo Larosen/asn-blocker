@@ -15,8 +15,8 @@ use serde_json::json;
 
 use crate::auth::{self, Identity, Subject, peer_addr};
 use crate::routes::setup::{
-    already_set, check_password, clean_public_url, hash_in_slot, lines, reserved, unprocessable, valid_header_name,
-    valid_username,
+    already_set, check_password, check_public_url_origin, clean_public_url, hash_in_slot, lines, reserved,
+    unprocessable, valid_header_name, valid_username,
 };
 use crate::{AppState, WebError, net, oidc};
 
@@ -79,8 +79,16 @@ struct OidcPlan {
     local: Option<(String, String)>,
 }
 
+/// Who a pending switch to OIDC belongs to: the user and session that saved the settings.
+pub(crate) fn switch_owner(ident: &Identity) -> String {
+    format!("{}|{}", ident.user, ident.session_hash.as_deref().unwrap_or_default())
+}
+
 struct Current {
     mode: Option<AuthMode>,
+    users: Vec<String>,
+    groups: Vec<String>,
+    any: bool,
     local_user: String,
     has_hash: bool,
     issuer: Option<String>,
@@ -94,6 +102,9 @@ async fn current(state: &AppState) -> Result<Current, WebError> {
         .read(|c| -> Result<Current, StoreError> {
             Ok(Current {
                 mode: settings::get_strict(c, &keys::AUTH_MODE)?,
+                users: settings::get_strict(c, &keys::OIDC_ALLOWED_USERS)?,
+                groups: settings::get_strict(c, &keys::OIDC_ALLOWED_GROUPS)?,
+                any: settings::get_strict(c, &keys::OIDC_ALLOW_ANY)?,
                 local_user: settings::get_strict(c, &keys::LOCAL_USER)?,
                 has_hash: settings::get_strict(c, &keys::LOCAL_PASSWORD_HASH)?.is_some(),
                 issuer: settings::get_strict(c, &keys::OIDC_ISSUER)?,
@@ -254,6 +265,9 @@ pub async fn save_access(
 ) -> Result<Saved, WebError> {
     let cur = current(state).await?;
     let public_url = clean_public_url(&req.public_url)?;
+    if let Some(url) = &public_url {
+        check_public_url_origin(state, parts, url).await?;
+    }
     let plan = match req.mode.as_str() {
         "proxy" => proxy_plan(state, parts, &req).await?,
         "local" => {
@@ -290,6 +304,23 @@ pub async fn save_access(
         }
     }
     let changes_mode = cur.mode != Some(target) && target != AuthMode::Oidc;
+    // Sessions outlive the settings that admitted them: a new password or user name, or other OIDC access rules,
+    // end every session except the one that saved them. The saver stays signed in (they just proved themselves,
+    // and may have no other way to correct a mistake); a rule that excludes them applies at their next sign-in.
+    let ends_others = match &plan {
+        Plan::Proxy { .. } => false,
+        Plan::Local { user, hash } => hash.is_some() || *user != cur.local_user,
+        Plan::Oidc(p) => {
+            p.local.is_some()
+                || (cur.mode == Some(AuthMode::Oidc)
+                    && (cur.issuer.as_deref().map(|i| i.trim_end_matches('/')) != Some(p.issuer.trim_end_matches('/'))
+                        || cur.client_id != p.client_id
+                        || cur.users != p.users
+                        || cur.groups != p.groups
+                        || cur.any != p.any))
+        }
+    };
+    let keep = ident.session_hash.clone();
     let pending = target == AuthMode::Oidc && cur.mode != Some(AuthMode::Oidc);
     let now = state.engine().env().now();
     let user = ident.user.clone();
@@ -329,13 +360,19 @@ pub async fn save_access(
             }
             if changes_mode {
                 sessions::delete_all(tx)?;
+            } else if ends_others {
+                let own = keep.and_then(|h| sessions::user_for(tx, &h, now).ok().flatten().map(|u| (h, u)));
+                sessions::delete_all(tx)?;
+                if let Some((h, u)) = own {
+                    sessions::create(tx, &h, &u, now, auth::SESSION_TTL)?;
+                }
             }
             audit::record(tx, now, &user, "settings.access", Some(&detail))?;
             Ok(())
         })
         .await?;
     if pending {
-        state.auth().start_oidc_switch(now);
+        state.auth().oidc_switch.start(now, switch_owner(ident));
         Ok(Saved::SignIn)
     } else if changes_mode {
         Ok(Saved::Relogin)
@@ -348,7 +385,7 @@ pub async fn save_access(
 /// and audits `settings.access`.
 pub(crate) async fn finish_oidc_switch(state: &AppState, user: &str) -> Result<(), WebError> {
     let now = state.engine().env().now();
-    if !state.auth().oidc_switch_open(now) {
+    if !state.auth().oidc_switch.open(now) {
         return Err(WebError::status(
             axum::http::StatusCode::FORBIDDEN,
             "The switch has expired, please save the settings again",
@@ -372,7 +409,7 @@ pub(crate) async fn finish_oidc_switch(state: &AppState, user: &str) -> Result<(
     if !done {
         return Err(already_set());
     }
-    state.auth().clear_oidc_switch();
+    state.auth().oidc_switch.clear();
     Ok(())
 }
 

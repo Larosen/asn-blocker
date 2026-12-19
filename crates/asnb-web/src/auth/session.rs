@@ -9,6 +9,9 @@ use crate::util::{hex, random_token};
 use crate::{AppState, WebError};
 
 pub const COOKIE: &str = "asnb_session";
+/// The session user of a local sign-in while OIDC is the mode (`oidc_local_fallback`). An OIDC user name never
+/// starts with it.
+pub const LOCAL_PREFIX: &str = "local:";
 /// Twelve hours.
 pub const SESSION_TTL: f64 = 43_200.0;
 

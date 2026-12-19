@@ -49,6 +49,18 @@ fn normalize_and_match() {
         assert!(n(bad).is_err(), "{bad:?} must be rejected");
     }
     assert_eq!(n("1.2.3").unwrap_err(), "1.2.3 is neither an IP/CIDR nor a host name");
+    // Trusting a large part of the internet is refused; the limits themselves are fine.
+    for big in [
+        "0.0.0.0/0",
+        "::/0",
+        "10.0.0.0/7",
+        "128.0.0.0/1",
+        "2000::/15",
+        "fd00::/8",
+    ] {
+        assert!(n(big).unwrap_err().contains("too large"), "{big:?} must be rejected");
+    }
+    assert_eq!(n("2001:db8::/16").unwrap(), "2001::/16");
 
     let t = trust(&["172.18.0.0/16", "fd00::/8"]);
     assert!(t.contains("172.18.4.4"));

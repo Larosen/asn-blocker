@@ -25,9 +25,16 @@ struct Inner {
     audited: HashMap<String, f64>,
 }
 
-#[derive(Default)]
 pub struct Throttle {
     inner: Mutex<Inner>,
+    narrow: usize,
+    wide: usize,
+}
+
+impl Default for Throttle {
+    fn default() -> Throttle {
+        Throttle::new()
+    }
 }
 
 fn network(ip: IpAddr, len: u8) -> String {
@@ -35,31 +42,40 @@ fn network(ip: IpAddr, len: u8) -> String {
 }
 
 /// The bucket keys and limits for `who`: an address (IPv6 per /64 and per /48) or any other text (cut to 64).
-fn buckets(who: &str) -> Vec<(String, usize)> {
+fn buckets(who: &str, narrow: usize, wide: usize) -> Vec<(String, usize)> {
     let Ok(ip) = who.parse::<IpAddr>() else {
-        return vec![(who.chars().take(64).collect(), NARROW)];
+        return vec![(who.chars().take(64).collect(), narrow)];
     };
     match ip {
-        IpAddr::V4(_) => vec![(ip.to_string(), NARROW)],
+        IpAddr::V4(_) => vec![(ip.to_string(), narrow)],
         IpAddr::V6(_) => {
             let plain = unmap(ip);
             if plain.is_ipv4() {
-                return vec![(plain.to_string(), NARROW)];
+                return vec![(plain.to_string(), narrow)];
             }
-            vec![(network(ip, 64), NARROW), (format!("w:{}", network(ip, 48)), WIDE)]
+            vec![(network(ip, 64), narrow), (format!("w:{}", network(ip, 48)), wide)]
         }
     }
 }
 
 impl Throttle {
     pub fn new() -> Throttle {
-        Throttle::default()
+        Throttle::with_limits(NARROW, WIDE)
+    }
+
+    /// A throttle with its own limits per window: `narrow` per address (IPv6 /64), `wide` per IPv6 /48.
+    pub fn with_limits(narrow: usize, wide: usize) -> Throttle {
+        Throttle {
+            inner: Mutex::new(Inner::default()),
+            narrow,
+            wide,
+        }
     }
 
     /// Counts an attempt before the password is checked. Returns the bucket keys for [`Throttle::forgive`], or
     /// [`Locked`] (the refused attempt is not recorded).
     pub fn attempt(&self, who: &str, now: f64) -> Result<Vec<String>, Locked> {
-        let keys = buckets(who);
+        let keys = buckets(who, self.narrow, self.wide);
         let mut g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let st = &mut *g;
         if st.hits.len() > MAX_KEYS {

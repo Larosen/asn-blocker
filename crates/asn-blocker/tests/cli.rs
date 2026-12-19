@@ -29,13 +29,16 @@ fn cli_commands() {
     db(d)
         .execute_batch(
             "INSERT INTO sessions(token_hash, user, expires) VALUES('x', 'admin', 9e12);
-             INSERT OR REPLACE INTO settings(key, value) VALUES('auth_mode', '\"local\"');",
+             INSERT OR REPLACE INTO settings(key, value) VALUES('auth_mode', '\"local\"');
+             INSERT OR REPLACE INTO settings(key, value) VALUES('public_url', '\"https://wrong.example\"');",
         )
         .unwrap();
     let (code, out2) = run(d, &["reset-auth"]);
     assert_eq!(code, 0);
     assert_ne!(out2.lines().nth(1), out.lines().nth(1), "a new token each time");
     assert_eq!(setting(d, "auth_mode"), "null");
+    // A wrong public URL would reject every POST of the new setup page.
+    assert_eq!(setting(d, "public_url"), "null");
     let sessions: i64 = db(d)
         .query_row("SELECT count(*) FROM sessions", [], |r| r.get(0))
         .unwrap();

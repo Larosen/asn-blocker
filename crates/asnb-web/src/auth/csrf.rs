@@ -81,6 +81,11 @@ pub async fn pre_cookie(state: &AppState, https: bool) -> Result<(HeaderValue, S
     Ok((cookie, token))
 }
 
+/// Who a pending OIDC setup belongs to: the hash of the `asnb_pre` cookie of the browser that posted the setup form.
+pub(crate) fn pre_owner(headers: &axum::http::HeaderMap) -> Option<String> {
+    cookie_value(headers, PRE_COOKIE).map(|v| super::token_hash(&v))
+}
+
 /// The form token for the pre-session cookie value `value`.
 pub async fn pre_token(state: &AppState, value: &str) -> Result<String, WebError> {
     tag(&secret(state).await?, &format!("pre:{value}"))
@@ -90,11 +95,25 @@ fn forbidden(message: &str) -> WebError {
     WebError::status(StatusCode::FORBIDDEN, message)
 }
 
-/// `host[:port]` of an `Origin` or `public_url` value; `None` without a scheme or host.
-fn netloc(url: &str) -> Option<String> {
-    let (_, rest) = url.split_once("://")?;
+/// `host[:port]` of an `Origin` or `public_url` value, lower case and without the default port of its scheme; `None`
+/// without a scheme or host. The scheme is returned with it.
+fn netloc(url: &str) -> Option<(String, String)> {
+    let (scheme, rest) = url.split_once("://")?;
     let loc = rest.split(['/', '?', '#']).next().unwrap_or("");
-    (!loc.is_empty() && !loc.contains('@')).then(|| loc.to_ascii_lowercase())
+    if loc.is_empty() || loc.contains('@') {
+        return None;
+    }
+    let scheme = scheme.to_ascii_lowercase();
+    Some((strip_default_port(&loc.to_ascii_lowercase(), &scheme), scheme))
+}
+
+fn strip_default_port(loc: &str, scheme: &str) -> String {
+    let port = match scheme {
+        "https" => ":443",
+        "http" => ":80",
+        _ => return loc.to_owned(),
+    };
+    loc.strip_suffix(port).unwrap_or(loc).to_owned()
 }
 
 /// The Origin/Host check and the token check of an unsafe request (POST, PUT, PATCH, DELETE). The token comes from
@@ -135,18 +154,29 @@ pub async fn check_unsafe(
 }
 
 async fn check_origin(state: &AppState, parts: &Parts) -> Result<(), WebError> {
+    let public = state.db().read(|c| settings::get_strict(c, &keys::PUBLIC_URL)).await?;
+    if origin_matches(state, parts, public.as_deref().filter(|u| !u.is_empty())).await {
+        Ok(())
+    } else {
+        Err(forbidden("Origin mismatch"))
+    }
+}
+
+/// Whether the request's `Origin` passes when `public_url` is the stored public URL (`None`: the Host rules apply).
+/// A request without an `Origin` passes.
+pub(crate) async fn origin_matches(state: &AppState, parts: &Parts, public_url: Option<&str>) -> bool {
     let Some(origin) = parts.headers.get(axum::http::header::ORIGIN) else {
-        return Ok(());
+        return true;
     };
     let origin = origin.to_str().unwrap_or("");
     if origin.is_empty() {
-        return Ok(());
+        return true;
     }
-    let mismatch = || forbidden("Origin mismatch");
-    let origin = netloc(origin).ok_or_else(mismatch)?;
-    let public = state.db().read(|c| settings::get_strict(c, &keys::PUBLIC_URL)).await?;
-    let expected = if let Some(url) = public.filter(|u| !u.is_empty()) {
-        netloc(&url)
+    let Some((origin, scheme)) = netloc(origin) else {
+        return false;
+    };
+    let expected = if let Some(url) = public_url {
+        netloc(url).map(|(loc, _)| loc)
     } else {
         let peer = net::peer(state, peer_addr(parts)).await;
         net::forwarded_host(&peer, &parts.headers)
@@ -157,11 +187,7 @@ async fn check_origin(state: &AppState, parts: &Parts) -> Result<(), WebError> {
                     .and_then(|v| v.to_str().ok())
                     .map(|h| h.split(',').next().unwrap_or("").trim().to_owned())
             })
-            .map(|h| h.to_ascii_lowercase())
+            .map(|h| strip_default_port(&h.to_ascii_lowercase(), &scheme))
     };
-    if expected.is_some_and(|e| e == origin) {
-        Ok(())
-    } else {
-        Err(mismatch())
-    }
+    expected.is_some_and(|e| e == origin)
 }

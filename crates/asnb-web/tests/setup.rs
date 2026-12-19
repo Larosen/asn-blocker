@@ -282,3 +282,65 @@ async fn no_access_page_has_no_oracles() {
     assert!(r.body.contains("10.0.0.1"));
     assert!(!r.body.contains("trust-proxy"));
 }
+
+#[tokio::test]
+async fn oidc_setup_checks_the_public_url_against_the_origin() {
+    let t = T::new().await;
+    let pre = t.pre(PEER).await;
+    let fields = [
+        ("token", t.token.as_str()),
+        ("mode", "oidc"),
+        ("public_url", "https://asnb.example"),
+        ("oidc_issuer", "https://idp.example"),
+        ("oidc_client_id", "asnb"),
+        ("oidc_allow_any", "on"),
+    ];
+    // Opened at another address: every later save would fail the Origin check.
+    let other = [("origin", "https://other.example"), ("host", "other.example")];
+    let r = t.post(&pre, PEER, &other, &fields).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    let same = [("origin", "https://asnb.example"), ("host", "asnb.example:443")];
+    let r = t.post(&pre, PEER, &same, &fields).await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+}
+
+#[tokio::test]
+async fn oidc_setup_belongs_to_the_browser_that_posted_it() {
+    let idp = asnb_web::oidc::fake::FakeProvider::start(common::T0, "asnb", "s3cret")
+        .await
+        .unwrap();
+    let t = T::new().await;
+    let pre = t.pre(PEER).await;
+    let issuer = idp.issuer();
+    let fields = [
+        ("token", t.token.as_str()),
+        ("mode", "oidc"),
+        ("public_url", "http://asnb.example"),
+        ("oidc_issuer", issuer.as_str()),
+        ("oidc_client_id", "asnb"),
+        ("oidc_client_secret", "s3cret"),
+        ("oidc_allow_any", "on"),
+    ];
+    let r = t.post(&pre, PEER, &[], &fields).await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+    let start = |cookie: Option<String>| {
+        let t = &t;
+        async move {
+            let h: Vec<(&str, String)> = cookie.into_iter().map(|c| ("cookie", c)).collect();
+            t.send(
+                Method::GET,
+                "/auth/oidc/start?setup=1",
+                "198.51.100.9",
+                &h,
+                String::new(),
+            )
+            .await
+        }
+    };
+    // Someone else, with or without a pre-session of their own, cannot take the pending setup over.
+    assert_eq!(start(None).await.status, StatusCode::BAD_REQUEST);
+    let stranger = t.pre("198.51.100.9").await;
+    assert_eq!(start(Some(stranger.0)).await.status, StatusCode::BAD_REQUEST);
+    // The browser that posted the form can.
+    assert_eq!(start(Some(pre.0.clone())).await.status, StatusCode::SEE_OTHER);
+}

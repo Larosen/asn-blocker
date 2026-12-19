@@ -9,6 +9,10 @@ use axum::http::HeaderMap;
 
 use crate::{AppState, WebError};
 
+/// Shortest trusted network.
+const MIN_PREFIX_V4: u8 = 8;
+const MIN_PREFIX_V6: u8 = 16;
+
 /// A canonical entry for `entry`: a network (`10.0.0.0/8`, a bare address becomes `/32` or `/128`) or a lower-case
 /// host name.
 pub fn normalize_proxy(entry: &str) -> Result<String, String> {
@@ -17,6 +21,16 @@ pub fn normalize_proxy(entry: &str) -> Result<String, String> {
         return Ok(IpNet::from(ip).to_string());
     }
     if let Ok(net) = entry.parse::<IpNet>() {
+        // Every trusted address may send any username: a network this large would trust a large part of the internet.
+        let min = match net {
+            IpNet::V4(_) => MIN_PREFIX_V4,
+            IpNet::V6(_) => MIN_PREFIX_V6,
+        };
+        if net.prefix_len() < min {
+            return Err(format!(
+                "{entry} is too large for a trusted proxy (the shortest prefix is /{min})"
+            ));
+        }
         return Ok(net.trunc().to_string());
     }
     if is_name(entry) {

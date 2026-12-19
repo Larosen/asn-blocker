@@ -9,7 +9,7 @@ use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 
-use super::session::{COOKIE, cookie_value, token_hash};
+use super::session::{COOKIE, LOCAL_PREFIX, cookie_value, token_hash};
 use crate::net;
 use crate::{AppState, WebError};
 
@@ -62,13 +62,19 @@ impl FromRequestParts<AppState> for Identity {
     }
 }
 
+/// The identity of a request, or `None` when it has none.
+pub(crate) async fn identity_of(state: &AppState, parts: &Parts) -> Result<Option<Identity>, WebError> {
+    Ok(resolve(state, parts).await?.ok())
+}
+
 async fn resolve(state: &AppState, parts: &Parts) -> Result<Result<Identity, Denied>, WebError> {
-    let (mode, header) = state
+    let (mode, header, fallback) = state
         .db()
         .read(|c| {
             Ok((
                 settings::get_strict(c, &keys::AUTH_MODE)?,
                 settings::get_strict(c, &keys::AUTH_USER_HEADER)?,
+                settings::get_strict(c, &keys::OIDC_LOCAL_FALLBACK)?,
             ))
         })
         .await?;
@@ -108,6 +114,18 @@ async fn resolve(state: &AppState, parts: &Parts) -> Result<Result<Identity, Den
                 .read(move |c| asnb_store::sessions::user_for(c, &h, now))
                 .await?;
             Ok(match user {
+                // A local sign-in under OIDC counts only while the fallback is on.
+                Some(user) if mode == AuthMode::Oidc && user.starts_with(LOCAL_PREFIX) => {
+                    if fallback {
+                        Ok(Identity {
+                            user: user[LOCAL_PREFIX.len()..].to_owned(),
+                            mode: AuthMode::Local,
+                            session_hash: Some(hash),
+                        })
+                    } else {
+                        Err(Denied::Login)
+                    }
+                }
                 Some(user) => Ok(Identity {
                     user,
                     mode,

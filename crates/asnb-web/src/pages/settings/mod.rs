@@ -17,7 +17,7 @@ mod data;
 mod notifications;
 mod schedule;
 
-pub(crate) use access::finish_oidc_switch;
+pub(crate) use access::{finish_oidc_switch, switch_owner};
 
 pub(super) const HX_TRIGGER: HeaderName = HeaderName::from_static("hx-trigger");
 
