@@ -975,3 +975,37 @@ async fn a_stored_plan_is_checked_against_self_protection() {
     assert!(log_has(&applied, "Self-protection violated: 10.0.0.0/8"), "{:?}", applied.log);
     assert!(t.lapi.decisions().is_empty());
 }
+
+#[tokio::test]
+async fn a_stopped_run_says_when_coverage_lapses() {
+    let t = fixture().await;
+    t.f.db
+        .write(|tx| {
+            settings::put(tx, &keys::INTERVAL_HOURS, &48)?;
+            settings::put(tx, &keys::DECISION_HOURS, &168)?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(t.run(RunKind::Apply).await.run.status, RunStatus::Ok);
+
+    // plenty of lifetime left: stopped, but nothing runs out before the next run
+    t.f.env.advance(10.0 * 3600.0);
+    t.delete_policy(Source::Asn, "2").await;
+    let early = t.run(RunKind::Apply).await;
+    assert_eq!(early.run.status, RunStatus::Blocked);
+    assert!(early.run.summary.as_ref().unwrap().get("coverage_lapses_at").is_none());
+    assert!(!t.notifier.sent()[0].message.contains("Coverage will lapse"));
+
+    // the oldest decision ends before the next run could renew it
+    t.f.env.advance(140.0 * 3600.0);
+    let late = t.run(RunKind::Apply).await;
+    assert_eq!(late.run.status, RunStatus::Blocked);
+    assert!(late.run.summary.as_ref().unwrap()["coverage_lapses_at"].as_f64().unwrap() > t.f.env.now());
+    let sent = t.notifier.sent();
+    assert!(
+        sent.last().unwrap().message.contains("Coverage will lapse: the oldest active decision expires in "),
+        "{:?}",
+        sent.last()
+    );
+}
