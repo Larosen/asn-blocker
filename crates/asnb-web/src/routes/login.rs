@@ -18,7 +18,7 @@ use crate::auth::{
     self, COOKIE, Identity, MAX_PASSWORD, MIN_PASSWORD, Subject, cookie_value, hash_password, token_hash,
     verify_password,
 };
-use crate::shell::{NavItem, Page};
+use crate::shell::{NavItem, render_page};
 use crate::{AppState, WebError, net};
 
 pub(super) fn routes() -> Router<AppState> {
@@ -259,17 +259,7 @@ async fn account_page(State(state): State<AppState>, ident: Identity) -> Result<
     require_local(&ident)?;
     let csrf = auth::csrf_token(&state, &ident).await?;
     let body = render(&AccountBody { csrf: &csrf })?;
-    let page = Page {
-        title: "Change password".to_owned(),
-        nav: NavItem::Settings,
-        body,
-        csrf,
-        user: ident.user.clone(),
-        sign_out: ident.session_hash.is_some(),
-        version: state.cfg().version,
-        demo: state.cfg().demo,
-    };
-    Ok(page.render_html()?.into_response())
+    render_page(&state, &ident, "Change password", NavItem::Settings, body).await
 }
 
 fn require_local(ident: &Identity) -> Result<(), WebError> {

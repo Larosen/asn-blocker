@@ -160,3 +160,34 @@ async fn networks_escape_names_and_notes() {
     let r = w.post("/rules/networks/64500", "note=caf%C3%A9").await;
     assert!(r.headers["hx-trigger"].to_str().unwrap().is_ascii());
 }
+
+#[tokio::test]
+async fn palette_offers_networks() {
+    let w = common::Web::new().await;
+    names(&w).await;
+    let html = w.get("/palette?q=hetz").await.text();
+    assert!(html.contains("data-href=\"/rules/networks?add=AS24940\""), "{html}");
+    let html = w.get("/palette?q=as645").await.text();
+    assert!(html.contains("AS64500") && !html.contains("<script>"), "{html}");
+    for q in ["h", "", "no-such-name"] {
+        assert!(!w.get(&format!("/palette?q={q}")).await.text().contains("<li"), "{q}");
+    }
+    // The link opens the page with the result already there.
+    let page = w.get("/rules/networks?add=AS24940").await.text();
+    assert!(page.contains("aria-label=\"Block AS24940\"") && page.contains("value=\"AS24940\""));
+}
+
+#[tokio::test]
+async fn a_write_is_announced_to_open_pages() {
+    let w = common::Web::new().await;
+    names(&w).await;
+    let mut rev = w.f.state.engine().events().subscribe();
+    rev.mark_unchanged();
+    w.get("/rules/networks").await;
+    let r = w.post("/rules/networks", "asn=not-a-number&action=ban").await;
+    assert!(r.status.is_client_error());
+    assert!(!rev.has_changed().unwrap(), "reading and refused writes change nothing");
+    let r = w.post("/rules/networks", "asn=24940&action=ban").await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(rev.has_changed().unwrap());
+}

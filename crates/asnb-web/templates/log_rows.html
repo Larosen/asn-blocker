@@ -1,16 +1,16 @@
-<div id="log" class="box log">
+<div id="log" class="log">
 {% if rows.is_empty() %}<p class="empty">{% if filtered %}No entries match.{% else %}No entries yet.{% endif %}</p>
-{% else %}<table>
+{% else %}<div class="sheet"><table class="stack">
 <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Details</th></tr></thead>
 <tbody>
 {% for r in rows %}<tr>
-<td class="num">{{ r.time }}</td>
+<td class="id">{{ r.time }}</td>
 <td>{{ r.user }}</td>
 <td>{{ r.label }}{% if !r.known %} <span class="tag captcha" title="This action has no label yet">Unlabelled</span>{% endif %}</td>
-<td class="num detail">{{ r.detail }}</td>
+<td class="id detail">{{ r.detail }}</td>
 </tr>
 {% endfor %}</tbody>
-</table>
+</table></div>
 {% endif %}
 {% if let Some(q) = older %}<p><a class="btn" href="/log?{{ q }}" hx-get="/log?{{ q }}" hx-target="#log" hx-swap="morph:outerHTML" hx-push-url="true">Older entries</a></p>{% endif %}
 </div>

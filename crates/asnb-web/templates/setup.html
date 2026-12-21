@@ -2,30 +2,36 @@
 {% block title %}Setup{% endblock %}
 {% block content %}
 <h1>Set up sign-in</h1>
-<p>The setup token is in the container log (<code>docker logs asn-blocker</code>, search for "setup token").</p>
+<p class="muted">The setup token is in the container log (<code>docker logs asn-blocker</code>, search for "setup token").</p>
 <form method="post" action="/setup">
 <input type="hidden" name="_csrf" value="{{ csrf }}">
-<p><label>Setup token<br><input name="token" autocomplete="off" required></label></p>
-<fieldset>
-<legend>Sign-in mode</legend>
-<p><label><input type="radio" name="mode" value="proxy"> Reverse proxy (SSO header)</label></p>
-<p><label>User header<br><input name="user_header" value="Remote-User" maxlength="64"></label></p>
-<p><label>Trusted proxies (one per line: container name, IP or CIDR)<br><textarea name="trusted_proxies" rows="3">{{ peer_hint }}</textarea></label></p>
-<p><label><input type="radio" name="mode" value="local" checked> Local account</label></p>
-<p><label>Username<br><input name="username" value="admin" maxlength="64"></label></p>
-<p><label>Password (at least 12 characters)<br><input type="password" name="password" autocomplete="new-password"></label></p>
-<p><label><input type="radio" name="mode" value="oidc"> OpenID Connect</label></p>
-<p><label>Public URL of this app (for the redirect address)<br><input name="public_url" placeholder="https://asnb.example.org"></label></p>
-<p><label>Issuer URL<br><input name="oidc_issuer"></label></p>
-<p><label>Client ID<br><input name="oidc_client_id"></label></p>
-<p><label>Client secret<br><input type="password" name="oidc_client_secret" autocomplete="off"></label></p>
-<p><label>Scopes<br><input name="oidc_scopes" value="openid profile email"></label></p>
-<p><label>Allowed users (one per line)<br><textarea name="oidc_allowed_users" rows="2"></textarea></label></p>
-<p><label>Allowed groups (one per line)<br><textarea name="oidc_allowed_groups" rows="2"></textarea></label></p>
-<p><label>Groups claim<br><input name="oidc_groups_claim" value="groups"></label></p>
-<p><label><input type="checkbox" name="oidc_allow_any" value="on"> Any account at this provider may sign in</label></p>
-<p><label><input type="checkbox" name="oidc_local_fallback" value="on"> Keep local sign-in as a fallback (uses the username and password above)</label></p>
+<p class="field"><label for="token">Setup token</label><input id="token" name="token" autocomplete="off" required></p>
+<fieldset class="choice">
+<legend>How you sign in</legend>
+<label><input type="radio" name="mode" value="proxy"><span>Reverse proxy (SSO header)<small>Your proxy signs you in and sends the user name in a header.</small></span></label>
+<label><input type="radio" name="mode" value="local" checked><span>Local account<small>One user name and password, stored here.</small></span></label>
+<label><input type="radio" name="mode" value="oidc"><span>OpenID Connect<small>An identity provider such as Authentik, Keycloak or Pocket ID.</small></span></label>
 </fieldset>
-<p><button type="submit">Save</button></p>
+<div class="when when-proxy">
+<p class="field"><label for="user_header">User header</label><input id="user_header" name="user_header" value="Remote-User" maxlength="64"></p>
+<p class="field"><label for="trusted_proxies">Trusted proxies (one per line: container name, IP or CIDR)</label><textarea id="trusted_proxies" name="trusted_proxies" rows="3">{{ peer_hint }}</textarea></p>
+</div>
+<div class="when when-oidc">
+<p class="field"><label for="public_url">Public URL of this app (for the redirect address)</label><input id="public_url" name="public_url" placeholder="https://asnb.example.org"></p>
+<p class="field"><label for="oidc_issuer">Issuer URL</label><input id="oidc_issuer" name="oidc_issuer"></p>
+<p class="field"><label for="oidc_client_id">Client ID</label><input id="oidc_client_id" name="oidc_client_id"></p>
+<p class="field"><label for="oidc_client_secret">Client secret</label><input id="oidc_client_secret" type="password" name="oidc_client_secret" autocomplete="off"></p>
+<p class="field"><label for="oidc_scopes">Scopes</label><input id="oidc_scopes" name="oidc_scopes" value="openid profile email"></p>
+<p class="field"><label for="oidc_allowed_users">Allowed users (one per line)</label><textarea id="oidc_allowed_users" name="oidc_allowed_users" rows="2"></textarea></p>
+<p class="field"><label for="oidc_allowed_groups">Allowed groups (one per line)</label><textarea id="oidc_allowed_groups" name="oidc_allowed_groups" rows="2"></textarea></p>
+<p class="field"><label for="oidc_groups_claim">Groups claim</label><input id="oidc_groups_claim" name="oidc_groups_claim" value="groups"></p>
+<p class="field"><label class="inline"><input type="checkbox" name="oidc_allow_any" value="on"> Any account at this provider may sign in</label></p>
+<p class="field"><label class="inline"><input type="checkbox" name="oidc_local_fallback" value="on"> Keep local sign-in as a fallback</label></p>
+</div>
+<div class="when when-local">
+<p class="field"><label for="username">Username</label><input id="username" name="username" value="admin" maxlength="64"></p>
+<p class="field"><label for="password">Password (at least 12 characters)</label><input id="password" type="password" name="password" autocomplete="new-password"></p>
+</div>
+<p><button class="btn primary wide" type="submit">Save</button></p>
 </form>
 {% endblock %}

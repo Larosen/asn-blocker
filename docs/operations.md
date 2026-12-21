@@ -36,7 +36,7 @@ exits, leaving no `-wal` file. Once running, that takes at most 5 seconds.
 ## Versions
 
 `:latest` is published only after the image passed a vulnerability scan, so updaters like Watchtower can follow it.
-Release tags: `:0.8.0` (exact), `:0.8` (patch updates only), and `:sha-<commit>` for every build. The image is
+Release tags: `:0.8.1` (exact), `:0.8` (patch updates only), and `:sha-<commit>` for every build. The image is
 built for linux/amd64 and linux/arm64. To keep Watchtower away from a pinned container, add the label
 `com.centurylinklabs.watchtower.enable=false`.
 

@@ -32,12 +32,39 @@ test("at 320 px the editable columns of the rule list are still there", async ()
   await p.context().close();
 });
 
-test("the header keeps Check IP and the palette button reachable at 320 px", async () => {
+test("at 320 px the search, the tab bar and, behind More, every page and the theme are reachable", async () => {
   const p = await h.page({ viewport: { width: 320, height: 800 } });
   await open(p, h.base, "/");
-  for (const sel of ["input[name=ip]", ".palette-open", "#theme"]) {
+  const fits = async (sel) => {
     const box = await p.locator(sel).boundingBox();
     assert.ok(box && box.x >= 0 && box.x + box.width <= 320, `${sel}: ${JSON.stringify(box)}`);
-  }
+  };
+  await fits(".palette-open");
+  assert.equal(await p.locator(".tabbar > *:visible").count(), 5);
+  assert.equal(await p.locator("#theme").isVisible(), false);
+  await p.click(".tabbar button");
+  await fits("#theme");
+  assert.equal(await p.locator("nav.side > a:visible").count(), 9);
+  await p.click("nav.side >> text=Watched IPs");
+  await p.waitForURL("**/watched");
+  assert.equal(await p.locator(".tabbar .here").count(), 1, "More is marked for a page behind it");
+  assert.deepEqual(p.errors, []);
   await p.context().close();
 });
+
+for (const width of [390, 1280]) {
+  test(`the apply bar never covers the end of a page at ${width} px`, async () => {
+    const p = await h.page({ viewport: { width, height: 700 } });
+    for (const path of ["/", "/rules/allow", "/attackers", "/settings"]) {
+      await open(p, h.base, path);
+      await p.waitForSelector("#apply-bar .apply-bar[data-pending=true]");
+      const gap = await p.evaluate(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight);
+        const main = document.getElementById("main").getBoundingClientRect();
+        return document.getElementById("apply-bar").getBoundingClientRect().top - main.bottom;
+      });
+      assert.ok(gap >= -1, `${path}: ${gap}`);
+    }
+    await p.context().close();
+  });
+}

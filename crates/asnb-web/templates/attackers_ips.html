@@ -1,14 +1,14 @@
-<div class="box panel-side">
+<div class="drawer">
 <div class="rules-head">
-<h2>AS{{ asn }}: attacking IPs</h2>
+<h2 tabindex="-1">AS{{ asn }}: attacking IPs</h2>
 <button class="btn ghost" type="button" hx-get="/attackers/panel" hx-target="#ips" hx-swap="innerHTML" aria-label="Close the IP list">Close</button>
 </div>
 <p class="muted">{{ name }} · last {{ days }} days</p>
 {% if rows.is_empty() %}<p class="empty">No IPs in this period.</p>
-{% else %}<table>
-<thead><tr><th>IP</th><th>Alerts</th><th>Scenarios</th><th>Requested paths</th><th>Last seen</th></tr></thead>
+{% else %}<div class="table-wrap"><table>
+<thead><tr><th>IP</th><th class="num">Alerts</th><th>Scenarios</th><th>Requested paths</th><th>Last seen</th></tr></thead>
 <tbody>
-{% for r in rows %}<tr><td class="num">{{ r.ip }}</td><td class="num">{{ r.alerts }}</td><td>{{ r.scenarios }}</td><td>{% if r.paths.is_empty() %}<span class="muted">not recorded</span>{% else %}<ul class="paths">{% for p in r.paths %}<li><code>{{ p }}</code></li>{% endfor %}</ul>{% endif %}</td><td>{{ r.last }}</td></tr>
+{% for r in rows %}<tr><td class="id">{{ r.ip }}</td><td class="num">{{ r.alerts }}</td><td>{{ r.scenarios }}</td><td>{% if r.paths.is_empty() %}<span class="muted">not recorded</span>{% else %}<ul class="paths">{% for p in r.paths %}<li><code>{{ p }}</code></li>{% endfor %}</ul>{% endif %}</td><td>{{ r.last }}</td></tr>
 {% endfor %}</tbody>
-</table>
+</table></div>
 {% endif %}</div>

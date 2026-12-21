@@ -1,0 +1,8 @@
+<div class="rules-head"><h2 id="cell-h" class="id">{{ cell }}</h2><button class="btn ghost" type="button" data-map-back>Show all networks</button></div>
+{% if rows.is_empty() %}<p class="muted">{% if reserved %}This network is reserved. It is not used on the public internet.{% else %}Nothing is blocked here.{% endif %}</p>
+{% else %}<ul class="cell-ranges">
+{% for r in rows %}<li><span class="tag {{ r.class }}">{{ r.label }}</span> <span class="id">{{ r.range }}</span>
+<button class="btn ghost" type="button" hx-get="/check?ip={{ r.first }}" hx-target="#dialog" hx-swap="innerHTML" aria-label="Why is {{ r.range }} affected?">Why?</button></li>
+{% endfor %}</ul>
+{% if more > 0 %}<p class="muted">{{ more }} more ranges in this network. Pick a tile to narrow it down, or <a href="/settings/data">download the full lists</a>.</p>{% endif %}
+{% endif %}

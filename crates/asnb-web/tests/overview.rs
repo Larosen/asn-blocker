@@ -113,3 +113,72 @@ async fn a_stopped_run_with_lapsing_coverage_is_called_out() {
         "{html}"
     );
 }
+
+#[tokio::test]
+async fn a_map_cell_lists_the_ranges_that_touch_it() {
+    let w = common::Web::new().await;
+    // A range inside the cell, one around it, one in the cell next to it, and IPv6.
+    apply(&w, &["5.6.128.0/20", "5.7.0.0/16", "2001:db8::/32"], &["5.4.0.0/14"], 1).await;
+    let block = 5 * 256 + 6;
+    let html = w.get(&format!("/overview/cell/{block}?len=16")).await.text();
+    assert!(
+        html.contains("5.6.0.0/16") && html.contains("5.6.128.0/20") && html.contains("5.4.0.0/14"),
+        "{html}"
+    );
+    assert!(!html.contains("5.7.0.0") && !html.contains("2001:"), "{html}");
+    // "Why?" asks about an address that is in the range and in the cell.
+    assert!(html.contains("/check?ip=5.6.0.0\"") && html.contains("/check?ip=5.6.128.0\""));
+
+    // The /8 around it has all of them, except IPv6.
+    let html = w.get("/overview/cell/1280?len=8").await.text();
+    assert!(
+        html.contains("5.0.0.0/8") && html.contains("5.7.0.0/16") && !html.contains("2001:"),
+        "{html}"
+    );
+    for bad in ["1286?len=8", "1286?len=12", "1286"] {
+        assert_eq!(
+            w.get(&format!("/overview/cell/{bad}")).await.status,
+            StatusCode::BAD_REQUEST,
+            "{bad}"
+        );
+    }
+
+    assert!(
+        w.get("/overview/cell/300?len=16")
+            .await
+            .text()
+            .contains("Nothing is blocked here")
+    );
+    assert!(
+        w.get("/overview/cell/2560?len=8")
+            .await
+            .text()
+            .contains("This network is reserved")
+    );
+    assert_eq!(
+        w.get("/overview/cell/65536?len=16").await.status,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[tokio::test]
+async fn the_navigation_shows_state() {
+    let w = common::Web::new().await;
+    let html = w.get("/log").await.text();
+    assert!(html.contains("id=\"nav-settings\" class=\"mark\"><span class=\"count warn\">not connected"));
+    assert!(html.contains("id=\"nav-runs\" class=\"mark\"></span>"));
+    // The bar is part of the page, not only of the live stream.
+    assert!(html.contains("data-pending=\"false\""));
+    let now = w.f.env.now();
+    w.f.db
+        .write(move |tx| {
+            settings::put(tx, &keys::CONFIG_REV, &9)?;
+            let id = runs::create(tx, runs::RunKind::Apply, "alice", now - 60.0)?;
+            runs::finish(tx, id, runs::RunStatus::Failed, &serde_json::json!({}), now - 30.0)
+        })
+        .await
+        .unwrap();
+    let html = w.get("/log").await.text();
+    assert!(html.contains("<span class=\"count bad\">failed</span>"), "{html}");
+    assert!(html.contains("data-pending=\"true\""));
+}

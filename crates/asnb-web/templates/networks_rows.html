@@ -1,5 +1,5 @@
 <div id="rules" class="rules" hx-target="#rules" hx-swap="morph:outerHTML" hx-include="#filter">
-<div class="box spam">
+<div class="sheet spam">
 <span><strong>Spamhaus ASN-DROP</strong> <span class="muted">A maintained list of hijacked and criminal networks.</span></span>
 <span class="seg" role="group" aria-label="Spamhaus ASN-DROP">
 <button class="btn{% if spamhaus == "off" %} on{% endif %}" type="button" aria-pressed="{% if spamhaus == "off" %}true{% else %}false{% endif %}" hx-post="/rules/networks/spamhaus" hx-vals='{"effect":"off"}'>Off</button>
@@ -10,12 +10,12 @@
 {% if rows.is_empty() %}
 <p class="empty">{% if q.is_empty() %}No network rules yet. Search above to add one.{% else %}No rules match "{{ q }}".{% endif %}</p>
 {% else %}
-<table>
+<div class="sheet"><table class="stack">
 <thead><tr><th>ASN</th><th>Name</th><th>Action</th><th>Expires</th><th>Note</th><th><span class="sr">Remove</span></th></tr></thead>
 <tbody>
 {% for r in rows %}<tr>
-<td class="num">AS{{ r.asn }}</td>
-<td>{{ r.name }}</td>
+<td class="id">AS{{ r.asn }}</td>
+<td class="name">{{ r.name }}</td>
 <td><span class="seg" role="group" aria-label="Action for AS{{ r.asn }}">
 <button class="btn block" type="button" aria-pressed="{% if r.ban %}true{% else %}false{% endif %}" aria-label="Block AS{{ r.asn }}" hx-post="/rules/networks/{{ r.asn }}" hx-vals='{"action":"ban"}'>Block</button>
 <button class="btn captcha" type="button" aria-pressed="{% if r.ban %}false{% else %}true{% endif %}" aria-label="Captcha AS{{ r.asn }}" hx-post="/rules/networks/{{ r.asn }}" hx-vals='{"action":"captcha"}'>Captcha</button>
@@ -29,9 +29,9 @@
 <option value="365">365 days</option>
 </select></td>
 <td><input class="note" name="note" value="{{ r.note }}" maxlength="500" placeholder="Note" aria-label="Note for AS{{ r.asn }}" hx-post="/rules/networks/{{ r.asn }}" hx-trigger="change"></td>
-<td><button class="btn ghost danger" type="button" aria-label="Remove AS{{ r.asn }} {{ r.name }}" hx-post="/rules/networks/{{ r.asn }}/delete">Remove</button></td>
+<td class="end"><button class="btn ghost danger" type="button" aria-label="Remove AS{{ r.asn }} {{ r.name }}" hx-post="/rules/networks/{{ r.asn }}/delete">Remove</button></td>
 </tr>
 {% endfor %}</tbody>
-</table>
+</table></div>
 {% endif %}
 </div>

@@ -8,22 +8,22 @@
 {% if protected.is_empty() %}
 <p class="empty">Nothing is protected yet. Home connections change their IP. Protect the network of your provider with "at most captcha".</p>
 {% else %}
-<table>
+<div class="table-wrap"><table class="stack">
 <thead><tr><th>Type</th><th>Value</th><th>Name</th><th>Protection</th><th>Note</th><th><span class="sr">Remove</span></th></tr></thead>
 <tbody>
 {% for p in protected %}<tr>
 <td>{% if p.asn %}ASN{% else %}IP{% endif %}</td>
-<td class="num">{% if p.asn %}AS{% endif %}{{ p.value }}</td>
+<td class="id">{% if p.asn %}AS{% endif %}{{ p.value }}</td>
 <td>{{ p.name }}</td>
 <td>{% if p.asn %}<span class="seg" role="group" aria-label="Protection of AS{{ p.value }}">
 <button class="btn" type="button" aria-pressed="{% if p.captcha %}true{% else %}false{% endif %}" hx-post="/rules/allow/protect/mode" hx-vals='{"asn":"{{ p.value }}","mode":"captcha"}'>At most captcha</button>
 <button class="btn" type="button" aria-pressed="{% if p.captcha %}false{% else %}true{% endif %}" hx-post="/rules/allow/protect/mode" hx-vals='{"asn":"{{ p.value }}","mode":"exempt"}'>Never blocked</button>
 </span>{% else %}<span class="tag ok">never blocked</span>{% endif %}</td>
 <td>{{ p.note }}</td>
-<td><button class="btn ghost danger" type="button" aria-label="Remove protection of {% if p.asn %}AS{% endif %}{{ p.value }}" hx-post="/rules/allow/protect/delete" hx-vals='{"kind":"{% if p.asn %}asn{% else %}ip{% endif %}","value":"{{ p.value }}"}' hx-confirm="{% if p.asn %}AS{% endif %}{{ p.value }} can be blocked again after the next run. Continue?">Remove</button></td>
+<td class="end"><button class="btn ghost danger" type="button" aria-label="Remove protection of {% if p.asn %}AS{% endif %}{{ p.value }}" hx-post="/rules/allow/protect/delete" hx-vals='{"kind":"{% if p.asn %}asn{% else %}ip{% endif %}","value":"{{ p.value }}"}' hx-confirm="{% if p.asn %}AS{% endif %}{{ p.value }} can be blocked again after the next run. Continue?">Remove</button></td>
 </tr>
 {% endfor %}</tbody>
-</table>
+</table></div>
 {% endif %}
 <form class="inline" hx-post="/rules/allow/protect">
 <label>IP address <input name="ip" required maxlength="64" placeholder="198.51.100.7" autocomplete="off"></label>
@@ -40,40 +40,41 @@
 <span class="tag{% if ssh_ok %} ok{% endif %}">{% if ssh_ok %}detected{% else %}not available{% endif %}</span>
 </div>
 {% if !ssh_ok %}
-<p class="note">Sessions cannot be read ({{ ssh_status }}). Mount the host's session files into the container: <code>/run/systemd/sessions:/host/sessions:ro</code>, or <code>/var/run/utmp:/host/utmp:ro</code> without systemd-logind. Without that, protect your address by hand from the host: <code>docker exec -e SSH_CLIENT="$SSH_CLIENT" asn-blocker asn-blocker protect</code>.</p>
+<p class="note-info">Sessions cannot be read ({{ ssh_status }}). Mount the host's session files into the container: <code>/run/systemd/sessions:/host/sessions:ro</code>, or <code>/var/run/utmp:/host/utmp:ro</code> without systemd-logind. Without that, protect your address by hand from the host: <code>docker exec -e SSH_CLIENT="$SSH_CLIENT" asn-blocker asn-blocker protect</code>.</p>
 {% else if sessions.is_empty() %}
 <p class="empty">No remote SSH session is active.</p>
 {% else %}
-<table>
+<div class="table-wrap"><table class="stack">
 <thead><tr><th>IP</th><th>Session</th><th>Networks</th><th>Status</th><th><span class="sr">Protect</span></th></tr></thead>
 <tbody>
 {% for s in sessions %}<tr>
-<td class="num">{{ s.ip }}</td>
+<td class="id">{{ s.ip }}</td>
 <td>{{ s.who }}</td>
-<td>{% for a in s.asns %}<span class="num">AS{{ a.asn }}</span> {{ a.name }}{% if let Some(t) = a.tag %} <span class="tag ok">{{ t }}</span>{% endif %}<br>{% endfor %}</td>
+<td>{% for a in s.asns %}<span class="id">AS{{ a.asn }}</span> {{ a.name }}{% if let Some(t) = a.tag %} <span class="tag ok">{{ t }}</span>{% endif %}<br>{% endfor %}</td>
 <td><span class="tag {{ s.status.0 }}">{{ s.status.1 }}</span></td>
 <td>{% if s.protected %}<span class="tag ok">IP protected</span>{% else %}<button class="btn" type="button" aria-label="Protect {{ s.ip }}" hx-post="/rules/allow/protect" hx-vals='{"ip":"{{ s.ip }}"}'>Protect IP</button>{% endif %}</td>
 </tr>
 {% endfor %}</tbody>
-</table>
+</table></div>
 {% endif %}
 </section>
 
+<div class="pair">
 <section class="box" aria-labelledby="exasn-h">
 <h2 id="exasn-h">Exempt networks (ASN)</h2>
 <p class="muted">The prefixes of these ASNs are never blocked, for example the exit networks of VPN providers.</p>
 {% if asns.is_empty() %}
 <p class="empty">No exempt ASN.</p>
 {% else %}
-<table>
+<div class="table-wrap"><table class="stack">
 <thead><tr><th>ASN</th><th>Name</th><th>Note</th><th><span class="sr">Remove</span></th></tr></thead>
 <tbody>
 {% for a in asns %}<tr>
-<td class="num">AS{{ a.asn }}</td><td>{{ a.name }}</td><td>{{ a.note }}</td>
-<td><button class="btn ghost danger" type="button" aria-label="Remove exemption of AS{{ a.asn }}" hx-post="/rules/allow/exempt/delete" hx-vals='{"kind":"asn","value":"{{ a.asn }}"}'>Remove</button></td>
+<td class="id">AS{{ a.asn }}</td><td>{{ a.name }}</td><td>{{ a.note }}</td>
+<td class="end"><button class="btn ghost danger" type="button" aria-label="Remove exemption of AS{{ a.asn }}" hx-post="/rules/allow/exempt/delete" hx-vals='{"kind":"asn","value":"{{ a.asn }}"}'>Remove</button></td>
 </tr>
 {% endfor %}</tbody>
-</table>
+</table></div>
 {% endif %}
 <form class="inline" hx-post="/rules/allow/exempt">
 <input type="hidden" name="kind" value="asn">
@@ -89,15 +90,15 @@
 {% if nets.is_empty() %}
 <p class="empty">No exempt address or network.</p>
 {% else %}
-<table>
+<div class="table-wrap"><table class="stack">
 <thead><tr><th>Network</th><th>Note</th><th><span class="sr">Remove</span></th></tr></thead>
 <tbody>
 {% for n in nets %}<tr>
-<td class="num">{{ n.value }}</td><td>{{ n.note }}</td>
-<td><button class="btn ghost danger" type="button" aria-label="Remove exemption of {{ n.value }}" hx-post="/rules/allow/exempt/delete" hx-vals='{"kind":"cidr","value":"{{ n.value }}"}'>Remove</button></td>
+<td class="id">{{ n.value }}</td><td>{{ n.note }}</td>
+<td class="end"><button class="btn ghost danger" type="button" aria-label="Remove exemption of {{ n.value }}" hx-post="/rules/allow/exempt/delete" hx-vals='{"kind":"cidr","value":"{{ n.value }}"}'>Remove</button></td>
 </tr>
 {% endfor %}</tbody>
-</table>
+</table></div>
 {% endif %}
 <form class="inline" hx-post="/rules/allow/exempt">
 <input type="hidden" name="kind" value="cidr">
@@ -106,6 +107,8 @@
 <button class="btn" type="submit">Exempt</button>
 </form>
 </section>
+
+</div>
 
 <section class="box" aria-labelledby="vpn-h">
 <h2 id="vpn-h">VPN providers</h2>

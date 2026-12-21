@@ -1,9 +1,9 @@
-{% if !rows.is_empty() %}<table>
+{% if !rows.is_empty() %}<table class="flat">
 <thead><tr><th>Change</th><th>Type</th><th>Range</th></tr></thead>
 <tbody>
 {% for r in rows %}<tr><td>{% if r.add %}<span class="plus" aria-label="Added">+</span>{% else %}<span class="minus" aria-label="Removed">-</span>{% endif %}</td>
 <td><span class="tag {% if r.ban %}block{% else %}captcha{% endif %}">{% if r.ban %}Block{% else %}Captcha{% endif %}</span></td>
-<td class="num">{{ r.value }}</td></tr>
+<td class="id">{{ r.value }}</td></tr>
 {% endfor %}</tbody>
 </table>
 {% endif %}{% if !note.is_empty() %}<p class="muted">{{ note }}</p>

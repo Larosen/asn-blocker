@@ -9,13 +9,48 @@
     return items.length === 0 ? null : items[Math.min(index, items.length - 1)];
   }
 
+  // The side panel with the IPs of a network: it takes the focus when it opens and gives it back when it closes.
+  var opener = null;
+  function closeDrawer(drawer) {
+    drawer.remove();
+    if (opener && document.contains(opener)) {
+      opener.focus();
+    }
+  }
+  document.addEventListener("htmx:beforeRequest", function (event) {
+    if (event.detail.target && event.detail.target.id === "ips" && !event.target.closest(".drawer")) {
+      opener = event.target;
+    }
+  });
+  document.addEventListener("htmx:afterSettle", function (event) {
+    if (event.target.id !== "ips") {
+      return;
+    }
+    var heading = event.target.querySelector("h2");
+    if (heading) {
+      heading.focus({ preventScroll: true });
+    } else if (opener && document.contains(opener)) {
+      opener.focus();
+    }
+  });
+
+  // A click beside the panel closes a server-sent dialog, like Escape.
+  document.addEventListener("click", function (event) {
+    if (event.target.matches && event.target.matches("#dialog dialog.overlay")) {
+      event.target.remove();
+    }
+  });
+
   document.addEventListener("keydown", function (event) {
     var key = event.key;
     var t = event.target;
     if (key === "Escape") {
       var open = document.querySelector("#dialog dialog[open]");
+      var drawer = document.querySelector(".drawer");
       if (open) {
         open.remove();
+      } else if (drawer) {
+        closeDrawer(drawer);
       }
       return;
     }

@@ -1,4 +1,4 @@
-{% if state == "ready" %}<span class="chips" id="chips"><span class="tag block">Block +{{ ban_add }} -{{ ban_remove }}</span><span class="tag captcha">Captcha +{{ captcha_add }} -{{ captcha_remove }}</span>{% if !would_stop.is_empty() %}<span class="tag" title="{{ would_stop }}">An apply would be stopped</span>{% endif %}</span>
+{% if state == "ready" %}<span class="chips" id="chips">{% if ban_add + ban_remove + captcha_add + captcha_remove == 0 %}No range changes{% endif %}{% if ban_add + ban_remove > 0 %}<span class="tag block">Block +{{ ban_add }} -{{ ban_remove }}</span>{% endif %}{% if captcha_add + captcha_remove > 0 %}<span class="tag captcha">Captcha +{{ captcha_add }} -{{ captcha_remove }}</span>{% endif %}{% if !would_stop.is_empty() %}<span class="tag" title="{{ would_stop }}">An apply would be stopped</span>{% endif %}</span>
 {% else if state == "error" %}<span class="chips" id="chips">Preview unavailable: {{ error }}</span>
 {% else %}<span class="chips" id="chips" hx-get="/runs/preview" hx-trigger="load delay:500ms" hx-swap="outerHTML">Computing preview</span>
 {% endif %}

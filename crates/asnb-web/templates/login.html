@@ -5,14 +5,14 @@
 {% if local %}
 <form method="post" action="/login">
 <input type="hidden" name="_csrf" value="{{ csrf }}">
-<p><label>Username<br><input name="username" maxlength="64" autocomplete="username" required autofocus></label></p>
-<p><label>Password<br><input type="password" name="password" autocomplete="current-password" required></label></p>
-<p><button type="submit">Sign in</button></p>
+<p class="field"><label for="username">Username</label><input id="username" name="username" maxlength="64" autocomplete="username" required autofocus></p>
+<p class="field"><label for="password">Password</label><input id="password" type="password" name="password" autocomplete="current-password" required></p>
+<p><button class="btn primary wide" type="submit">Sign in</button></p>
 </form>
 {% else %}
 <p>Local sign-in is not enabled.</p>
 {% endif %}
 {% if oidc %}
-<p><a href="/auth/oidc/start">Sign in with OpenID Connect</a></p>
+<p><a class="btn wide" href="/auth/oidc/start">Sign in with OpenID Connect</a></p>
 {% endif %}
 {% endblock %}

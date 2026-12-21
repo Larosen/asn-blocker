@@ -23,12 +23,15 @@ pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/", get(overview))
         .route("/overview/map.bin", get(map::map_bin))
+        .route("/overview/cell/{block}", get(map::cell))
 }
 
 struct Attention {
     text: String,
     href: Option<String>,
     link: &'static str,
+    /// Something is broken or can lock the user out, not only waiting for a decision.
+    bad: bool,
 }
 
 struct WatchRow {
@@ -40,8 +43,6 @@ struct WatchRow {
 
 /// Everything read from the database for one render.
 struct Facts {
-    rev: i64,
-    applied_rev: i64,
     crowdsec: bool,
     interval: u32,
     routes_error: Option<String>,
@@ -64,6 +65,9 @@ struct Overview {
     captcha_ranges: u64,
     last: String,
     last_sub: String,
+    last_href: Option<String>,
+    /// The /16 number of the user's own IPv4 address, for the marker on the map.
+    own_block: Option<u16>,
     next: String,
     next_sub: String,
     attention: Vec<Attention>,
@@ -87,8 +91,6 @@ async fn overview(State(state): State<AppState>, ident: Identity, parts: Parts) 
         .db()
         .read(move |c| {
             Ok(Facts {
-                rev: settings::get_strict(c, &keys::CONFIG_REV)?,
-                applied_rev: settings::get_strict(c, &keys::APPLIED_REV)?,
                 crowdsec: settings::get(c, &keys::CROWDSEC_MODE)?.is_some(),
                 interval: settings::get(c, &keys::INTERVAL_HOURS)?,
                 routes_error: settings::get(c, &keys::ROUTES_ERROR)?,
@@ -127,6 +129,7 @@ async fn overview(State(state): State<AppState>, ident: Identity, parts: Parts) 
         (format!("{} %", percent(map.ban_addresses)), text)
     };
 
+    let last_href = facts.last.as_ref().map(|r| format!("/runs/{}", r.id));
     let (last, last_sub) = match &facts.last {
         None => ("never applied".to_owned(), String::new()),
         Some(r) => {
@@ -162,13 +165,7 @@ async fn overview(State(state): State<AppState>, ident: Identity, parts: Parts) 
             text: "CrowdSec is not connected. Rules cannot be applied.".to_owned(),
             href: Some("/settings/crowdsec".to_owned()),
             link: "Connect",
-        });
-    }
-    if facts.rev != facts.applied_rev && !running {
-        attention.push(Attention {
-            text: "Rules changed. They are not active in CrowdSec yet.".to_owned(),
-            href: None,
-            link: "",
+            bad: true,
         });
     }
     if let Some(r) = facts
@@ -201,9 +198,11 @@ async fn overview(State(state): State<AppState>, ident: Identity, parts: Parts) 
             text: what,
             href: Some(format!("/runs/{}", r.id)),
             link: "View run",
+            bad: true,
         });
     }
-    if let Some(ip) = own::client_ip(&state, &parts).await
+    let own_ip = own::client_ip(&state, &parts).await;
+    if let Some(ip) = own_ip
         && let Some(b) = own::applied_risk(&state, ip).await?
     {
         let by = if b == asnb_store::policies::Block::Ban {
@@ -215,6 +214,7 @@ async fn overview(State(state): State<AppState>, ident: Identity, parts: Parts) 
             text: format!("Your IP {ip} is affected by {by}. You can lock yourself out."),
             href: Some("/rules/allow".to_owned()),
             link: "Protect it",
+            bad: true,
         });
     }
     if recommended > 0 {
@@ -229,6 +229,7 @@ async fn overview(State(state): State<AppState>, ident: Identity, parts: Parts) 
             text,
             href: Some("/attackers".to_owned()),
             link: "Review attackers",
+            bad: false,
         });
     }
     for (what, error) in [
@@ -240,6 +241,7 @@ async fn overview(State(state): State<AppState>, ident: Identity, parts: Parts) 
                 text: format!("{what}: {}", clean(e, 200)),
                 href: None,
                 link: "",
+                bad: true,
             });
         }
     }
@@ -270,6 +272,11 @@ async fn overview(State(state): State<AppState>, ident: Identity, parts: Parts) 
         captcha_ranges: facts.counts.1,
         last,
         last_sub,
+        last_href,
+        own_block: own_ip.and_then(|ip| match ip {
+            std::net::IpAddr::V4(v4) => Some(u16::from_be_bytes([v4.octets()[0], v4.octets()[1]])),
+            std::net::IpAddr::V6(_) => None,
+        }),
         next: next_label,
         next_sub,
         attention,

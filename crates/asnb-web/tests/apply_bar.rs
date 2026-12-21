@@ -65,14 +65,22 @@ async fn apply_bar_actions() {
         text.contains("hx-get=\"/runs/dialog/apply\"") && text.contains("disabled title=\"CrowdSec is not connected\"")
     );
     assert!(
-        text.contains("Computing preview") || text.contains("Block +") || text.contains("Preview unavailable"),
+        text.contains("Computing preview")
+            || text.contains("No range changes")
+            || text.contains("Block +")
+            || text.contains("Preview unavailable"),
         "{text}"
     );
     // The placeholder loads the chips; the fragment answers with the numbers or the reason.
     let chips = w.get("/runs/preview").await;
     assert_eq!(chips.status, StatusCode::OK);
     let chips = chips.text();
-    assert!(chips.contains("id=\"chips\"") && (chips.contains("Block +") || chips.contains("Preview unavailable")));
+    assert!(
+        chips.contains("id=\"chips\"")
+            && (chips.contains("No range changes")
+                || chips.contains("Block +")
+                || chips.contains("Preview unavailable"))
+    );
 
     // With CrowdSec connected Apply is enabled.
     w.f.db

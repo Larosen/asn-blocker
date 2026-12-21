@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.8.1 (2026-12-21)
+
+The navigation and the design of the web interface are reworked. The database, the commands and the Docker setup do
+not change.
+
+### Changed
+- **Navigation** is a sidebar with the groups Rules, Monitor and System. It shows the number of network rules and
+  recommended attackers, marks problems, and updates live. Phones get a tab bar at the bottom. VPN providers have
+  their own entry.
+- **One search field** for pages, actions, networks and IP addresses (Ctrl+K, Cmd+K on macOS).
+- **The map on the overview** has one tile per /8 network, red by the share that is blocked, with a disc for captcha.
+  Select a tile to see its /16 networks and the blocked ranges, each with "Why?".
+- The bar with Preview and Apply no longer covers the content.
+- Attacking IPs open in a side panel.
+
+### Fixed
+- A change made in the web interface updates the Apply bar in open pages at once, not only on the next page load.
+- Small ranges no longer disappear from the map because their share was rounded to zero.
+- The map legend called reserved address space "Not blocked".
+- The page for changing the password was not linked anywhere. It opens from the user name in the navigation.
+
 ## 0.8.0 (2026-12-19)
 
 asn-blocker is rewritten in Rust. Read [docs/release-notes-0.8.0.md](docs/release-notes-0.8.0.md) first: it starts

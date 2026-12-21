@@ -188,7 +188,7 @@ async fn render_vpn(state: &AppState, ident: &Identity, p: &'static Provider) ->
     let html = render(&Vpn {
         body: body(state, p, Mode::LocalOnly).await?,
     })?;
-    render_page(state, ident, "VPN providers", NavItem::Allow, html).await
+    render_page(state, ident, "VPN providers", NavItem::Vpn, html).await
 }
 
 async fn page_default(State(state): State<AppState>, ident: Identity) -> Result<Response, WebError> {
