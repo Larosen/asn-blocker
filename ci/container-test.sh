@@ -100,7 +100,7 @@ before_audit=$(q "$d" 'SELECT count(*) FROM audit_log')
 live() { $1 "SELECT count(*) FROM policies WHERE expires_at IS NULL OR expires_at > unixepoch()"; }
 before_live="$(counts "q $d" "$KEPT") live_policies=$(live "q $d")"
 [ "$(q "$d" 'SELECT count(*) FROM policies')" -gt 0 ] || die "fixture has no policies"
-# the dry run works with the 16 MB /tmp of the shipped compose file (its scratch copy lives in /data), changes nothing
+# the dry run works with a 16 MB /tmp, less than the compose file has (its scratch copy lives in /data), changes nothing
 # and leaves nothing behind
 dry=$(docker run --rm --tmpfs /tmp:size=16m,noexec -v "$d:/data" "$NEW" migrate --dry-run) || { echo "$dry"; die "migrate --dry-run failed"; }
 echo "$dry" | grep -q "Schema 5 -> 7" || { echo "$dry"; die "migrate --dry-run does not report the upgrade"; }

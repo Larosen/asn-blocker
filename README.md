@@ -77,7 +77,7 @@ services:
       - crowdsec                                  # the network your CrowdSec container is in
     read_only: true
     tmpfs:
-      - /tmp:size=16m,noexec,nosuid,nodev
+      - /tmp:size=128m,noexec,nosuid,nodev
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     mem_limit: 256m
