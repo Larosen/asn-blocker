@@ -1,0 +1,3 @@
+{% if !hits.is_empty() %}<li role="presentation" class="cmdk-group">Networks</li>
+{% for h in hits %}<li role="option" data-href="/rules/networks?{% if h.rule.is_some() %}q{% else %}add{% endif %}=AS{{ h.asn }}"><span class="id">AS{{ h.asn }}</span> <span class="grow">{{ h.name }}</span> {% if let Some(r) = h.rule %}<span class="tag {{ r.0 }}">{{ r.1 }}</span>{% else %}<span class="hint">Add a rule</span>{% endif %}</li>
+{% endfor %}{% endif %}

@@ -58,9 +58,9 @@ async fn events(State(state): State<AppState>, ident: Identity, parts: Parts) ->
     )
 }
 
-/// The state event and the apply bar, from the database and the engine.
-async fn snapshot(state: &AppState) -> Result<(Value, String), WebError> {
-    let (rev, applied) = state
+/// The revision of the configuration and the one that is applied.
+async fn revisions(state: &AppState) -> Result<(i64, i64), WebError> {
+    let revs = state
         .db()
         .read(|c| {
             Ok((
@@ -69,6 +69,19 @@ async fn snapshot(state: &AppState) -> Result<(Value, String), WebError> {
             ))
         })
         .await?;
+    Ok(revs)
+}
+
+/// The apply bar as it is now, for the first paint of a page.
+pub(crate) async fn current_bar(state: &AppState) -> Result<String, WebError> {
+    let (rev, applied) = revisions(state).await?;
+    let run = state.engine().events().current_run();
+    crate::pages::runs::apply_bar(state, rev != applied, run.as_ref()).await
+}
+
+/// The state event and the apply bar with the nav marks, from the database and the engine.
+async fn snapshot(state: &AppState) -> Result<(Value, String), WebError> {
+    let (rev, applied) = revisions(state).await?;
     let run = state.engine().events().current_run();
     let data = json!({
         "rev": rev,
@@ -83,7 +96,8 @@ async fn snapshot(state: &AppState) -> Result<(Value, String), WebError> {
         "version": state.cfg().version,
     });
     let bar = crate::pages::runs::apply_bar(state, rev != applied, run.as_ref()).await?;
-    Ok((data, bar))
+    let marks = crate::shell::Marks::load(state).await?;
+    Ok((data, marks.oob() + &bar))
 }
 
 /// Sends the state and the apply bar; false when the client is gone or the state cannot be read.

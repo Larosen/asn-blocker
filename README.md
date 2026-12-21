@@ -7,7 +7,7 @@ refreshed on a schedule, so new addresses of a network are covered without you d
 
 It is one static binary in a small container: no Python, no shell, no OpenSSL, no Docker socket.
 
-![Overview: the IPv4 address space as a map, how much of it is blocked, active ranges and the next run](docs/screenshots/overview-light.png)
+![Overview: the IPv4 address space as a map of tiles, how much of it is blocked, active ranges and the next run](docs/screenshots/overview-light.png)
 
 ## What you need first
 
@@ -194,10 +194,11 @@ end-session endpoint, continues there. Failed and denied sign-ins are written to
 
 The pages, in the order of the navigation:
 
-- **Overview**: a map of the IPv4 address space (blocked, captcha, not blocked), the number of active ranges, last
-  and next run, counts of rules and exemptions, and your watched IPs. A "Needs attention" box lists problems: no
-  CrowdSec connection, rules that are not applied yet, a stopped run, your own IP being affected by a rule, errors
-  of the data sources.
+- **Overview**: a map of the IPv4 address space with one tile per /8 network, the share of it that is blocked, the
+  active ranges, last and next run, counts of rules and exemptions, and your watched IPs. Select a tile to open it:
+  the map then shows its /16 networks, and the list beside it the blocked ranges, each with **Why?**. Problems are
+  listed above the map: no CrowdSec connection, a stopped run, your own IP being affected by a rule, errors of the
+  data sources.
 - **Networks**: search the AS name list by number or name and click **Block** or **Captcha**. Each rule can be
   permanent or expire after 7, 30, 90 or 365 days, and can carry a note. The Spamhaus ASN-DROP list is switched here
   too (off, Block or Captcha).
@@ -217,9 +218,9 @@ The pages, in the order of the navigation:
 - **Settings**: schedule and safety limits, the CrowdSec connection, sign-in, notifications, and data (export and
   import, applied ranges as text, routing table status, clean-up of decisions from other tools).
 
-**Check IP** in the header shows for any address which networks announce it, whether it is blocked, and why: every
-rule that covers it, the one that decides, and whether the current rules differ from what is applied. **Ctrl+K**
-(**Cmd+K** on macOS) opens a command palette for pages, Apply, the theme and Check IP.
+**Search or check IP** at the top of the navigation (**Ctrl+K**, **Cmd+K** on macOS) finds pages, actions and networks
+by number or name. For an IP address it shows which networks announce it, whether it is blocked, and why: every rule
+that covers it, the one that decides, and whether the current rules differ from what is applied.
 
 Changes to rules take effect when you apply them. The bar at the bottom of the page shows whether anything is pending
 and offers **Preview** and **Apply**. The UI updates live, also from a second tab.
@@ -234,7 +235,7 @@ and offers **Preview** and **Apply**. The UI updates live, also from a second ta
 
 ![Settings: schedule and safety](docs/screenshots/settings-light.png)
 
-The overview is also available as a dark theme; **Auto**, **Light**, **Dark** and **OLED** are in the header and in the command palette.
+The overview is also available as a dark theme; **Auto**, **Light**, **Dark** and **OLED** are at the foot of the navigation and in the search.
 
 ![Overview in the dark theme](docs/screenshots/overview-dark.png)
 
@@ -283,7 +284,7 @@ docker compose pull asn-blocker && docker compose up -d asn-blocker
 ```
 
 `:latest` is only published after the image passed a vulnerability scan. To pin a version, use a release tag such as
-`:0.8` or `:0.8.0`. All state is in the `/data` volume; back it up, or export the rules under
+`:0.8` or `:0.8.1`. All state is in the `/data` volume; back it up, or export the rules under
 **Settings → Data**.
 
 To remove asn-blocker, delete the container. Its decisions expire after their lifetime (7 days by default). To remove

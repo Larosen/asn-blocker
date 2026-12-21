@@ -25,12 +25,17 @@ const FIXED: [(&str, &str); 6] = [
     ),
 ];
 
-pub(crate) async fn guard(State(_state): State<AppState>, req: Request, next: Next) -> Response {
+pub(crate) async fn guard(State(state): State<AppState>, req: Request, next: Next) -> Response {
     let htmx = req.headers().get("hx-request").is_some_and(|v| v == "true");
+    let write = !req.method().is_safe();
     let response = match check_limits(req.headers()) {
         Err(e) => axum::response::IntoResponse::into_response(e),
         Ok(()) => next.run(req).await,
     };
+    // Every open page shows the apply bar and the nav marks: tell them about a write that went through.
+    if write && !response.status().is_client_error() && !response.status().is_server_error() {
+        state.engine().events().changed();
+    }
     finish(response, htmx)
 }
 

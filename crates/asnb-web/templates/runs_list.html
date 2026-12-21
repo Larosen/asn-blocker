@@ -4,21 +4,21 @@
 <button class="btn solid" type="button" hx-get="/runs/dialog/apply" hx-target="#dialog" hx-swap="innerHTML"{% if running %} disabled title="A run is in progress"{% else if !crowdsec %} disabled title="CrowdSec is not connected"{% endif %}>Apply now</button>
 </div>
 {% if rows.is_empty() %}<p class="empty">No runs yet.</p>
-{% else %}<table class="runs-table">
-<thead><tr><th>#</th><th>Type</th><th>Status</th><th>Started</th><th>By</th><th>Block</th><th>Captcha</th><th>Changes</th></tr></thead>
+{% else %}<div class="sheet"><table class="runs-table stack">
+<thead><tr><th>Run</th><th>Type</th><th>Status</th><th>Started</th><th>By</th><th class="num">Block</th><th class="num">Captcha</th><th class="num">Changes</th></tr></thead>
 <tbody>
 {% for r in rows %}<tr class="clickrow">
-<td class="num"><a class="rowlink" href="/runs/{{ r.id }}">#{{ r.id }}</a></td>
+<td class="id"><a class="rowlink" href="/runs/{{ r.id }}">#{{ r.id }}</a></td>
 <td>{{ r.kind }}</td>
 <td><span class="status"><i class="dot {{ r.status_class }}" aria-hidden="true"></i>{{ r.status }}</span></td>
 <td><span title="{{ r.started_abs }}">{{ r.started }}</span></td>
 <td>{{ r.by }}</td>
-<td class="num">{{ r.ban }}</td>
-<td class="num">{{ r.captcha }}</td>
-<td class="num">{% if let Some(a) = r.added %}<span class="plus">+{{ a }}</span> {% endif %}{% if let Some(m) = r.removed %}<span class="minus">-{{ m }}</span>{% endif %}</td>
+<td class="num" data-label="Block">{{ r.ban }}</td>
+<td class="num" data-label="Captcha">{{ r.captcha }}</td>
+<td class="num" data-label="Changes">{% if let Some(a) = r.added %}<span class="plus">+{{ a }}</span> {% endif %}{% if let Some(m) = r.removed %}<span class="minus">-{{ m }}</span>{% endif %}</td>
 </tr>
 {% endfor %}</tbody>
-</table>
+</table></div>
 {% endif %}
 {% if pages > 1 %}<nav class="pager" aria-label="Pages">
 {% if page > 1 %}<a class="btn" href="/runs?page={{ page - 1 }}">Newer</a>{% endif %}

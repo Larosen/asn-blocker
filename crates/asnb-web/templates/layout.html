@@ -2,9 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="csrf-token" content="{{ csrf }}">
 <title>{{ title }} · asn-blocker</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/css/base.css">
 <script src="/static/js/theme.js"></script>
 <script src="/static/vendor/htmx.min.js" defer></script>
@@ -19,58 +20,69 @@
 <script src="/static/js/vpn.js" defer></script>
 </head>
 <body hx-ext="preload,morph">
+{% include "icons.html" %}
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
-<a class="brand" href="/">asn-blocker</a>
-<form class="check" role="search" aria-label="Check IP" action="/check" method="get" hx-get="/check" hx-target="#dialog" hx-swap="innerHTML">
-<input type="search" name="ip" placeholder="Check IP" aria-label="Check IP" autocomplete="off" spellcheck="false">
-</form>
-<button class="btn palette-open" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">Search<span class="sr"> or jump to</span> <kbd>Ctrl K</kbd></button>
+<a class="brand" href="/"><svg class="icon" aria-hidden="true"><use href="#i-mark"/></svg>asn-blocker</a>
 {% if demo %}<span class="badge">Demo</span>{% endif %}
-<div class="tools">
-<label class="theme"><span class="sr">Theme</span>
+<button class="palette-open" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Search or check IP</span> <kbd>Ctrl K</kbd></button>
+</header>
+<nav class="side" id="side" aria-label="Main" popover>
+<a href="/"{{ self.cur(NavItem::Overview)|safe }}><svg class="icon" aria-hidden="true"><use href="#i-overview"/></svg>Overview</a>
+<p class="group">Rules</p>
+<a href="/rules/networks"{{ self.cur(NavItem::Networks)|safe }}><svg class="icon" aria-hidden="true"><use href="#i-networks"/></svg>Networks {{ marks.networks()|safe }}</a>
+<a href="/rules/allow"{{ self.cur(NavItem::Allow)|safe }}><svg class="icon" aria-hidden="true"><use href="#i-allow"/></svg>Allow &amp; protect</a>
+<a href="/rules/allow/vpn"{{ self.cur(NavItem::Vpn)|safe }}><svg class="icon" aria-hidden="true"><use href="#i-vpn"/></svg>VPN providers</a>
+<p class="group">Monitor</p>
+<a href="/attackers"{{ self.cur(NavItem::Attackers)|safe }}><svg class="icon" aria-hidden="true"><use href="#i-attackers"/></svg>Attackers {{ marks.attackers()|safe }}</a>
+<a href="/watched"{{ self.cur(NavItem::Watched)|safe }}><svg class="icon" aria-hidden="true"><use href="#i-watched"/></svg>Watched IPs {{ marks.watched()|safe }}</a>
+<a href="/runs"{{ self.cur(NavItem::Runs)|safe }}><svg class="icon" aria-hidden="true"><use href="#i-runs"/></svg>Runs {{ marks.runs()|safe }}</a>
+<a href="/log"{{ self.cur(NavItem::Log)|safe }}><svg class="icon" aria-hidden="true"><use href="#i-log"/></svg>Log</a>
+<p class="group">System</p>
+<a href="/settings"{{ self.cur(NavItem::Settings)|safe }}><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Settings {{ marks.settings()|safe }}</a>
+<div class="foot">
+<div class="who">{% if password %}<a class="user" href="/account/password" title="Change password"><span class="sr">Change the password of </span>{{ user }}</a>{% else %}<span class="user">{{ user }}</span>{% endif %}
+{% if sign_out %}<form method="post" action="/logout"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn ghost" type="submit">Sign out</button></form>{% endif %}</div>
+<div class="who"><label class="theme"><span>Theme</span>
 <select id="theme" name="theme">
 <option value="auto">Auto</option>
 <option value="light">Light</option>
 <option value="dark">Dark</option>
 <option value="oled">OLED</option>
 </select></label>
-<span class="user">{{ user }}</span>
-{% if sign_out %}<form method="post" action="/logout"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn ghost" type="submit">Sign out</button></form>{% endif %}
+<span class="version">v{{ version }}</span></div>
 </div>
-</header>
-<nav class="side" aria-label="Main">
-<a href="/"{{ self.cur(NavItem::Overview)|safe }}>Overview</a>
-<p class="group">Rules</p>
-<a href="/rules/networks"{{ self.cur(NavItem::Networks)|safe }}>Networks</a>
-<a href="/rules/allow"{{ self.cur(NavItem::Allow)|safe }}>Allow &amp; protect</a>
-<p class="group">Monitor</p>
-<a href="/attackers"{{ self.cur(NavItem::Attackers)|safe }}>Attackers</a>
-<a href="/watched"{{ self.cur(NavItem::Watched)|safe }}>Watched IPs</a>
-<a href="/runs"{{ self.cur(NavItem::Runs)|safe }}>Runs</a>
-<a href="/log"{{ self.cur(NavItem::Log)|safe }}>Log</a>
-<p class="group">System</p>
-<a href="/settings"{{ self.cur(NavItem::Settings)|safe }}>Settings</a>
-<p class="version">v{{ version }}</p>
 </nav>
 <main id="main">
 {{ body|safe }}
 </main>
-<div id="apply-bar" role="region" aria-label="Pending changes" hx-ext="sse" sse-connect="/events" sse-swap="apply-bar" hx-swap="morph:innerHTML"></div>
+<div id="apply-bar" role="region" aria-label="Pending changes" hx-ext="sse" sse-connect="/events" sse-swap="apply-bar" hx-swap="morph:innerHTML">{{ bar|safe }}</div>
+<nav class="tabbar" aria-label="Quick access">
+<a href="/"{{ self.cur(NavItem::Overview)|safe }}><svg class="icon" aria-hidden="true"><use href="#i-overview"/></svg>Overview</a>
+<a href="/rules/networks"{{ self.cur(NavItem::Networks)|safe }}><svg class="icon" aria-hidden="true"><use href="#i-networks"/></svg>Networks</a>
+<a href="/attackers"{{ self.cur(NavItem::Attackers)|safe }}><svg class="icon" aria-hidden="true"><use href="#i-attackers"/></svg>Attackers</a>
+<a href="/runs"{{ self.cur(NavItem::Runs)|safe }}><svg class="icon" aria-hidden="true"><use href="#i-runs"/></svg>Runs</a>
+<button type="button" popovertarget="side"{% if self.in_more() %} class="here"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg>More</button>
+</nav>
 <div id="dialog"></div>
 <dialog id="cmdk" class="cmdk" aria-label="Command palette">
 <div class="cmdk-box">
-<input id="cmdk-input" type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-label="Type a view, an action or an IP address" placeholder="Type a view, an action or an IP address" autocomplete="off" spellcheck="false">
+<input id="cmdk-input" type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-label="Type an IP address, a network, a page or an action" placeholder="IP address, network, page or action" autocomplete="off" spellcheck="false" maxlength="100">
 <ul id="cmdk-list" role="listbox" aria-label="Results">
 <li role="presentation" class="cmdk-group">Go to</li>
 <li role="option" data-href="/">Overview</li>
 <li role="option" data-href="/rules/networks">Networks</li>
 <li role="option" data-href="/rules/allow">Allow &amp; protect</li>
+<li role="option" data-href="/rules/allow/vpn">VPN providers</li>
 <li role="option" data-href="/attackers">Attackers</li>
 <li role="option" data-href="/watched">Watched IPs</li>
 <li role="option" data-href="/runs">Runs</li>
 <li role="option" data-href="/log">Log</li>
-<li role="option" data-href="/settings">Settings</li>
+<li role="option" data-href="/settings">Settings: Schedule &amp; safety</li>
+<li role="option" data-href="/settings/crowdsec">Settings: CrowdSec</li>
+<li role="option" data-href="/settings/access">Settings: Sign-in &amp; access</li>
+<li role="option" data-href="/settings/notifications">Settings: Notifications</li>
+<li role="option" data-href="/settings/data">Settings: Data, export and import</li>
 <li role="presentation" class="cmdk-group">Actions</li>
 <li role="option" data-get="/runs/dialog/apply">Apply rules</li>
 <li role="option" data-theme="auto">Theme: Auto</li>
@@ -78,7 +90,8 @@
 <li role="option" data-theme="dark">Theme: Dark</li>
 <li role="option" data-theme="oled">Theme: OLED</li>
 </ul>
-<p class="cmdk-help muted">Up and Down select, Enter runs, Esc closes.</p>
+<p id="cmdk-none" class="cmdk-none muted" role="status" hidden>Nothing found.</p>
+<p class="cmdk-help muted">Up and Down select, Enter opens, Esc closes.</p>
 </div>
 </dialog>
 <div id="toasts" class="toasts" role="status" aria-live="polite"></div>

@@ -14,22 +14,21 @@
 {% endif %}{% if rows.is_empty() %}
 <p class="empty">No local detections in this period.</p>
 {% else %}
-<table class="att-table">
-<thead><tr><th>ASN</th><th>Name</th><th>Attacking IPs</th><th>Alerts</th><th>Mostly</th><th>Last seen</th><th>Recommendation</th><th><span class="sr">Add rule</span></th></tr></thead>
+<div class="sheet"><table class="att-table stack">
+<thead><tr><th>Network</th><th class="num">Attacking IPs</th><th class="num">Alerts</th><th>Mostly</th><th>Last seen</th><th>Recommendation</th><th><span class="sr">Add rule</span></th></tr></thead>
 <tbody>
 {% for r in rows %}<tr>
-<td class="num">AS{{ r.asn }}</td>
-<td>{{ r.name }}{% if !r.cc.is_empty() %} <span class="muted">{{ r.cc }}</span>{% endif %}{% if !r.class.is_empty() %} <span class="tag">{{ r.class }}</span>{% endif %}</td>
-<td class="num"><button class="btn ghost" type="button" hx-get="/attackers/{{ r.asn }}/ips" hx-vals='{"period":"{{ period }}"}' hx-target="#ips" hx-swap="innerHTML" aria-label="Show the {{ r.ips }} attacking IPs of AS{{ r.asn }}">{{ r.ips }}</button></td>
-<td class="num">{{ r.alerts }}</td>
-<td>{{ r.mostly }}</td>
-<td><span title="{{ r.last_abs }}">{{ r.last }}</span></td>
-<td><span class="tag {{ r.tag_class }}">{{ r.tag }}</span> <span class="muted">{{ r.reason }}</span></td>
+<td class="name"><span class="id">AS{{ r.asn }}</span> {{ r.name }}{% if !r.cc.is_empty() %} <span class="muted">{{ r.cc }}</span>{% endif %}{% if !r.class.is_empty() %} <span class="tag">{{ r.class }}</span>{% endif %}</td>
+<td class="num" data-label="Attacking IPs"><button class="btn link" type="button" hx-get="/attackers/{{ r.asn }}/ips" hx-vals='{"period":"{{ period }}"}' hx-target="#ips" hx-swap="innerHTML" aria-label="Show the {{ r.ips }} attacking IPs of AS{{ r.asn }}">{{ r.ips }}</button></td>
+<td class="num" data-label="Alerts">{{ r.alerts }}</td>
+<td data-label="Mostly">{{ r.mostly }}</td>
+<td data-label="Last seen"><span title="{{ r.last_abs }}">{{ r.last }}</span></td>
+<td><span class="tag {{ r.tag_class }}">{{ r.tag }}</span> <span class="reason muted">{{ r.reason }}</span></td>
 <td class="acts">{% if r.can_block %}{% if r.consumer %}<button class="btn block" type="button" hx-get="/attackers/{{ r.asn }}/confirm" hx-vals='{"action":"ban"}' hx-target="#dialog" hx-swap="innerHTML" aria-label="Block AS{{ r.asn }}">Block</button>{% else %}<button class="btn block" type="button" hx-post="/attackers/rule" hx-vals='{"asn":"{{ r.asn }}","action":"ban"}' hx-include="#att-opts" aria-label="Block AS{{ r.asn }}">Block</button>{% endif %}{% endif %}
 {% if r.can_captcha %}{% if r.consumer %}<button class="btn captcha" type="button" hx-get="/attackers/{{ r.asn }}/confirm" hx-vals='{"action":"captcha"}' hx-target="#dialog" hx-swap="innerHTML" aria-label="Captcha AS{{ r.asn }}">Captcha</button>{% else %}<button class="btn captcha" type="button" hx-post="/attackers/rule" hx-vals='{"asn":"{{ r.asn }}","action":"captcha"}' hx-include="#att-opts" aria-label="Captcha AS{{ r.asn }}">Captcha</button>{% endif %}{% endif %}</td>
 </tr>
 {% endfor %}</tbody>
-</table>
+</table></div>
 {% endif %}
 <form id="auto" class="box auto" hx-post="/attackers/auto" hx-include="#att-opts">
 <h2>Automatic rules</h2>

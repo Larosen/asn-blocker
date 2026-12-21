@@ -59,6 +59,9 @@ struct Rules {
 struct Networks {
     rules: String,
     q: String,
+    /// A network to look up at once, and its search result.
+    add: String,
+    hits: String,
 }
 
 struct Hit {
@@ -146,6 +149,8 @@ struct Fields {
 struct Q {
     #[serde(default)]
     q: String,
+    #[serde(default)]
+    add: String,
 }
 
 fn htmx(headers: &HeaderMap) -> bool {
@@ -204,12 +209,19 @@ async fn page(
     let body = render(&Networks {
         rules,
         q: clean(&q.q, 200),
+        hits: hits(&state, &q.add).await?,
+        add: clean(q.add.trim(), 200),
     })?;
     render_page(&state, &ident, "Networks", NavItem::Networks, body).await
 }
 
 async fn search(State(state): State<AppState>, _ident: Identity, Query(q): Query<Q>) -> Result<Response, WebError> {
-    let text = q.q.clone();
+    Ok(axum::response::Html(hits(&state, if q.add.is_empty() { &q.q } else { &q.add }).await?).into_response())
+}
+
+/// The networks of the name list that match `q`, with a button for each action or the rule there is.
+async fn hits(state: &AppState, q: &str) -> Result<String, WebError> {
+    let text = q.to_owned();
     let (found, existing, names) = state
         .db()
         .read(move |c| {
@@ -234,12 +246,11 @@ async fn search(State(state): State<AppState>, _ident: Identity, Query(q): Query
             cc: clean(&n.cc, 8),
         })
         .collect();
-    let html = render(&Search {
-        q: clean(q.q.trim(), 200),
+    render(&Search {
+        q: clean(q.trim(), 200),
         hits,
         names,
-    })?;
-    Ok(axum::response::Html(html).into_response())
+    })
 }
 
 /// A refusal the page shows as an error toast.

@@ -105,7 +105,9 @@ impl Layer {
     }
 
     fn bytes(&self, out: &mut Vec<u8>) {
-        out.extend(self.frac.iter().map(|f| (f.min(1.0) * 255.0).round() as u8));
+        // A small range must not round down to "nothing here".
+        let byte = |f: &f32| (f.min(1.0) * 255.0).round().max(if *f > 0.0 { 1.0 } else { 0.0 }) as u8;
+        out.extend(self.frac.iter().map(byte));
     }
 }
 

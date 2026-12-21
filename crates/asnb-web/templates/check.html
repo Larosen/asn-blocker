@@ -15,11 +15,11 @@
 <caption class="sr">Announcing networks of {{ ip }}</caption>
 <thead><tr><th scope="col">AS</th><th scope="col">Name</th><th scope="col">Rule</th></tr></thead>
 <tbody>
-{% for o in origins %}<tr><td class="num">AS{{ o.asn }}</td><td>{{ o.name }}{% if !o.class.is_empty() %} <span class="muted">{{ o.class }}</span>{% endif %}</td>
+{% for o in origins %}<tr><td class="id">AS{{ o.asn }}</td><td>{{ o.name }}{% if !o.class.is_empty() %} <span class="muted">{{ o.class }}</span>{% endif %}</td>
 <td>{% if let Some(r) = o.rule %}<span class="tag {{ r.0 }}">{{ r.1 }}</span>{% else %}<span class="seg"><button class="btn block" type="button" hx-post="/rules/networks" hx-swap="none" hx-vals='{"asn":"{{ o.asn }}","action":"ban","note":"from IP {{ ip }}"}' aria-label="Block AS{{ o.asn }}">Block</button><button class="btn captcha" type="button" hx-post="/rules/networks" hx-swap="none" hx-vals='{"asn":"{{ o.asn }}","action":"captcha","note":"from IP {{ ip }}"}' aria-label="Captcha AS{{ o.asn }}">Captcha</button></span>{% endif %}</td></tr>
 {% endfor %}</tbody></table></div>{% endif %}
 {% if let Some(p) = prefix %}<p class="muted">Prefix <code>{{ p }}</code></p>{% endif %}
-{% for v in vpn %}<p class="note">Probably a VPN exit address: servers of {{ v.name }} ({{ v.country }}) are in the same network. <a href="{{ v.href }}">Open {{ v.name }}</a></p>
+{% for v in vpn %}<p class="note-info">Probably a VPN exit address: servers of {{ v.name }} ({{ v.country }}) are in the same network. <a href="{{ v.href }}">Open {{ v.name }}</a></p>
 {% endfor %}{% endif %}
 <h3>Why</h3>
 {% if why.is_empty() && implicit.is_empty() %}<p class="muted">No rule matches this address.</p>{% else %}<div class="table-wrap"><table class="why">

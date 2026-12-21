@@ -13,6 +13,7 @@ pub mod map;
 mod networks;
 mod overview;
 mod own;
+mod palette;
 pub(crate) mod runs;
 pub(crate) mod settings;
 mod ui;
@@ -31,4 +32,5 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(attackers::routes())
         .merge(runs::routes())
         .merge(check::routes())
+        .merge(palette::routes())
 }

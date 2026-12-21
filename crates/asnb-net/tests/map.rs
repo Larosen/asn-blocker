@@ -55,7 +55,9 @@ fn whole_space_and_edges() {
     assert_eq!(c.ban_addresses(), 1 << 32);
     assert_eq!(c.ban(65_535), 1.0);
     assert_eq!(c.captcha(65_535), 1.0 / 65_536.0);
-    assert_eq!(c.to_bytes()[131_071], 0);
+    // a single address is still visible on the map
+    assert_eq!(c.to_bytes()[131_071], 1);
+    assert_eq!(c.to_bytes()[131_070], 0);
 }
 #[test]
 fn reserved_blocks() {

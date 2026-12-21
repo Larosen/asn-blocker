@@ -7,7 +7,7 @@
 <section class="box" aria-labelledby="provider-h">
 <h2 id="provider-h">{{ name }}</h2>
 <p class="muted">{{ note }}</p>
-{% if let Some(e) = exit %}<p class="note">Users often connect from an exit address next to the listed server address. Choose "whole network" below to cover it. Other exits are in AS{{ e.0 }}{% if !e.1.is_empty() %} ({{ e.1 }}){% endif %}.
+{% if let Some(e) = exit %}<p class="note-info">Users often connect from an exit address next to the listed server address. Choose "whole network" below to cover it. Other exits are in AS{{ e.0 }}{% if !e.1.is_empty() %} ({{ e.1 }}){% endif %}.
 <button class="btn" type="button" hx-post="/rules/allow/exempt" hx-swap="none" hx-vals='{"kind":"asn","value":"{{ e.0 }}","note":"{{ name }} exit IPs"}'>Exempt AS{{ e.0 }}</button></p>{% endif %}
 {{ countries|safe }}
 </section>

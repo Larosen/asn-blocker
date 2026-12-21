@@ -4,11 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{% endblock %} · asn-blocker</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/css/base.css">
+<script src="/static/js/theme.js"></script>
 {% block head %}{% endblock %}
 </head>
 <body class="plain">
 <main class="card">
+<p class="brand"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h4v4H2v8h4v-4h4v4h4V6h-4V2h4"/></svg>asn-blocker</p>
 {% block content %}{% endblock %}
 </main>
 </body>

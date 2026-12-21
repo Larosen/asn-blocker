@@ -1,25 +1,48 @@
 <form id="access" class="form" method="post" action="/settings/access" data-watch>
 <h2>Sign-in and access</h2>
 <input type="hidden" name="_csrf" value="{{ csrf }}">
-<p><label>Public URL<br><input name="public_url" value="{{ public_url }}" placeholder="https://asnb.example.org"></label></p>
-<p><label><input type="radio" name="mode" value="proxy"{% if is_proxy %} checked{% endif %}> Reverse proxy</label></p>
-<p><label>User header<br><input name="user_header" value="{{ user_header }}"></label></p>
-<p><label>Trusted proxies (one per line)<br><textarea name="trusted_proxies" rows="2">{{ trusted_proxies }}</textarea></label></p>
-<p><label><input type="radio" name="mode" value="local"{% if is_local %} checked{% endif %}> Local user</label></p>
-<p><label>User name<br><input name="username" value="{{ username }}"></label></p>
-<p><label>Password (empty keeps the stored one)<br><input type="password" name="password" autocomplete="new-password"></label></p>
-<p><label><input type="radio" name="mode" value="oidc"{% if is_oidc %} checked{% endif %}> OpenID Connect</label></p>
-<p><label>Issuer URL<br><input name="oidc_issuer" value="{{ issuer }}"></label></p>
-<p><label>Client ID<br><input name="oidc_client_id" value="{{ client_id }}"></label></p>
-<p><label>Client secret{% if has_secret %} (stored, empty keeps it){% endif %}<br><input type="password" name="oidc_client_secret" autocomplete="off"></label></p>
-<p><label>Scopes<br><input name="oidc_scopes" value="{{ scopes }}"></label></p>
-<p><label>User name claim<br><input name="oidc_username_claim" value="{{ username_claim }}"></label></p>
-<p><label>Groups claim<br><input name="oidc_groups_claim" value="{{ groups_claim }}"></label></p>
-<p><label>Allowed users (one per line)<br><textarea name="oidc_allowed_users" rows="2">{{ allowed_users }}</textarea></label></p>
-<p><label>Allowed groups (one per line)<br><textarea name="oidc_allowed_groups" rows="2">{{ allowed_groups }}</textarea></label></p>
-<p><label><input type="checkbox" name="oidc_allow_any" value="on"{% if allow_any %} checked{% endif %}> Any account at this provider may sign in</label></p>
-<p><label><input type="checkbox" name="oidc_local_fallback" value="on"{% if fallback %} checked{% endif %}> Keep local sign-in as a fallback</label></p>
-<p class="unsaved" hidden>Unsaved changes</p>
-<p><button class="btn primary" type="submit">Save</button></p>
+<p class="field"><label for="public_url">Public URL</label>
+<input id="public_url" name="public_url" value="{{ public_url }}" placeholder="https://asnb.example.org"></p>
+<fieldset class="choice">
+<legend>How you sign in</legend>
+<label><input type="radio" name="mode" value="proxy"{% if is_proxy %} checked{% endif %}><span>Reverse proxy<small>Your proxy signs you in and sends the user name in a header.</small></span></label>
+<label><input type="radio" name="mode" value="local"{% if is_local %} checked{% endif %}><span>Local user<small>One user name and password, stored here.</small></span></label>
+<label><input type="radio" name="mode" value="oidc"{% if is_oidc %} checked{% endif %}><span>OpenID Connect<small>An identity provider such as Authentik, Keycloak or Pocket ID. Takes effect after you sign in with it once.</small></span></label>
+</fieldset>
+<div class="when when-proxy">
+<h2>Reverse proxy</h2>
+<p class="field"><label for="user_header">User header</label>
+<input id="user_header" name="user_header" value="{{ user_header }}"></p>
+<p class="field"><label for="trusted_proxies">Trusted proxies (one per line)</label>
+<textarea id="trusted_proxies" name="trusted_proxies" rows="3">{{ trusted_proxies }}</textarea></p>
+</div>
+<div class="when when-oidc">
+<h2>OpenID Connect</h2>
+<p class="field"><label for="oidc_issuer">Issuer URL</label>
+<input id="oidc_issuer" name="oidc_issuer" value="{{ issuer }}"></p>
+<p class="field"><label for="oidc_client_id">Client ID</label>
+<input id="oidc_client_id" name="oidc_client_id" value="{{ client_id }}"></p>
+<p class="field"><label for="oidc_client_secret">Client secret{% if has_secret %} (stored, empty keeps it){% endif %}</label>
+<input id="oidc_client_secret" type="password" name="oidc_client_secret" autocomplete="off"></p>
+<p class="field"><label for="oidc_scopes">Scopes</label>
+<input id="oidc_scopes" name="oidc_scopes" value="{{ scopes }}"></p>
+<p class="field"><label for="oidc_username_claim">User name claim</label>
+<input id="oidc_username_claim" name="oidc_username_claim" value="{{ username_claim }}"></p>
+<p class="field"><label for="oidc_groups_claim">Groups claim</label>
+<input id="oidc_groups_claim" name="oidc_groups_claim" value="{{ groups_claim }}"></p>
+<p class="field"><label for="oidc_allowed_users">Allowed users (one per line)</label>
+<textarea id="oidc_allowed_users" name="oidc_allowed_users" rows="2">{{ allowed_users }}</textarea></p>
+<p class="field"><label for="oidc_allowed_groups">Allowed groups (one per line)</label>
+<textarea id="oidc_allowed_groups" name="oidc_allowed_groups" rows="2">{{ allowed_groups }}</textarea></p>
+<p class="field"><label class="inline"><input type="checkbox" name="oidc_allow_any" value="on"{% if allow_any %} checked{% endif %}> Any account at this provider may sign in</label></p>
+<p class="field"><label class="inline"><input type="checkbox" name="oidc_local_fallback" value="on"{% if fallback %} checked{% endif %}> Keep local sign-in as a fallback</label></p>
+</div>
+<div class="when when-local">
+<h2>Local user</h2>
+<p class="field"><label for="username">User name</label>
+<input id="username" name="username" value="{{ username }}"></p>
+<p class="field"><label for="password">Password (empty keeps the stored one)</label>
+<input id="password" type="password" name="password" autocomplete="new-password"></p>
+</div>
+<p class="actions"><button class="btn primary" type="submit">Save</button> <span class="unsaved" hidden>Unsaved changes</span></p>
 </form>
-<p class="muted">A switch to OpenID Connect takes effect after you sign in with it once.</p>

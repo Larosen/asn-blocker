@@ -1,4 +1,5 @@
-// Command palette: Ctrl+K or Cmd+K opens it, typing filters the server-rendered list, Enter runs the selected entry.
+// Command palette: Ctrl+K or Cmd+K opens it, typing filters the server-rendered list and asks the server for matching
+// networks, Enter runs the selected entry.
 (function () {
   "use strict";
   var IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
@@ -7,12 +8,68 @@
   var input;
   var list;
   var dynamic;
+  var none;
   var current = -1;
+  var timer = null;
+  var asked = 0;
 
   function options() {
     return Array.prototype.filter.call(list.querySelectorAll('[role="option"]'), function (el) {
       return !el.hidden;
     });
+  }
+
+  // Every entry has an id, so the input can name the selected one.
+  function prepare() {
+    Array.prototype.forEach.call(list.querySelectorAll('[role="option"]'), function (el, i) {
+      el.id = "cmdk-opt-" + i;
+    });
+  }
+
+  function dropNetworks() {
+    Array.prototype.forEach.call(list.querySelectorAll("[data-network]"), function (el) {
+      el.remove();
+    });
+  }
+
+  function tellNone() {
+    none.hidden = options().length > 0 || timer !== null;
+  }
+
+  // The networks go under the pages, so an entry that is already selected stays where it is.
+  function lookUp(q) {
+    asked += 1;
+    var mine = asked;
+    window.clearTimeout(timer);
+    timer = null;
+    dropNetworks();
+    if (q.length < 2 || IPV4.test(q) || IPV6.test(q)) {
+      return;
+    }
+    timer = window.setTimeout(function () {
+      fetch("/palette?q=" + encodeURIComponent(q), { credentials: "same-origin" })
+        .then(function (r) {
+          return r.ok ? r.text() : "";
+        })
+        .catch(function () {
+          return "";
+        })
+        .then(function (html) {
+          if (mine !== asked) {
+            return;
+          }
+          timer = null;
+          var box = document.createElement("ul");
+          box.innerHTML = html;
+          Array.prototype.slice.call(box.children).forEach(function (el) {
+            el.setAttribute("data-network", "");
+            list.appendChild(el);
+          });
+          prepare();
+          select(Math.max(current, 0));
+          tellNone();
+        });
+    }, 150);
   }
 
   function select(index) {
@@ -37,7 +94,7 @@
     dynamic.textContent = "Check IP " + input.value.trim();
     dynamic.dataset.get = "/check?ip=" + encodeURIComponent(input.value.trim());
     Array.prototype.forEach.call(list.querySelectorAll('[role="option"]'), function (el) {
-      if (el === dynamic) {
+      if (el === dynamic || el.hasAttribute("data-network")) {
         return;
       }
       el.hidden = isIp || (q !== "" && el.textContent.toLowerCase().indexOf(q) === -1);
@@ -58,7 +115,9 @@
     if (group) {
       group.hidden = shown === 0;
     }
+    lookUp(q);
     select(0);
+    tellNone();
   }
 
   function open() {
@@ -100,10 +159,8 @@
     dynamic.setAttribute("role", "option");
     dynamic.hidden = true;
     list.insertBefore(dynamic, list.firstChild);
-    Array.prototype.forEach.call(list.querySelectorAll('[role="option"]'), function (el, i) {
-      el.id = "cmdk-opt-" + i;
-      el.setAttribute("aria-selected", "false");
-    });
+    none = document.getElementById("cmdk-none");
+    prepare();
     input.addEventListener("input", filter);
     input.addEventListener("keydown", function (event) {
       if (event.key === "ArrowDown") {

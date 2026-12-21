@@ -1,7 +1,7 @@
 {% if q.is_empty() %}{% else if names == 0 %}<p class="empty">The AS name list has not been loaded yet. Try again after the first refresh.</p>
 {% else if hits.is_empty() %}<p class="empty">No ASN found.</p>
-{% else %}<ul class="hits">
-{% for h in hits %}<li><span class="num">AS{{ h.asn }}</span><span class="grow">{{ h.name }}{% if !h.cc.is_empty() %} <span class="muted">{{ h.cc }}</span>{% endif %}</span>
+{% else %}<ul class="hits sheet">
+{% for h in hits %}<li><span class="id">AS{{ h.asn }}</span><span class="grow">{{ h.name }}{% if !h.cc.is_empty() %} <span class="muted">{{ h.cc }}</span>{% endif %}</span>
 {% if let Some(r) = h.rule %}<span class="tag {{ r.0 }}">{{ r.1 }}</span>
 {% else %}<span class="seg" hx-target="#rules" hx-swap="morph:outerHTML" hx-include="#filter"><button class="btn block" type="button" hx-post="/rules/networks" hx-vals='{"asn":"{{ h.asn }}","action":"ban"}' aria-label="Block AS{{ h.asn }}">Block</button><button class="btn captcha" type="button" hx-post="/rules/networks" hx-vals='{"asn":"{{ h.asn }}","action":"captcha"}' aria-label="Captcha AS{{ h.asn }}">Captcha</button></span>{% endif %}</li>
 {% endfor %}</ul>

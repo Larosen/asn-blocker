@@ -3,29 +3,32 @@
 <section aria-labelledby="attention-h">
 <h2 id="attention-h" class="sr">Needs attention</h2>
 <ul class="attention">
-{% for a in attention %}<li>{{ a.text }}{% if let Some(href) = a.href %}<a href="{{ href }}">{{ a.link }}</a>{% endif %}</li>
+{% for a in attention %}<li{% if a.bad %} class="bad"{% endif %}><span>{{ a.text }}</span>{% if let Some(href) = a.href %} <a class="btn" href="{{ href }}">{{ a.link }}</a>{% endif %}</li>
 {% endfor %}</ul>
 </section>
 {% endif %}
 <section class="hero box" aria-labelledby="map-h">
-<div class="atlas">
-<div class="ticks" aria-hidden="true"><span>0.0.0.0</span><span>255.255.255.255</span></div>
-<canvas id="map" width="256" height="256" tabindex="0" role="img" aria-label="IPv4 map. Each cell is one /16 network. Use the arrow keys to move." data-src="/overview/map.bin"></canvas>
-<p id="readout" class="readout" role="status" aria-live="polite"></p>
-</div>
-<div>
-<p class="eyebrow" id="map-h">IPv4 address space</p>
-<p class="big">{{ headline }}</p>
-<p>{{ summary }}</p>
+<div class="atlas"><canvas id="map" width="1024" height="1024" tabindex="0" role="application" aria-label="IPv4 map. Each tile is one /8 network. Arrow keys move, Enter opens a tile, Escape goes back." aria-describedby="readout" data-src="/overview/map.bin"{% if let Some(b) = own_block %} data-own="{{ b }}"{% endif %}></canvas></div>
+<div class="brief">
+<div id="cell" class="cell" aria-live="polite"></div>
+<div class="summary">
+<h2 id="map-h">Blocked IPv4 address space</h2>
+<p class="share">{{ headline }}</p>
+<p class="lead">{{ summary }}</p>
 <dl class="figures">
-<div><dt>Blocked</dt><dd class="num">{{ ban_ranges }}<small>ranges active</small></dd></div>
-<div><dt>Captcha</dt><dd class="num">{{ captcha_ranges }}<small>ranges active</small></dd></div>
-<div><dt>Last run</dt><dd>{{ last }}<small>{{ last_sub }}</small></dd></div>
+<div><dt>Blocked</dt><dd>{{ ban_ranges }}<small>ranges active</small></dd></div>
+<div><dt>Captcha</dt><dd>{{ captcha_ranges }}<small>ranges active</small></dd></div>
+<div><dt>Last run</dt><dd>{% if let Some(h) = last_href %}<a href="{{ h }}">{{ last }}</a>{% else %}{{ last }}{% endif %}<small>{{ last_sub }}</small></dd></div>
 <div><dt>Next run</dt><dd>{{ next }}<small>{{ next_sub }}</small></dd></div>
 </dl>
+</div>
+<div class="key">
+<p id="readout" class="readout" role="status" aria-live="polite">Select a tile to see what is blocked there.</p>
 <ul class="legend" aria-label="Legend">
-<li class="b"><i></i>Blocked</li><li class="c"><i></i>Captcha</li><li><i></i>Not blocked</li>
+<li class="b"><i></i>Blocked</li><li class="c"><i></i>Captcha</li><li class="r"><i></i>Reserved</li>{% if own_block.is_some() %}<li class="own"><i></i>You</li>{% endif %}
+<li class="scale"><span class="sr">Colour strength: </span>up to 0.1 %<i></i><i></i><i></i><i></i>over 10 %</li>
 </ul>
+</div>
 </div>
 </section>
 <div class="cols">
@@ -33,22 +36,22 @@
 <h2 id="rules-h">Rules</h2>
 <ul class="links">
 <li><a href="/rules/networks"><span>Network rules</span><span class="num">{{ rules }}</span></a></li>
+<li><a href="/rules/allow"><span>Exemptions</span><span class="num">{{ exemptions }}</span></a></li>
 <li><a href="/rules/allow/vpn"><span>Exempt VPN countries</span><span class="num">{{ vpn }}</span></a></li>
-<li><a href="/rules/allow"><span>Other exemptions</span><span class="num">{{ exemptions }}</span></a></li>
-<li><span>ASN name list</span><span class="num">{{ names }}</span></li>
+<li><span>AS name list</span><span class="num">{{ names }}</span></li>
 </ul>
 </section>
 <section class="box" aria-labelledby="watch-h">
-<h2 id="watch-h">Watched IPs <a href="/watched">Manage</a></h2>
+<div class="rules-head"><h2 id="watch-h">Watched IPs</h2><a href="/watched">Manage</a></div>
 {% if watched.is_empty() %}
 <p class="empty">Watched IPs are checked after every run. You get an alert if one would be blocked, for example your own mobile IP.</p>
 {% else %}
-<table>
+<div class="table-wrap"><table>
 <thead><tr><th>IP</th><th>Note</th><th>Status</th></tr></thead>
 <tbody>
-{% for w in watched %}<tr><td class="num">{{ w.ip }}</td><td>{{ w.note }}</td><td><span class="tag {{ w.class }}">{{ w.label }}</span></td></tr>
+{% for w in watched %}<tr><td class="id">{{ w.ip }}</td><td>{{ w.note }}</td><td><span class="tag {{ w.class }}">{{ w.label }}</span></td></tr>
 {% endfor %}</tbody>
-</table>
+</table></div>
 {% endif %}
 </section>
 </div>
