@@ -264,12 +264,16 @@ td.end { text-align: right; width: 1%; }
 .legend .c i { background: var(--captcha); border-radius: 50%; }
 .legend .r i { border: 1px solid var(--edge); }
 .legend .own i { border: 2px solid var(--accent); }
-.legend .scale { gap: 2px; }
-.legend .scale i { background: var(--block); }
-.legend .scale i:nth-of-type(1) { opacity: 0.38; margin-left: var(--s1); }
-.legend .scale i:nth-of-type(2) { opacity: 0.58; }
-.legend .scale i:nth-of-type(3) { opacity: 0.8; }
-.legend .scale i:nth-of-type(4) { margin-right: var(--s1); }
+/* The colour scale of map.js: strength grows with the square root of the share, so a label for p % stands at sqrt(p / 100). */
+.legend .scale { display: block; flex: 0 1 260px; }
+.ramp { display: block; height: 10px; border-radius: 3px; background: linear-gradient(to right, color-mix(in srgb, var(--block) 14%, transparent), var(--block)), var(--tile); }
+.ticks { position: relative; display: block; height: 1.5em; font-variant-numeric: tabular-nums; }
+.ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.ticks span:nth-child(1) { left: 0; transform: none; }
+.ticks span:nth-child(2) { left: 31.6%; }
+.ticks span:nth-child(3) { left: 50%; }
+.ticks span:nth-child(4) { left: 70.7%; }
+.ticks span:nth-child(5) { left: auto; right: 0; transform: none; }
 /* An open tile takes the place of the summary, so the page does not move. */
 .brief:has(.cell:not(:empty)) .summary { display: none; }
 .cell:not(:empty) { flex: 1; margin-bottom: var(--s3); scroll-margin-bottom: calc(var(--bar-b) + 100px); }

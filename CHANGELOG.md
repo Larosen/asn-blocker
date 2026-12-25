@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The map on the overview shows the blocked share of a tile as a continuous scale up to 100 %. Before, everything over
+  10 % had the same red, and 1 to 10 % was almost as strong.
+
 ## 0.8.1 (2026-12-21)
 
 The navigation and the design of the web interface are reworked. The database, the commands and the Docker setup do

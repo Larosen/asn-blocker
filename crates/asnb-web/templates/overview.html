@@ -26,7 +26,7 @@
 <p id="readout" class="readout" role="status" aria-live="polite">Select a tile to see what is blocked there.</p>
 <ul class="legend" aria-label="Legend">
 <li class="b"><i></i>Blocked</li><li class="c"><i></i>Captcha</li><li class="r"><i></i>Reserved</li>{% if own_block.is_some() %}<li class="own"><i></i>You</li>{% endif %}
-<li class="scale"><span class="sr">Colour strength: </span>up to 0.1 %<i></i><i></i><i></i><i></i>over 10 %</li>
+<li class="scale"><span class="sr">The stronger the colour, the larger the share of the tile, from 0 to 100 %.</span><span class="ramp" aria-hidden="true"></span><span class="ticks" aria-hidden="true"><span>0</span><span>10</span><span>25</span><span>50</span><span>100 %</span></span></li>
 </ul>
 </div>
 </div>

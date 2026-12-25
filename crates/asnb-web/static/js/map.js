@@ -12,9 +12,10 @@
   var SIZE = canvas.width;
   var STEP = SIZE / N;
   var GAP = 6;
-  // Upper limits of the steps of the colour scale, as a share of the tile, and how strong each step is painted.
-  var LIMITS = [0.001, 0.01, 0.1];
-  var ALPHA = [0, 0.38, 0.58, 0.8, 1];
+  // How strong the smallest share is painted, so that a single address still shows. Same value as .ramp in base.css.
+  var FAINT = 0.14;
+  // A captcha disc is small, so it starts stronger.
+  var FAINT_DISC = 0.5;
   // Special-purpose ranges: first octet, second octet, prefix length (as asnb-net RESERVED_V4).
   var RESERVED = [[0, 0, 8], [10, 0, 8], [100, 64, 10], [127, 0, 8], [169, 254, 16], [172, 16, 12],
     [192, 168, 16], [198, 18, 15], [224, 0, 3]];
@@ -86,15 +87,10 @@
     };
   }
 
-  function strength(share) {
-    if (share <= 0) {
-      return 0;
-    }
-    var step = 1;
-    LIMITS.forEach(function (limit) {
-      step += share > limit ? 1 : 0;
-    });
-    return ALPHA[step];
+  // Without steps, up to 100 %. The square root spreads the small shares, where most /8 networks are, and keeps full
+  // colour for tiles that are blocked as a whole. The legend places its labels on the same curve.
+  function strength(share, faint) {
+    return share <= 0 ? 0 : faint + (1 - faint) * Math.sqrt(Math.min(1, share));
   }
 
   function box(px, py, inset) {
@@ -125,7 +121,7 @@
         ctx.fill();
       }
       if (t.ban > 0) {
-        ctx.globalAlpha = strength(t.ban);
+        ctx.globalAlpha = strength(t.ban, FAINT);
         ctx.fillStyle = ink.ban;
         ctx.fill();
         ctx.globalAlpha = 1;
@@ -136,7 +132,7 @@
         ctx.fillStyle = ink.surface;
         ctx.fill();
         disc(px, py, STEP * 0.2);
-        ctx.globalAlpha = strength(t.captcha);
+        ctx.globalAlpha = strength(t.captcha, FAINT_DISC);
         ctx.fillStyle = ink.captcha;
         ctx.fill();
         ctx.globalAlpha = 1;
